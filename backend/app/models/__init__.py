@@ -1,0 +1,37 @@
+"""All database tables. Import from here: `from app.models import User, Batch, ...`.
+
+Table map (matches BRD section 9):
+    users                  login + role            -> User
+    learners / trainers    profiles                -> Learner, Trainer
+    batches                                        -> Batch
+    learner_batches        assignment + history    -> LearnerBatch
+    trainer_batches                                -> TrainerBatch
+    attendance             one row per learner/batch/day -> Attendance
+    attendance_audit_logs  every change            -> AttendanceAudit
+    leave_applications                             -> LeaveApplication
+    leave_approvals        decision history        -> LeaveAction
+    holidays                                       -> Holiday
+    notifications                                  -> Notification
+    app_settings           admin-configurable rules -> AppSetting
+"""
+from app.models.enums import (
+    AttendanceStatus,
+    AuditSource,
+    BatchStatus,
+    LeaveActionType,
+    LeaveStatus,
+    LeaveType,
+    Role,
+)
+from app.models.people import Learner, Trainer, User
+from app.models.batches import Batch, LearnerBatch, TrainerBatch
+from app.models.attendance import Attendance, AttendanceAudit
+from app.models.leave import LeaveAction, LeaveApplication
+from app.models.misc import AppSetting, Holiday, Notification
+
+__all__ = [
+    "AttendanceStatus", "AuditSource", "BatchStatus", "LeaveActionType", "LeaveStatus", "LeaveType", "Role",
+    "User", "Learner", "Trainer", "Batch", "LearnerBatch", "TrainerBatch",
+    "Attendance", "AttendanceAudit", "LeaveApplication", "LeaveAction",
+    "Holiday", "Notification", "AppSetting",
+]

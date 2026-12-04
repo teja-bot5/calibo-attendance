@@ -1,0 +1,52 @@
+import enum
+
+from sqlalchemy import Enum as SAEnum
+
+
+class Role(str, enum.Enum):
+    ADMIN = "ADMIN"
+    TRAINER = "TRAINER"
+    LEARNER = "LEARNER"
+
+
+class BatchStatus(str, enum.Enum):
+    ACTIVE = "ACTIVE"
+    COMPLETED = "COMPLETED"
+    INACTIVE = "INACTIVE"
+
+
+class AttendanceStatus(str, enum.Enum):
+    PRESENT = "PRESENT"
+    ABSENT = "ABSENT"
+    LATE = "LATE"
+    ON_LEAVE = "ON_LEAVE"  # only ever set by an approved leave, never picked by hand
+
+
+class LeaveType(str, enum.Enum):
+    FULL_DAY = "FULL_DAY"
+    HALF_DAY = "HALF_DAY"
+
+
+class LeaveStatus(str, enum.Enum):
+    PENDING = "PENDING"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+    CANCELLED = "CANCELLED"
+
+
+class LeaveActionType(str, enum.Enum):
+    SUBMITTED = "SUBMITTED"
+    APPROVED = "APPROVED"
+    REJECTED = "REJECTED"
+    CANCELLED = "CANCELLED"
+
+
+class AuditSource(str, enum.Enum):
+    TRAINER_EDIT = "TRAINER_EDIT"      # trainer changed a mark inside the correction window
+    ADMIN_CORRECTION = "ADMIN_CORRECTION"
+    LEAVE_SYNC = "LEAVE_SYNC"          # system changed it because a leave was approved/cancelled
+
+
+def db_enum(enum_cls):
+    """Store enums as VARCHAR + CHECK so the same schema works on SQLite and Postgres."""
+    return SAEnum(enum_cls, native_enum=False, length=20, validate_strings=True)
