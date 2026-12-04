@@ -1,0 +1,23 @@
+# Render Blueprint: Dashboard -> New -> Blueprint -> pick this repo.
+# The database lives on Neon (free Postgres that doesn't expire); paste its URL into DATABASE_URL.
+services:
+  - type: web
+    name: calibo-attendance-api
+    runtime: python
+    plan: free
+    rootDir: backend
+    buildCommand: pip install -r requirements.txt
+    # Migrations run on every deploy, so schema changes ship with the code.
+    startCommand: alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    envVars:
+      - key: PYTHON_VERSION
+        value: "3.12.7"
+      - key: DATABASE_URL
+        sync: false          # paste the Neon connection string
+      - key: JWT_SECRET
+        generateValue: true  # Render creates a long random secret
+      - key: CORS_ORIGINS
+        sync: false          # e.g. https://calibo-attendance.vercel.app
+      - key: ACADEMY_TIMEZONE
+        value: Asia/Kolkata

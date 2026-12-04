@@ -1,0 +1,256 @@
+"""Leave workflow: apply -> (cancel | approve | reject) -> (revoke, admin only).
+
+Rules (BRD 4.5, 5.3, 5.4, section 10):
+  * only authenticated, active learners with an active batch can apply
+  * no overlap with the learner's own pending/approved leave
+  * past dates only within the admin-configured window
+  * half-day leave is a single date
+  * learners can cancel only PENDING leave; approved/rejected can't be modified by them
+  * approver = admin, or a trainer of that batch when the admin allows trainer approval
+  * approving a FULL_DAY leave writes On Leave into attendance for every working day it covers
+  * revoking an approved leave (admin) clears those On Leave marks again — the
+    "authorized correction process" for an approved-leave day
+  * every step lands in leave_approvals; the learner gets a notification on each decision
+"""
+from datetime import date, datetime, timezone
+
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.models import (
+    Attendance,
+    AttendanceAudit,
+    AttendanceStatus,
+    AuditSource,
+    Batch,
+    LearnerBatch,
+    LeaveAction,
+    LeaveActionType,
+    LeaveApplication,
+    LeaveStatus,
+    LeaveType,
+    Role,
+    TrainerBatch,
+    User,
+)
+from app.services.calendar import academy_today, working_dates
+from app.services.errors import Conflict, Forbidden, Invalid, NotFound
+from app.services.notify import notify
+from app.services.settings_service import Rules
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _fmt(d: date) -> str:
+    return d.strftime("%d %b")
+
+
+def _span(lv: LeaveApplication) -> str:
+    return _fmt(lv.from_date) if lv.from_date == lv.to_date else f"{_fmt(lv.from_date)} – {_fmt(lv.to_date)}"
+
+
+def _overlapping(db: Session, learner_id: int, start: date, end: date, statuses, exclude_id: int | None = None):
+    stmt = select(LeaveApplication).where(
+        LeaveApplication.learner_id == learner_id,
+        LeaveApplication.status.in_(statuses),
+        LeaveApplication.from_date <= end,
+        LeaveApplication.to_date >= start,
+    )
+    if exclude_id is not None:
+        stmt = stmt.where(LeaveApplication.id != exclude_id)
+    return db.scalars(stmt).first()
+
+
+def _batch_trainer_user_ids(db: Session, batch_id: int) -> list[int]:
+    from app.models import Trainer
+
+    return list(
+        db.scalars(
+            select(Trainer.user_id)
+            .join(TrainerBatch, TrainerBatch.trainer_id == Trainer.id)
+            .where(TrainerBatch.batch_id == batch_id)
+        )
+    )
+
+
+def _admin_user_ids(db: Session) -> list[int]:
+    return list(db.scalars(select(User.id).where(User.role == Role.ADMIN, User.is_active.is_(True))))
+
+
+def apply_leave(
+    db: Session,
+    learner_user: User,
+    *,
+    leave_type: LeaveType,
+    from_date: date,
+    to_date: date,
+    reason: str,
+    document_url: str | None,
+    rules: Rules,
+) -> LeaveApplication:
+    learner = learner_user.learner
+    if learner is None or not learner_user.is_active:
+        raise Forbidden("Only active learners can apply for leave")
+    link = db.scalar(
+        select(LearnerBatch).where(LearnerBatch.learner_id == learner.id, LearnerBatch.end_date.is_(None))
+    )
+    if link is None:
+        raise Invalid("You're not in an active batch yet, so leave can't be applied")
+    batch = db.get(Batch, link.batch_id)
+
+    reason = (reason or "").strip()
+    if len(reason) < 5:
+        raise Invalid("Please write a short reason (at least 5 characters)")
+    if from_date > to_date:
+        raise Invalid("From date must be on or before To date")
+    if leave_type == LeaveType.HALF_DAY and from_date != to_date:
+        raise Invalid("A half-day leave is for a single date")
+    today = academy_today()
+    if (today - from_date).days > rules.past_leave_days_allowed:
+        raise Invalid(f"Leave can be applied at most {rules.past_leave_days_allowed} day(s) in the past")
+    if from_date < max(batch.start_date, link.start_date) or to_date > batch.end_date:
+        raise Invalid(f"Leave must be within your batch dates ({_fmt(batch.start_date)} – {_fmt(batch.end_date)})")
+    if not working_dates(db, batch, from_date, to_date, rules):
+        raise Invalid("Those dates are all holidays or non-working days — no leave needed")
+
+    clash = _overlapping(db, learner.id, from_date, to_date, [LeaveStatus.PENDING, LeaveStatus.APPROVED])
+    if clash:
+        raise Conflict(f"You already have a {clash.status.value.lower()} leave for {_span(clash)}")
+
+    lv = LeaveApplication(
+        learner_id=learner.id, batch_id=batch.id, leave_type=leave_type, from_date=from_date,
+        to_date=to_date, reason=reason, document_url=document_url,
+    )
+    db.add(lv)
+    db.flush()
+    db.add(LeaveAction(leave_id=lv.id, action=LeaveActionType.SUBMITTED, actor_id=learner_user.id))
+
+    approvers = _batch_trainer_user_ids(db, batch.id) if rules.trainer_can_approve_leave else []
+    for uid in approvers or _admin_user_ids(db):
+        notify(db, uid, "New leave request", f"{learner_user.full_name} · {batch.name} · {_span(lv)}",
+               f"/leaves/{lv.id}")
+    db.commit()
+    return lv
+
+
+def cancel_leave(db: Session, learner_user: User, leave_id: int) -> LeaveApplication:
+    lv = db.get(LeaveApplication, leave_id)
+    if lv is None or learner_user.learner is None or lv.learner_id != learner_user.learner.id:
+        raise NotFound("Leave not found")
+    if lv.status != LeaveStatus.PENDING:
+        raise Conflict("Only pending leave can be cancelled")
+    lv.status = LeaveStatus.CANCELLED
+    db.add(LeaveAction(leave_id=lv.id, action=LeaveActionType.CANCELLED, actor_id=learner_user.id))
+    db.commit()
+    return lv
+
+
+def can_decide(db: Session, actor: User, lv: LeaveApplication, rules: Rules) -> bool:
+    if actor.role == Role.ADMIN:
+        return True
+    if actor.role == Role.TRAINER and rules.trainer_can_approve_leave and actor.trainer:
+        return lv.batch_id in set(
+            db.scalars(select(TrainerBatch.batch_id).where(TrainerBatch.trainer_id == actor.trainer.id))
+        )
+    return False
+
+
+def decide_leave(
+    db: Session, actor: User, leave_id: int, *, approve: bool, remarks: str | None, rules: Rules
+) -> LeaveApplication:
+    lv = db.get(LeaveApplication, leave_id)
+    if lv is None:
+        raise NotFound("Leave not found")
+    if not can_decide(db, actor, lv, rules):
+        raise Forbidden("You're not allowed to approve or reject this leave")
+    if lv.status != LeaveStatus.PENDING:
+        raise Conflict(f"This leave is already {lv.status.value.lower()}")
+    if not approve and not (remarks and remarks.strip()):
+        raise Invalid("Please add a remark when rejecting, so the learner knows why")
+    if approve and _overlapping(db, lv.learner_id, lv.from_date, lv.to_date, [LeaveStatus.APPROVED], lv.id):
+        raise Conflict("This overlaps another approved leave of the same learner")
+
+    lv.status = LeaveStatus.APPROVED if approve else LeaveStatus.REJECTED
+    lv.decided_by = actor.id
+    lv.decided_at = _now()
+    lv.decision_remarks = (remarks or "").strip() or None
+    db.add(LeaveAction(
+        leave_id=lv.id,
+        action=LeaveActionType.APPROVED if approve else LeaveActionType.REJECTED,
+        actor_id=actor.id,
+        remarks=lv.decision_remarks,
+    ))
+    if approve and lv.leave_type == LeaveType.FULL_DAY:
+        sync_leave_to_attendance(db, lv, actor, rules)
+
+    word = "approved ✅" if approve else "rejected"
+    notify(db, lv.learner.user_id, f"Leave {word}",
+           f"{_span(lv)} · by {actor.full_name}" + (f" · “{lv.decision_remarks}”" if lv.decision_remarks else ""),
+           f"/learner/leaves/{lv.id}")
+    db.commit()
+    return lv
+
+
+def sync_leave_to_attendance(db: Session, lv: LeaveApplication, actor: User, rules: Rules) -> int:
+    """Write On Leave for every working day the leave covers (up to the batch end). Caller commits."""
+    batch = db.get(Batch, lv.batch_id)
+    days = working_dates(db, batch, lv.from_date, lv.to_date, rules)
+    existing = {
+        a.date: a
+        for a in db.scalars(
+            select(Attendance).where(
+                Attendance.learner_id == lv.learner_id,
+                Attendance.batch_id == lv.batch_id,
+                Attendance.date.between(lv.from_date, lv.to_date),
+            )
+        )
+    }
+    now = _now()
+    for d in sorted(days):
+        rec = existing.get(d)
+        if rec is None:
+            db.add(Attendance(learner_id=lv.learner_id, batch_id=lv.batch_id, date=d,
+                              status=AttendanceStatus.ON_LEAVE, leave_id=lv.id, marked_by=actor.id, marked_at=now))
+        elif rec.status != AttendanceStatus.ON_LEAVE or rec.leave_id != lv.id:
+            db.add(AttendanceAudit(
+                attendance_id=rec.id, learner_id=lv.learner_id, batch_id=lv.batch_id, date=d,
+                old_status=rec.status, new_status=AttendanceStatus.ON_LEAVE, source=AuditSource.LEAVE_SYNC,
+                reason=f"Leave #{lv.id} approved", changed_by=actor.id,
+            ))
+            rec.status = AttendanceStatus.ON_LEAVE
+            rec.leave_id = lv.id
+            rec.updated_by = actor.id
+            rec.updated_at = now
+    return len(days)
+
+
+def revoke_leave(db: Session, admin: User, leave_id: int, remarks: str) -> LeaveApplication:
+    """Admin-only: undo an approved leave. Its On Leave marks are cleared (and audited);
+    those days become 'not marked' so the trainer/admin can mark them properly."""
+    if admin.role != Role.ADMIN:
+        raise Forbidden("Only an admin can revoke an approved leave")
+    if not (remarks and remarks.strip()):
+        raise Invalid("A reason is required to revoke a leave")
+    lv = db.get(LeaveApplication, leave_id)
+    if lv is None:
+        raise NotFound("Leave not found")
+    if lv.status != LeaveStatus.APPROVED:
+        raise Conflict("Only approved leave can be revoked")
+
+    for rec in db.scalars(select(Attendance).where(Attendance.leave_id == lv.id)).all():
+        db.add(AttendanceAudit(
+            attendance_id=None, learner_id=rec.learner_id, batch_id=rec.batch_id, date=rec.date,
+            old_status=rec.status, new_status=None, source=AuditSource.LEAVE_SYNC,
+            reason=f"Leave #{lv.id} revoked: {remarks.strip()}", changed_by=admin.id,
+        ))
+        db.delete(rec)
+
+    lv.status = LeaveStatus.CANCELLED
+    db.add(LeaveAction(leave_id=lv.id, action=LeaveActionType.CANCELLED, actor_id=admin.id,
+                       remarks=f"Revoked by admin: {remarks.strip()}"))
+    notify(db, lv.learner.user_id, "Approved leave revoked", f"{_span(lv)} · {remarks.strip()}",
+           f"/learner/leaves/{lv.id}")
+    db.commit()
+    return lv
