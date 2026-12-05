@@ -236,8 +236,9 @@ def test_no_threshold_or_eligibility_anywhere(client, as_admin, as_ravi, as_priy
 
 def test_dashboards_by_role(client, as_admin, as_ravi, as_priya):
     a = client.get("/api/dashboard/admin", headers=as_admin).json()
-    assert {"needs_you", "people", "today", "month"} <= set(a)
+    assert {"needs_you", "people", "today", "month", "month_days"} <= set(a)
     assert a["people"]["active_batches"] >= 4
+    assert all({"date", "percentage", "attended", "countable_days"} <= set(d) for d in a["month_days"])
     t = client.get("/api/dashboard/trainer", headers=as_ravi).json()
     assert {x["name"] for x in t["today"]} == {"DIET Path-1 Batch-1", "DIET Path-2 Batch-1"}
     lrn = client.get("/api/dashboard/learner", headers=as_priya).json()

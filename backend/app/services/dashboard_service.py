@@ -41,6 +41,24 @@ def _month_summary(db: Session, batches: list[Batch]) -> dict:
     return attendance_calc.combine(summaries).as_dict()
 
 
+def _month_days(db: Session, batches: list[Batch]) -> list[dict]:
+    first, last = month_bounds(None)
+    today = academy_today()
+    upto = min(last, today)
+    if upto < first:
+        return []
+    periods = [p for b in batches for p in batch_period(db, b, first, upto)]
+    dates = sorted({d for p in periods for d in p.class_days if d <= upto})
+    out = []
+    for d in dates:
+        s = attendance_calc.combine(
+            attendance_calc.summarize([d], p.statuses, p.pending_days)
+            for p in periods if d in p.class_days
+        )
+        out.append({"date": d, "percentage": s.percentage, "attended": s.attended, "countable_days": s.countable_days})
+    return out
+
+
 def admin(db: Session) -> dict:
     active = list(db.scalars(select(Batch).where(Batch.status == BatchStatus.ACTIVE).order_by(Batch.name)))
     today_rows = [_batch_today(db, b) for b in active]
@@ -58,6 +76,7 @@ def admin(db: Session) -> dict:
         "people": {"active_learners": learners, "active_trainers": trainers, "active_batches": len(active)},
         "today": today_rows,
         "month": _month_summary(db, active),
+        "month_days": _month_days(db, active),
     }
 
 

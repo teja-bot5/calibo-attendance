@@ -1,6 +1,6 @@
 // Learner · Home. "Was I marked today, and how is my attendance?"
 // Today's mark first, then the attendance card (the one moment), then one action: apply for leave.
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
@@ -11,6 +11,7 @@ import AttendanceCard, { CardLegend } from "../../components/AttendanceCard";
 import EmptyState from "../../components/EmptyState";
 import { ErrorState, LoadingBlock } from "../../components/States";
 import { ListCard, Row } from "../../components/ListCard";
+import InstallPrompt from "../../components/InstallPrompt";
 import { useApi } from "../../lib/useApi";
 import { monthLabel, thisMonth, todayLongIst } from "../../lib/dates";
 import { useAuth } from "../../lib/auth";
@@ -42,6 +43,7 @@ export default function LearnerHome() {
   const dash = useApi("/api/dashboard/learner");
   const month = thisMonth();
   const cal = useApi(user?.learner_id ? `/api/attendance/learner/${user.learner_id}/calendar` : null, { month });
+  const [installDismissed, setInstallDismissed] = useState(false);
 
   useEffect(() => {
     document.title = "Home · Calibo Attendance";
@@ -51,6 +53,9 @@ export default function LearnerHome() {
   return (
     <>
       <PageHeader title="Home" subline={d?.batch ? `${d.batch.name} · ${todayLongIst()}` : todayLongIst()} />
+      {d && d.batch && !installDismissed && (
+        <InstallPrompt onDismiss={() => setInstallDismissed(true)} />
+      )}
       {dash.error ? (
         <ErrorState error={dash.error} onRetry={dash.reload} />
       ) : !d ? (
