@@ -36,7 +36,7 @@ from app.models import (
 )
 from app.core.config import get_settings
 from app.services.calendar import academy_today, working_dates
-from app.services.errors import Conflict, Forbidden, Invalid, NotFound
+from app.services.errors import Conflict, Forbidden, Invalid, NotFound, ServiceError
 from app.services.notify import notify
 from app.services.settings_service import Rules
 
@@ -81,6 +81,48 @@ def _admin_user_ids(db: Session) -> list[int]:
     return list(db.scalars(select(User.id).where(User.role == Role.ADMIN, User.is_active.is_(True))))
 
 
+def check_dates(
+    db: Session, learner_user: User, leave_type: LeaveType, from_date: date, to_date: date, rules: Rules
+) -> tuple[Batch, set[date]]:
+    """Every date rule for a leave application. Returns (batch, class days covered). Raises on the first problem."""
+    learner = learner_user.learner
+    if learner is None or not learner_user.is_active:
+        raise Forbidden("Only active learners can apply for leave")
+    link = db.scalar(
+        select(LearnerBatch).where(LearnerBatch.learner_id == learner.id, LearnerBatch.end_date.is_(None))
+    )
+    if link is None:
+        raise Invalid("You're not in an active batch yet, so leave can't be applied")
+    batch = db.get(Batch, link.batch_id)
+    if from_date > to_date:
+        raise Invalid("From date must be on or before To date")
+    if leave_type == LeaveType.HALF_DAY and from_date != to_date:
+        raise Invalid("A half-day leave is for a single date")
+    today = academy_today()
+    if (today - from_date).days > rules.past_leave_days_allowed:
+        raise Invalid(f"Leave can be applied at most {rules.past_leave_days_allowed} day(s) in the past")
+    if from_date < max(batch.start_date, link.start_date) or to_date > batch.end_date:
+        raise Invalid(f"Leave must be within your batch dates ({_fmt(batch.start_date)} – {_fmt(batch.end_date)})")
+    days = working_dates(db, batch, from_date, to_date)
+    if not days:
+        raise Invalid("Those dates are all holidays or non-working days, so no leave is needed")
+    clash = _overlapping(db, learner.id, from_date, to_date, [LeaveStatus.PENDING, LeaveStatus.APPROVED])
+    if clash:
+        raise Conflict(f"You already have a {clash.status.value.lower()} leave for {_span(clash)}")
+    return batch, days
+
+
+def preview_leave(
+    db: Session, learner_user: User, leave_type: LeaveType, from_date: date, to_date: date, rules: Rules
+) -> dict:
+    """What the leave form shows before submitting: class days covered, or why it can't be applied."""
+    try:
+        _, days = check_dates(db, learner_user, leave_type, from_date, to_date, rules)
+    except ServiceError as e:
+        return {"ok": False, "problem": e.message, "class_days": [], "class_day_count": 0}
+    return {"ok": True, "problem": None, "class_days": sorted(days), "class_day_count": len(days)}
+
+
 def apply_leave(
     db: Session,
     learner_user: User,
@@ -92,34 +134,11 @@ def apply_leave(
     document_url: str | None,
     rules: Rules,
 ) -> LeaveApplication:
-    learner = learner_user.learner
-    if learner is None or not learner_user.is_active:
-        raise Forbidden("Only active learners can apply for leave")
-    link = db.scalar(
-        select(LearnerBatch).where(LearnerBatch.learner_id == learner.id, LearnerBatch.end_date.is_(None))
-    )
-    if link is None:
-        raise Invalid("You're not in an active batch yet, so leave can't be applied")
-    batch = db.get(Batch, link.batch_id)
-
     reason = (reason or "").strip()
     if len(reason) < 5:
         raise Invalid("Please write a short reason (at least 5 characters)")
-    if from_date > to_date:
-        raise Invalid("From date must be on or before To date")
-    if leave_type == LeaveType.HALF_DAY and from_date != to_date:
-        raise Invalid("A half-day leave is for a single date")
-    today = academy_today()
-    if (today - from_date).days > rules.past_leave_days_allowed:
-        raise Invalid(f"Leave can be applied at most {rules.past_leave_days_allowed} day(s) in the past")
-    if from_date < max(batch.start_date, link.start_date) or to_date > batch.end_date:
-        raise Invalid(f"Leave must be within your batch dates ({_fmt(batch.start_date)} – {_fmt(batch.end_date)})")
-    if not working_dates(db, batch, from_date, to_date):
-        raise Invalid("Those dates are all holidays or non-working days — no leave needed")
-
-    clash = _overlapping(db, learner.id, from_date, to_date, [LeaveStatus.PENDING, LeaveStatus.APPROVED])
-    if clash:
-        raise Conflict(f"You already have a {clash.status.value.lower()} leave for {_span(clash)}")
+    batch, _ = check_dates(db, learner_user, leave_type, from_date, to_date, rules)
+    learner = learner_user.learner
 
     lv = LeaveApplication(
         learner_id=learner.id, batch_id=batch.id, leave_type=leave_type, from_date=from_date,
@@ -275,3 +294,12 @@ def revoke_leave(db: Session, admin: User, leave_id: int, remarks: str) -> Leave
            f"/learner/leaves/{lv.id}", kind="LEAVE_REVOKED")
     db.commit()
     return lv
+
+
+def history(lv: LeaveApplication) -> list[dict]:
+    """The leave's timeline: submitted, approved/rejected, cancelled, revoked."""
+    return [
+        {"action": a.action, "actor_name": a.actor.full_name if a.actor else None, "remarks": a.remarks,
+         "at": a.created_at}
+        for a in lv.actions
+    ]

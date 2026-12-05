@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, joinedload
 from app.core.deps import get_current_user, require_roles, trainer_batch_ids
 from app.db import get_db
 from app.models import Batch, Learner, LeaveApplication, LeaveStatus, Role, User
-from app.schemas.common import LeaveDecisionIn, LeaveIn, LeaveOut, LeaveRevokeIn
+from app.schemas.common import LeaveDecisionIn, LeaveHistoryRow, LeaveIn, LeaveOut, LeavePreviewIn, LeaveRevokeIn
 from app.services import leave_service
 from app.services.errors import NotFound
 from app.services.settings_service import get_rules
@@ -58,6 +58,12 @@ def list_leaves(
     return [_out(db, lv) for lv in rows]
 
 
+@router.post("/preview")
+def preview(body: LeavePreviewIn, user: User = Depends(require_roles(Role.LEARNER)), db: Session = Depends(get_db)):
+    """Class days a leave would cover, or the reason it can't be applied. Nothing is saved."""
+    return leave_service.preview_leave(db, user, body.leave_type, body.from_date, body.to_date, get_rules(db))
+
+
 @router.get("/{leave_id}", response_model=LeaveOut)
 def get_leave(leave_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     lv = db.scalar(_visible_query(db, user).where(LeaveApplication.id == leave_id))
@@ -95,6 +101,9 @@ def revoke(
     return _out(db, leave_service.revoke_leave(db, user, leave_id, body.remarks))
 
 
-# TODO(Teja): supporting-document upload. Easiest free option: Cloudinary or Supabase Storage
-# signed upload from the frontend, then send the resulting URL as `document_url`.
-# Also add GET /api/leaves/{id}/history -> leave.actions (the leave_approvals timeline).
+@router.get("/{leave_id}/history", response_model=list[LeaveHistoryRow])
+def leave_history(leave_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    lv = db.scalar(_visible_query(db, user).where(LeaveApplication.id == leave_id))
+    if lv is None:
+        raise NotFound("Leave not found")
+    return leave_service.history(lv)
