@@ -31,6 +31,13 @@ export const tokens = {
     noClass: { ink: "#6E6D67", tint: "#EFEDE8" },
   },
   shadowFloat: "0 8px 24px -8px rgba(23,23,21,.18)",
+  // The learner's attendance card is a rendered object (DESIGN "Moments"): a real soft shadow
+  // and a faint paper grain. Used by that card only.
+  shadowCard: "0 1px 2px rgba(23,23,21,.06), 0 14px 32px -14px rgba(23,23,21,.28)",
+  paperGrain:
+    "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .09 0 0 0 0 .09 0 0 0 0 .08 0 0 0 .055 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\")",
+  // Inside of a punched hole: the shadow of the card's edge falling into it.
+  holeInset: "inset 0 1.5px 2px rgba(23,23,21,.28)",
 };
 
 export const radius = { control: 8, card: 12, sheet: 16, round: 999 };
