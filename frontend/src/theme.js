@@ -13,6 +13,8 @@ export const tokens = {
   selected: "rgba(23,23,21,.07)",
   disabled: "rgba(23,23,21,.38)",
   fieldBorder: "rgba(23,23,21,.24)",
+  // The 1px base under a pressable chip (it "sits" on it; pressing moves the chip down onto it).
+  chipBase: "rgba(23,23,21,.20)",
   scrim: "rgba(23,23,21,.32)",
   text: "#171715",
   text2: "#55544F",
@@ -20,6 +22,7 @@ export const tokens = {
   accent: "#FFC412",
   accentHover: "#F5B800",
   accentInk: "#8A6200",
+  accentFill: "#E3A200", // hold-to-confirm progress fill: a deeper yellow under the same dark label
   status: {
     present: { ink: "#1E7B34", tint: "#E3F2E7" },
     late: { ink: "#B54708", tint: "#FEF0E6" },
@@ -176,6 +179,7 @@ theme.components = {
         unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
       }
       html { -webkit-text-size-adjust: 100%; }
+      button, input, select, textarea { font: inherit; letter-spacing: inherit; }
       body {
         background: ${tokens.bg};
         color: ${tokens.text};

@@ -63,6 +63,8 @@ export const NAV = {
     [
       { path: "batches", label: "My batches", icon: Users,
         empty: "Your batches and their learners will appear here." },
+      { path: "requests", label: "Edit requests", icon: Inbox,
+        empty: "Requests you send to change a closed class day will appear here." },
       { path: "reports", label: "Reports", icon: ChartColumn,
         empty: "Reports for your batches will appear here." },
     ],
@@ -82,13 +84,16 @@ export const NAV = {
 };
 
 // Screens reached from another screen, not from the nav. `parent` keeps that nav item active.
+const NOTIFICATIONS = { path: "notifications", label: "Notifications", parent: "" };
+
 export const HIDDEN = {
-  admin: [],
+  admin: [NOTIFICATIONS],
   trainer: [
     { path: "roll-call", label: "Roll call", parent: "", live: true,
       empty: "This batch's learners will appear here, everyone starting as present." },
+    NOTIFICATIONS,
   ],
-  learner: [],
+  learner: [NOTIFICATIONS],
 };
 
 export const itemsFor = (role) => NAV[role].flat();
@@ -106,10 +111,3 @@ export function activeItem(role, pathname) {
   const key = hidden ? hidden.parent : firstSegment(role, pathname);
   return itemsFor(role).find((i) => i.path === key) || null;
 }
-
-// Placeholder identities until auth is wired. Dev only.
-export const DEV_USERS = {
-  admin: { name: "Meera Iyer" },
-  trainer: { name: "Ravi Kumar" },
-  learner: { name: "Priya Nair" },
-};
