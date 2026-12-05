@@ -1,7 +1,10 @@
-"""App configuration, read from environment variables (or a .env file)."""
+"""App configuration, read from environment variables (or a .env file). See backend/.env.example."""
 from functools import lru_cache
+from typing import Literal
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+DEV_JWT_SECRET = "dev-only-secret-not-for-production"
 
 
 class Settings(BaseSettings):
@@ -9,18 +12,42 @@ class Settings(BaseSettings):
 
     app_name: str = "Calibo AI Academy – Attendance & Leave"
     # Local dev uses SQLite so the app runs with zero setup.
-    # Production (Neon) uses: postgresql+psycopg://user:pass@host/db?sslmode=require
+    # Production (Neon) uses: postgresql://user:pass@host/db?sslmode=require
     database_url: str = "sqlite:///./calibo.db"
 
-    jwt_secret: str = "change-me-in-production-please-use-a-long-random-string"
+    # Must be set in production. The app refuses to start on PostgreSQL with the dev value.
+    jwt_secret: str = DEV_JWT_SECRET
     jwt_algorithm: str = "HS256"
     access_token_minutes: int = 60 * 12  # one working day
 
     # Comma-separated list of frontend origins allowed to call the API.
     cors_origins: str = "http://localhost:5173"
+    # Public URL of the frontend; used to build password-reset links.
+    app_url: str = "http://localhost:5173"
 
     # Timezone the academy runs in. "Today" is computed in this zone.
     academy_timezone: str = "Asia/Kolkata"
+
+    # Who may approve/reject leave. Server config only — there is no on-screen toggle.
+    leave_approvers: Literal["trainer", "admin", "both"] = "both"
+
+    # Shared secret for POST /api/cron/unmarked-check (sent as the X-Cron-Secret header).
+    # Empty = the endpoint is disabled.
+    cron_secret: str = ""
+
+    # Password reset by email. With no SMTP_HOST the link is only written to the server log.
+    reset_token_minutes: int = 30
+    smtp_host: str = ""
+    smtp_port: int = 587
+    smtp_user: str = ""
+    smtp_password: str = ""
+    smtp_from: str = "Calibo Attendance <no-reply@calibo.academy>"
+    smtp_starttls: bool = True
+
+    # First admin, created at startup if no admin exists yet. Never hard-code these.
+    admin_email: str = ""
+    admin_password: str = ""
+    admin_name: str = "Academy Admin"
 
     @property
     def cors_origin_list(self) -> list[str]:
@@ -35,6 +62,10 @@ class Settings(BaseSettings):
         if url.startswith("postgresql://"):
             url = "postgresql+psycopg://" + url[len("postgresql://"):]
         return url
+
+    @property
+    def is_postgres(self) -> bool:
+        return self.sqlalchemy_url.startswith("postgresql")
 
 
 @lru_cache

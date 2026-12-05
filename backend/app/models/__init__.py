@@ -10,28 +10,36 @@ Table map (matches BRD section 9):
     attendance_audit_logs  every change            -> AttendanceAudit
     leave_applications                             -> LeaveApplication
     leave_approvals        decision history        -> LeaveAction
-    holidays                                       -> Holiday
+    batch_schedules        per-batch class weekdays with effective dates -> BatchSchedule
+    holidays               OFF days + EXTRA_CLASS days -> Holiday
     notifications                                  -> Notification
     app_settings           admin-configurable rules -> AppSetting
+    password_reset_tokens  email reset links (hashed) -> PasswordResetToken
+    admin_requests         password-reset / old-day-correction requests -> AdminRequest
 """
 from app.models.enums import (
     AttendanceStatus,
     AuditSource,
     BatchStatus,
+    DayKind,
     LeaveActionType,
     LeaveStatus,
     LeaveType,
+    RequestStatus,
+    RequestType,
     Role,
 )
 from app.models.people import Learner, Trainer, User
-from app.models.batches import Batch, LearnerBatch, TrainerBatch
+from app.models.batches import Batch, BatchSchedule, LearnerBatch, TrainerBatch
 from app.models.attendance import Attendance, AttendanceAudit
 from app.models.leave import LeaveAction, LeaveApplication
 from app.models.misc import AppSetting, Holiday, Notification
+from app.models.requests import AdminRequest, PasswordResetToken
 
 __all__ = [
-    "AttendanceStatus", "AuditSource", "BatchStatus", "LeaveActionType", "LeaveStatus", "LeaveType", "Role",
-    "User", "Learner", "Trainer", "Batch", "LearnerBatch", "TrainerBatch",
+    "AttendanceStatus", "AuditSource", "BatchStatus", "DayKind", "LeaveActionType", "LeaveStatus", "LeaveType",
+    "RequestStatus", "RequestType", "Role",
+    "User", "Learner", "Trainer", "Batch", "BatchSchedule", "LearnerBatch", "TrainerBatch",
     "Attendance", "AttendanceAudit", "LeaveApplication", "LeaveAction",
-    "Holiday", "Notification", "AppSetting",
+    "Holiday", "Notification", "AppSetting", "PasswordResetToken", "AdminRequest",
 ]

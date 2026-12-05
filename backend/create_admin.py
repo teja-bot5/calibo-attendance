@@ -1,30 +1,21 @@
-"""Create the first real admin (for production, instead of demo seed data).
+"""Create the first real admin from environment variables (instead of demo seed data).
 
-    DATABASE_URL=... python create_admin.py admin@calibo.academy "Full Name"
+    ADMIN_EMAIL=admin@calibo.academy ADMIN_PASSWORD='...' ADMIN_NAME='Full Name' python create_admin.py
 
-Prints a temporary password once; the admin must change it on first login.
+The same thing happens automatically at API startup when these variables are set and no admin
+exists yet. The admin is asked to change the password on first login.
 """
-import secrets
-import sys
-
-from sqlalchemy import select
-
-from app.core.security import hash_password
+from app.core.config import get_settings
 from app.db import SessionLocal
-from app.models import Role, User
+from app.services.bootstrap import ensure_first_admin
 
 
 def main():
-    if len(sys.argv) < 3:
-        sys.exit(__doc__)
-    email, name = sys.argv[1].strip().lower(), sys.argv[2].strip()
     db = SessionLocal()
-    if db.scalar(select(User).where(User.email == email)):
-        sys.exit(f"{email} already exists")
-    temp = "Calibo-" + secrets.token_urlsafe(6)
-    db.add(User(email=email, password_hash=hash_password(temp), role=Role.ADMIN, full_name=name, must_change_password=True))
-    db.commit()
-    print(f"Admin created: {email}\nTemporary password (shown once): {temp}")
+    try:
+        print(ensure_first_admin(db, get_settings()))
+    finally:
+        db.close()
 
 
 if __name__ == "__main__":

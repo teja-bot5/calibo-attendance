@@ -31,7 +31,8 @@ class LeaveStatus(str, enum.Enum):
     PENDING = "PENDING"
     APPROVED = "APPROVED"
     REJECTED = "REJECTED"
-    CANCELLED = "CANCELLED"
+    CANCELLED = "CANCELLED"  # withdrawn by the learner while pending
+    REVOKED = "REVOKED"      # approved, then undone by an admin
 
 
 class LeaveActionType(str, enum.Enum):
@@ -39,12 +40,29 @@ class LeaveActionType(str, enum.Enum):
     APPROVED = "APPROVED"
     REJECTED = "REJECTED"
     CANCELLED = "CANCELLED"
+    REVOKED = "REVOKED"
 
 
 class AuditSource(str, enum.Enum):
     TRAINER_EDIT = "TRAINER_EDIT"      # trainer changed a mark inside the correction window
     ADMIN_CORRECTION = "ADMIN_CORRECTION"
     LEAVE_SYNC = "LEAVE_SYNC"          # system changed it because a leave was approved/cancelled
+
+
+class DayKind(str, enum.Enum):
+    OFF = "OFF"                  # holiday: no class that day
+    EXTRA_CLASS = "EXTRA_CLASS"  # class on a day that is normally off (e.g. a Sunday make-up class)
+
+
+class RequestType(str, enum.Enum):
+    PASSWORD_RESET = "PASSWORD_RESET"  # user can't use email reset; admin issues a temporary password
+    OLD_DAY_MARK = "OLD_DAY_MARK"      # trainer asks admin to correct a day outside the edit window
+
+
+class RequestStatus(str, enum.Enum):
+    PENDING = "PENDING"
+    RESOLVED = "RESOLVED"
+    DISMISSED = "DISMISSED"
 
 
 def db_enum(enum_cls):

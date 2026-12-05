@@ -4,11 +4,16 @@ from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, String, Text,
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
+from app.models.enums import DayKind, db_enum
 from app.models.people import utcnow
 
 
 class Holiday(Base):
-    """batch_id NULL = academy-wide holiday; otherwise only that batch is off."""
+    """A calendar exception. batch_id NULL = academy-wide; otherwise only that batch.
+
+    kind OFF = no class that day. kind EXTRA_CLASS = class on a day that is normally off.
+    A batch-specific entry overrides an academy-wide one on the same date.
+    """
 
     __tablename__ = "holidays"
     __table_args__ = (
@@ -22,6 +27,8 @@ class Holiday(Base):
     date: Mapped[date] = mapped_column(Date, index=True)
     name: Mapped[str] = mapped_column(String(120))
     batch_id: Mapped[int | None] = mapped_column(ForeignKey("batches.id", ondelete="CASCADE"))
+    kind: Mapped[DayKind] = mapped_column(db_enum(DayKind), default=DayKind.OFF, server_default="OFF")
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
 
 
 class Notification(Base):
@@ -29,6 +36,9 @@ class Notification(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    kind: Mapped[str] = mapped_column(String(40), default="GENERAL", server_default="GENERAL")
+    # Same key twice = same notification; the second insert is skipped (e.g. the 11:00 unmarked check).
+    dedupe_key: Mapped[str | None] = mapped_column(String(160), unique=True)
     title: Mapped[str] = mapped_column(String(160))
     body: Mapped[str] = mapped_column(Text, default="")
     link: Mapped[str | None] = mapped_column(String(255))  # frontend route, e.g. /learner/leaves/12

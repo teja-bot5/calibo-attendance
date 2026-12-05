@@ -17,6 +17,8 @@ class Batch(Base):
     course_name: Mapped[str] = mapped_column(String(120))
     start_date: Mapped[date] = mapped_column(Date)
     end_date: Mapped[date] = mapped_column(Date)
+    # Shown to trainers as a hint ("late after 09:45" with the late grace). The trainer always picks Late.
+    class_start_time: Mapped[str] = mapped_column(String(5), default="09:30", server_default="09:30")
     status: Mapped[BatchStatus] = mapped_column(db_enum(BatchStatus), default=BatchStatus.ACTIVE)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
 
@@ -70,3 +72,25 @@ class TrainerBatch(Base):
 
     trainer: Mapped[Trainer] = relationship(back_populates="batch_links")
     batch: Mapped[Batch] = relationship(back_populates="trainer_links")
+
+
+class BatchSchedule(Base):
+    """A batch's class weekdays, valid from `effective_from` until the next schedule row starts.
+
+    weekdays: comma-separated Python weekday numbers, Mon=0 ... Sun=6 (e.g. "0,1,2,3,4,5").
+    A batch with no rows uses Mon-Sat. See services/calendar.py.
+    """
+
+    __tablename__ = "batch_schedules"
+    __table_args__ = (UniqueConstraint("batch_id", "effective_from", name="uq_schedule_batch_from"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    batch_id: Mapped[int] = mapped_column(ForeignKey("batches.id", ondelete="CASCADE"), index=True)
+    weekdays: Mapped[str] = mapped_column(String(20))
+    effective_from: Mapped[date] = mapped_column(Date)
+    created_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+    @property
+    def weekday_set(self) -> frozenset[int]:
+        return frozenset(int(x) for x in self.weekdays.split(",") if x.strip())

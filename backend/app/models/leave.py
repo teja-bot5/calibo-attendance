@@ -25,6 +25,9 @@ class LeaveApplication(Base):
     decided_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
     decided_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     decision_remarks: Mapped[str | None] = mapped_column(String(500))
+    revoked_by: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoke_reason: Mapped[str | None] = mapped_column(String(500))
 
     learner: Mapped[Learner] = relationship()
     decider: Mapped[User | None] = relationship(foreign_keys=[decided_by])

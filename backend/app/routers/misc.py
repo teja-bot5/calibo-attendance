@@ -7,7 +7,7 @@ from app.core.deps import get_current_user, require_roles
 from app.db import get_db
 from app.models import AppSetting, Notification, Role, User
 from app.schemas.common import ORM
-from app.services.settings_service import DEFAULTS, get_raw, get_rules
+from app.services.settings_service import DEFAULTS, get_raw, validate
 
 router = APIRouter(prefix="/api", tags=["notifications & settings"])
 
@@ -49,17 +49,16 @@ def write_settings(body: SettingsIn, admin: User = Depends(require_roles(Role.AD
     unknown = set(body.values) - set(DEFAULTS)
     if unknown:
         raise HTTPException(422, f"Unknown settings: {', '.join(sorted(unknown))}")
+    try:
+        validate(body.values)
+    except ValueError as e:
+        raise HTTPException(422, str(e))
     for key, value in body.values.items():
+        value = str(int(value))
         row = db.get(AppSetting, key)
         if row is None:
             db.add(AppSetting(key=key, value=value, updated_by=admin.id))
         else:
             row.value, row.updated_by = value, admin.id
-    db.flush()
-    try:
-        get_rules(db)  # validate types before saving
-    except ValueError:
-        db.rollback()
-        raise HTTPException(422, "One of the values has the wrong format")
     db.commit()
     return get_raw(db)
