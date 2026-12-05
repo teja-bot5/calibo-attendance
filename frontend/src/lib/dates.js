@@ -36,3 +36,7 @@ export const timeAgo = (isoDateTime) => {
   if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
   return `${Math.floor(diff / 86400)}d ago`;
 };
+
+// Today's date in IST, written out: "Saturday, 5 December".
+export const todayLongIst = () =>
+  new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kolkata" }).format(new Date());
