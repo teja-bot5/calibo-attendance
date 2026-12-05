@@ -66,13 +66,15 @@ def _overlapping(db: Session, learner_id: int, start: date, end: date, statuses,
 
 
 def _batch_trainer_user_ids(db: Session, batch_id: int) -> list[int]:
+    """Active trainers assigned to the batch (a deactivated trainer can't log in to decide)."""
     from app.models import Trainer
 
     return list(
         db.scalars(
             select(Trainer.user_id)
             .join(TrainerBatch, TrainerBatch.trainer_id == Trainer.id)
-            .where(TrainerBatch.batch_id == batch_id)
+            .join(User, User.id == Trainer.user_id)
+            .where(TrainerBatch.batch_id == batch_id, User.is_active.is_(True))
         )
     )
 
@@ -190,7 +192,9 @@ def assert_can_decide(db: Session, actor: User, lv: LeaveApplication) -> None:
             raise Forbidden("Leave decisions are made by an admin at this academy")
         return
     if actor.role == Role.ADMIN:
-        if mode == "trainer":
+        # Trainer-only mode still lets an admin decide when the batch has no active trainer,
+        # so a leave is never stuck with nobody able to decide it.
+        if mode == "trainer" and _batch_trainer_user_ids(db, lv.batch_id):
             raise Forbidden("Leave decisions are made by the batch trainer at this academy")
         return
     raise NotFound("Leave not found")

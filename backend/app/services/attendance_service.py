@@ -8,6 +8,7 @@ Business rules implemented here (BRD 4.4 + section 10):
   * an approved-leave day cannot be overwritten by a trainer; an admin can, with a reason
   * trainers can only edit within the configured correction window; after that, admin only
   * every change to an existing mark is written to attendance_audit_logs
+  * a batch that is not active is admin-only; every write to it needs a reason and is audited
 """
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
@@ -225,14 +226,26 @@ def mark_attendance(
     changing_existing = any(lid in existing and existing[lid].status != st for lid, st in entries)
     if is_admin and changing_existing and not (reason and reason.strip()):
         raise Invalid("Admin corrections need a reason (it goes into the audit log)")
+    # A batch that is no longer active is closed: only an admin may write to it, every write
+    # (new marks included) needs a reason, and every write is audited.
+    closed_batch = batch.status != BatchStatus.ACTIVE
+    if closed_batch and not (reason and reason.strip()):
+        raise Invalid("This batch is not active. Changes to it need a reason (it goes into the audit log)")
 
     now = datetime.now(timezone.utc)
     created = updated = unchanged = 0
     for learner_id, status in entries:
         rec = existing.get(learner_id)
         if rec is None:
-            db.add(Attendance(learner_id=learner_id, batch_id=batch_id, date=d, status=status,
-                              marked_by=actor.id, marked_at=now))
+            rec = Attendance(learner_id=learner_id, batch_id=batch_id, date=d, status=status,
+                             marked_by=actor.id, marked_at=now)
+            db.add(rec)
+            if closed_batch:
+                db.flush()
+                db.add(AttendanceAudit(
+                    attendance_id=rec.id, learner_id=learner_id, batch_id=batch_id, date=d, old_status=None,
+                    new_status=status, source=AuditSource.ADMIN_CORRECTION, reason=reason, changed_by=actor.id,
+                ))
             created += 1
             continue
         if rec.status == status:

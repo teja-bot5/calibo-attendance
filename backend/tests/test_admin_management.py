@@ -240,3 +240,29 @@ def test_schedule_change_with_effective_date(client, as_admin):
         roster = client.get("/api/attendance/roster", params={"batch_id": b["id"], "date": early_sat.isoformat()},
                             headers=as_admin).json()
         assert roster["is_working_day"] is True  # before the effective date, Saturdays were class days
+
+
+def test_completed_batch_is_admin_only_and_every_edit_is_audited(client, as_admin):
+    t = client.post("/api/trainers", headers=as_admin,
+                    json={"full_name": "Closed T", "email": "closed.t@calibo-test.demo"}).json()
+    b = make_batch(client, as_admin, trainer_ids=[t["trainer"]["trainer_id"]])
+    lr = make_learner(client, as_admin, b, "closed.batch@calibo-test.demo")["learner"]
+    trainer = {"Authorization": "Bearer " + client.post("/api/auth/login", json={
+        "login": "closed.t@calibo-test.demo", "password": t["temp_password"]}).json()["access_token"]}
+    d = past_class_day(client, as_admin, b["id"], back=1)
+    client.post(f"/api/batches/{b['id']}/status", json={"status": "COMPLETED"}, headers=as_admin)
+
+    entry = {"batch_id": b["id"], "date": d.isoformat(), "entries": [{"learner_id": lr["learner_id"], "status": "PRESENT"}]}
+    assert client.post("/api/attendance/mark", json=entry, headers=trainer).status_code == 403
+    assert client.post("/api/attendance/mark", json=entry, headers=as_admin).status_code == 422  # reason needed
+    r = client.post("/api/attendance/mark", json=entry | {"reason": "Late register from trainer"}, headers=as_admin)
+    assert r.status_code == 200 and r.json()["created"] == 1
+    entry["entries"][0]["status"] = "LATE"
+    client.post("/api/attendance/mark", json=entry | {"reason": "Arrived 10:20"}, headers=as_admin)
+
+    log = client.get("/api/attendance/audit", params={"learner_id": lr["learner_id"]}, headers=as_admin).json()
+    assert [(x["old_status"], x["new_status"], x["reason"]) for x in log] == [
+        ("PRESENT", "LATE", "Arrived 10:20"),
+        (None, "PRESENT", "Late register from trainer"),
+    ]
+    assert all(x["source"] == "ADMIN_CORRECTION" and x["changed_by_name"] == "Academy Admin" for x in log)
