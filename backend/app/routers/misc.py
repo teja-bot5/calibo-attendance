@@ -1,6 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
-from sqlalchemy import select, update
+from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.deps import get_current_user, require_roles
@@ -14,6 +14,7 @@ router = APIRouter(prefix="/api", tags=["notifications & settings"])
 
 class NotificationOut(ORM):
     id: int
+    kind: str
     title: str
     body: str
     link: str | None
@@ -22,10 +23,27 @@ class NotificationOut(ORM):
 
 
 @router.get("/notifications", response_model=list[NotificationOut])
-def my_notifications(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    return db.scalars(
-        select(Notification).where(Notification.user_id == user.id).order_by(Notification.created_at.desc()).limit(50)
-    ).all()
+def my_notifications(unread_only: bool = False, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    stmt = select(Notification).where(Notification.user_id == user.id)
+    if unread_only:
+        stmt = stmt.where(Notification.is_read.is_(False))
+    return db.scalars(stmt.order_by(Notification.created_at.desc(), Notification.id.desc()).limit(50)).all()
+
+
+@router.get("/notifications/unread-count")
+def unread_count(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    n = db.scalar(select(func.count(Notification.id)).where(Notification.user_id == user.id,
+                                                            Notification.is_read.is_(False)))
+    return {"unread": n}
+
+
+@router.post("/notifications/{notification_id}/read", status_code=204)
+def read_one(notification_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    n = db.get(Notification, notification_id)
+    if n is None or n.user_id != user.id:  # someone else's notification looks the same as a missing one
+        raise HTTPException(404, "Notification not found")
+    n.is_read = True
+    db.commit()
 
 
 @router.post("/notifications/read-all", status_code=204)

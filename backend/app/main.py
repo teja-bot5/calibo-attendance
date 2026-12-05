@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse
 from app.core.config import get_settings
 from app.db import SessionLocal
 from app.routers import (
-    attendance, auth, batches, dashboard, holidays, learners, leaves, misc, reports, requests, trainers, users,
+    attendance, auth, batches, cron, dashboard, holidays, learners, leaves, misc, reports, requests, trainers, users,
 )
 from app.services.bootstrap import check_config, ensure_first_admin
 from app.services.errors import ServiceError
@@ -65,6 +65,7 @@ app.include_router(reports.router)
 app.include_router(requests.router)
 app.include_router(users.router)
 app.include_router(misc.router)
+app.include_router(cron.router)
 
 
 @app.get("/api/health", tags=["meta"])
