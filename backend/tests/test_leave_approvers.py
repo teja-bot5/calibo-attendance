@@ -50,3 +50,29 @@ def test_revoke_sets_revoked_and_is_admin_only(client, approvers, as_priya, as_r
     r = client.post(f"/api/leaves/{lv['id']}/revoke", json=body, headers=as_admin)
     assert r.status_code == 200
     assert r.json()["status"] == "REVOKED" and r.json()["revoke_reason"] == body["remarks"]
+
+
+def test_trainer_mode_falls_back_to_admin_when_batch_has_no_trainer(client, approvers, as_admin):
+    """LEAVE_APPROVERS=trainer, but the batch has no active trainer: an admin may decide."""
+    from tests.test_admin_management import make_batch
+
+    approvers("trainer")
+    b = make_batch(client, as_admin)  # created with no trainer
+    made = client.post("/api/learners", headers=as_admin, json={
+        "full_name": "No Trainer Learner", "email": "no.trainer@calibo-test.demo", "batch_id": b["id"],
+        "start_date": b["start_date"]}).json()
+    login = client.post("/api/auth/login", json={"login": "no.trainer@calibo-test.demo",
+                                                 "password": made["temp_password"]}).json()
+    learner = {"Authorization": f"Bearer {login['access_token']}"}
+    lv = apply_leave(client, learner, 5)
+    assert any(n["title"] == "New leave request" and "No Trainer Learner" in n["body"]
+               for n in client.get("/api/notifications", headers=as_admin).json())
+    r = client.post(f"/api/leaves/{lv['id']}/decision", json={"approve": True}, headers=as_admin)
+    assert r.status_code == 200 and r.json()["status"] == "APPROVED"
+
+    # once a trainer is assigned, trainer-only mode applies again
+    t = client.post("/api/trainers", headers=as_admin,
+                    json={"full_name": "Late Trainer", "email": "late.trainer@calibo-test.demo"}).json()
+    client.post(f"/api/batches/{b['id']}/trainers", json={"trainer_id": t["trainer"]["trainer_id"]}, headers=as_admin)
+    lv2 = apply_leave(client, learner, 12)
+    assert client.post(f"/api/leaves/{lv2['id']}/decision", json={"approve": True}, headers=as_admin).status_code == 403
