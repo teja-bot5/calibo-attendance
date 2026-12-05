@@ -1,0 +1,2458 @@
+{
+  "info": {
+    "name": "Calibo Attendance API",
+    "description": "Generated from the FastAPI OpenAPI schema by backend/scripts/export_postman.py.\n\n1. Set {{baseUrl}} (default http://localhost:8000).\n2. Run auth \u2192 Login (sets {{token}}). Demo logins: admin@calibo.demo, ravi.trainer@calibo.demo, priya@calibo.demo \u2014 password Calibo@123 after `python seed.py --reset`.\n3. Path variables default to 1; change them to real ids.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8000"
+    },
+    {
+      "key": "token",
+      "value": ""
+    },
+    {
+      "key": "cronSecret",
+      "value": ""
+    }
+  ],
+  "item": [
+    {
+      "name": "auth",
+      "item": [
+        {
+          "name": "Login (sets {{token}})",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "login"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Login",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"login\": \"admin@calibo.demo\",\n  \"password\": \"Calibo@123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('logged in', () => pm.response.to.have.status(200));",
+                  "pm.collectionVariables.set('token', pm.response.json().access_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Me",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/me",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "me"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Me"
+          }
+        },
+        {
+          "name": "Change Password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/change-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "change-password"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Change Password",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"current_password\": \"Calibo@123\",\n  \"new_password\": \"NewPassword#2026\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Forgot Password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/forgot-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "forgot-password"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Emails a single-use reset link. Same reply whether or not the email is registered.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"email\": \"learner@calibo.demo\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Check Reset Link",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/reset-password/check",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "reset-password",
+                "check"
+              ],
+              "query": [
+                {
+                  "key": "token",
+                  "value": "paste-token-from-email-link",
+                  "disabled": false,
+                  "description": ""
+                }
+              ],
+              "variable": []
+            },
+            "description": "Lets the reset screen say \"this link has expired\" before the user types a new password.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Reset Password",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/reset-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "reset-password"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Reset Password",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"token\": \"paste-token-from-email-link\",\n  \"new_password\": \"NewPassword#2026\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        },
+        {
+          "name": "Request Admin Reset",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/request-admin-reset",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "auth",
+                "request-admin-reset"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "'No access to my email': the admin gets a request in Requests and issues a temporary password.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"login\": \"admin@calibo.demo\",\n  \"note\": \"Learner was present\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "attendance",
+      "item": [
+        {
+          "name": "My Batches",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/attendance/my-batches",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "attendance",
+                "my-batches"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Batches the caller can mark: all active batches for admin, assigned ones for a trainer."
+          }
+        },
+        {
+          "name": "Roster",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/attendance/roster",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "attendance",
+                "roster"
+              ],
+              "query": [
+                {
+                  "key": "batch_id",
+                  "value": "1",
+                  "disabled": false,
+                  "description": ""
+                },
+                {
+                  "key": "date",
+                  "value": "2026-12-07",
+                  "disabled": true,
+                  "description": ""
+                }
+              ],
+              "variable": []
+            },
+            "description": "Roster"
+          }
+        },
+        {
+          "name": "Mark",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/attendance/mark",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "attendance",
+                "mark"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Mark",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"batch_id\": 1,\n  \"date\": \"2026-12-07\",\n  \"entries\": [\n    {\n      \"learner_id\": 1,\n      \"status\": \"PRESENT\"\n    }\n  ],\n  \"reason\": \"Family function at home\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Learner Summary",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/attendance/summary/:learner_id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "attendance",
+                "summary",
+                ":learner_id"
+              ],
+              "query": [
+                {
+                  "key": "batch_id",
+                  "value": "1",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "start",
+                  "value": "2026-12-07",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "end",
+                  "value": "2026-12-07",
+                  "disabled": true,
+                  "description": ""
+                }
+              ],
+              "variable": [
+                {
+                  "key": "learner_id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Attendance % for one learner. Defaults: current batch, whole batch period so far."
+          }
+        },
+        {
+          "name": "History",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/attendance/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "attendance",
+                "history"
+              ],
+              "query": [
+                {
+                  "key": "batch_id",
+                  "value": "1",
+                  "disabled": false,
+                  "description": ""
+                },
+                {
+                  "key": "month",
+                  "value": "2026-12",
+                  "disabled": true,
+                  "description": "YYYY-MM; default this month"
+                }
+              ],
+              "variable": []
+            },
+            "description": "Each class day of the month for a batch: counts, and whether a trainer can still edit it."
+          }
+        },
+        {
+          "name": "Learner Calendar",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/attendance/learner/:learner_id/calendar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "attendance",
+                "learner",
+                ":learner_id",
+                "calendar"
+              ],
+              "query": [
+                {
+                  "key": "month",
+                  "value": "2026-12",
+                  "disabled": true,
+                  "description": "YYYY-MM; default this month"
+                }
+              ],
+              "variable": [
+                {
+                  "key": "learner_id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Every date of the month: class day or not (and why), the mark, and any leave."
+          }
+        },
+        {
+          "name": "Audit",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/attendance/audit",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "attendance",
+                "audit"
+              ],
+              "query": [
+                {
+                  "key": "learner_id",
+                  "value": "1",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "batch_id",
+                  "value": "1",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "start",
+                  "value": "2026-12-07",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "end",
+                  "value": "2026-12-07",
+                  "disabled": true,
+                  "description": ""
+                }
+              ],
+              "variable": []
+            },
+            "description": "Every change to an existing mark: who, when, from what, to what, and why. Newest first, max 500."
+          }
+        }
+      ]
+    },
+    {
+      "name": "leaves",
+      "item": [
+        {
+          "name": "List Leaves",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/leaves",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leaves"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "PENDING",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "batch_id",
+                  "value": "1",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "learner_id",
+                  "value": "1",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "start",
+                  "value": "2026-12-07",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "end",
+                  "value": "2026-12-07",
+                  "disabled": true,
+                  "description": ""
+                }
+              ],
+              "variable": []
+            },
+            "description": "Learner: own leaves. Trainer: his batches. Admin: everything. Filters per BRD 3.7."
+          }
+        },
+        {
+          "name": "Apply",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/leaves",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leaves"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Apply",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"leave_type\": \"FULL_DAY\",\n  \"from_date\": \"2026-12-07\",\n  \"to_date\": \"2026-12-07\",\n  \"reason\": \"Family function at home\",\n  \"document_url\": \"text\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Preview",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/leaves/preview",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leaves",
+                "preview"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Class days a leave would cover, or the reason it can't be applied. Nothing is saved.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"leave_type\": \"FULL_DAY\",\n  \"from_date\": \"2026-12-07\",\n  \"to_date\": \"2026-12-07\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Get Leave",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/leaves/:leave_id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leaves",
+                ":leave_id"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "leave_id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Get Leave"
+          }
+        },
+        {
+          "name": "Cancel",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/leaves/:leave_id/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leaves",
+                ":leave_id",
+                "cancel"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "leave_id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Cancel"
+          }
+        },
+        {
+          "name": "Decide",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/leaves/:leave_id/decision",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leaves",
+                ":leave_id",
+                "decision"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "leave_id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Decide",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"approve\": true,\n  \"remarks\": \"Approved\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Revoke",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/leaves/:leave_id/revoke",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leaves",
+                ":leave_id",
+                "revoke"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "leave_id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Revoke",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"remarks\": \"Approved\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Leave History",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/leaves/:leave_id/history",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "leaves",
+                ":leave_id",
+                "history"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "leave_id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Leave History"
+          }
+        }
+      ]
+    },
+    {
+      "name": "batches",
+      "item": [
+        {
+          "name": "List Batches",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/batches",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "batches"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "ACTIVE",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "q",
+                  "value": "text",
+                  "disabled": true,
+                  "description": ""
+                }
+              ],
+              "variable": []
+            },
+            "description": "Admin: every batch. Trainer: only the batches they are assigned to."
+          }
+        },
+        {
+          "name": "Create Batch",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/batches",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "batches"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Create Batch",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"DIET Path-3 Batch-1\",\n  \"course_name\": \"Data Engineering\",\n  \"start_date\": \"2026-12-07\",\n  \"end_date\": \"2026-12-07\",\n  \"class_start_time\": \"09:30\",\n  \"weekdays\": [\n    0,\n    1,\n    2,\n    3,\n    4,\n    5\n  ],\n  \"trainer_ids\": [\n    1\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Get Batch",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/batches/:batch_id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "batches",
+                ":batch_id"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "batch_id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Get Batch"
+          }
+        },
+        {
+          "name": "Update Batch",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/batches/:batch_id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "batches",
+                ":batch_id"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "batch_id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Update Batch",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"DIET Path-3 Batch-1\",\n  \"course_name\": \"Data Engineering\",\n  \"start_date\": \"2026-12-07\",\n  \"end_date\": \"2026-12-07\",\n  \"class_start_time\": \"09:30\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Set Status",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/batches/:batch_id/status",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "batches",
+                ":batch_id",
+                "status"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "batch_id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "ACTIVE | COMPLETED | INACTIVE. Trainers can't mark a batch that isn't active.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"ACTIVE\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Assign Trainer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/batches/:batch_id/trainers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "batches",
+                ":batch_id",
+                "trainers"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "batch_id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Add a trainer (a batch can have several; any of them can mark). is_primary moves the primary flag.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"trainer_id\": 1,\n  \"is_primary\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Unassign Trainer",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/batches/:batch_id/trainers/:trainer_id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "batches",
+                ":batch_id",
+                "trainers",
+                ":trainer_id"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "batch_id",
+                  "value": "1"
+                },
+                {
+                  "key": "trainer_id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Unassign Trainer"
+          }
+        },
+        {
+          "name": "List Schedules",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/batches/:batch_id/schedules",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "batches",
+                ":batch_id",
+                "schedules"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "batch_id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "List Schedules"
+          }
+        },
+        {
+          "name": "Set Schedule",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/batches/:batch_id/schedules",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "batches",
+                ":batch_id",
+                "schedules"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "batch_id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Class weekdays (Mon=0 ... Sun=6) from effective_from on. Same date again = replace that row.\n409 with details.requires_confirm if existing marks would stop counting; resend with confirm=true.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"weekdays\": [\n    1\n  ],\n  \"effective_from\": \"2026-12-07\",\n  \"confirm\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete Schedule",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/batches/:batch_id/schedules/:schedule_id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "batches",
+                ":batch_id",
+                "schedules",
+                ":schedule_id"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "batch_id",
+                  "value": "1"
+                },
+                {
+                  "key": "schedule_id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Delete Schedule"
+          }
+        }
+      ]
+    },
+    {
+      "name": "holidays & class days",
+      "item": [
+        {
+          "name": "List Holidays",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/holidays",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "holidays"
+              ],
+              "query": [
+                {
+                  "key": "year",
+                  "value": "1",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "batch_id",
+                  "value": "1",
+                  "disabled": true,
+                  "description": ""
+                }
+              ],
+              "variable": []
+            },
+            "description": "Admin: all entries. Trainer: academy-wide + their own batches."
+          }
+        },
+        {
+          "name": "Add Holiday",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/holidays",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "holidays"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "kind OFF = no class; EXTRA_CLASS = class on a normally-off day. batch_id empty = academy-wide.\n409 with details.requires_confirm if existing marks would stop counting; resend with confirm=true.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"date\": \"2026-12-07\",\n  \"name\": \"DIET Path-3 Batch-1\",\n  \"batch_id\": 1,\n  \"kind\": \"OFF\",\n  \"confirm\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Delete Holiday",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/holidays/:holiday_id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "holidays",
+                ":holiday_id"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "holiday_id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Delete Holiday"
+          }
+        }
+      ]
+    },
+    {
+      "name": "trainers",
+      "item": [
+        {
+          "name": "List Trainers",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/trainers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "trainers"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "text",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "active",
+                  "value": "False",
+                  "disabled": true,
+                  "description": ""
+                }
+              ],
+              "variable": []
+            },
+            "description": "List Trainers"
+          }
+        },
+        {
+          "name": "Create Trainer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/trainers",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "trainers"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Returns a temporary password ONCE. Share it with the trainer; they must change it at first login.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Priya Reddy\",\n  \"email\": \"learner@calibo.demo\",\n  \"mobile\": \"9876543210\",\n  \"username\": \"text\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Get Trainer",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/trainers/:trainer_id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "trainers",
+                ":trainer_id"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "trainer_id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Get Trainer"
+          }
+        },
+        {
+          "name": "Update Trainer",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/trainers/:trainer_id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "trainers",
+                ":trainer_id"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "trainer_id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Update Trainer",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Priya Reddy\",\n  \"email\": \"learner@calibo.demo\",\n  \"mobile\": \"9876543210\",\n  \"username\": \"text\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Activate",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/trainers/:trainer_id/activate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "trainers",
+                ":trainer_id",
+                "activate"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "trainer_id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Activate"
+          }
+        },
+        {
+          "name": "Deactivate",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/trainers/:trainer_id/deactivate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "trainers",
+                ":trainer_id",
+                "deactivate"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "trainer_id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "A deactivated trainer can't log in. Their batch assignments stay for history."
+          }
+        }
+      ]
+    },
+    {
+      "name": "learners",
+      "item": [
+        {
+          "name": "List Learners",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/learners",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "learners"
+              ],
+              "query": [
+                {
+                  "key": "batch_id",
+                  "value": "1",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "active",
+                  "value": "False",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "q",
+                  "value": "text",
+                  "disabled": true,
+                  "description": ""
+                }
+              ],
+              "variable": []
+            },
+            "description": "Admin: everyone. Trainer: learners who are or were in one of their batches."
+          }
+        },
+        {
+          "name": "Create Learner",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/learners",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "learners"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Returns a temporary password ONCE. The learner must change it at first login.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Priya Reddy\",\n  \"email\": \"learner@calibo.demo\",\n  \"mobile\": \"9876543210\",\n  \"username\": \"text\",\n  \"batch_id\": 1,\n  \"start_date\": \"2026-12-07\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Import Csv",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/learners/import",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "learners",
+                "import"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Good rows are created (temporary passwords returned once); bad rows come back with reasons.",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": ""
+                },
+                {
+                  "key": "batch_id",
+                  "type": "text",
+                  "value": "1",
+                  "disabled": true
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Bulk Deactivate",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/learners/bulk-deactivate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "learners",
+                "bulk-deactivate"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Bulk Deactivate",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"learner_ids\": [\n    1\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Get Learner",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/learners/:learner_id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "learners",
+                ":learner_id"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "learner_id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Admin: anyone. Trainer: learners of their batches. Learner: only themselves."
+          }
+        },
+        {
+          "name": "Update Learner",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/learners/:learner_id",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "learners",
+                ":learner_id"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "learner_id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Update Learner",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"full_name\": \"Priya Reddy\",\n  \"email\": \"learner@calibo.demo\",\n  \"mobile\": \"9876543210\",\n  \"username\": \"text\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Activate",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/learners/:learner_id/activate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "learners",
+                ":learner_id",
+                "activate"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "learner_id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Activate"
+          }
+        },
+        {
+          "name": "Deactivate",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/learners/:learner_id/deactivate",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "learners",
+                ":learner_id",
+                "deactivate"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "learner_id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "A deactivated learner can't log in and drops off the roll call. Their records stay."
+          }
+        },
+        {
+          "name": "Assign",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/learners/:learner_id/assign",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "learners",
+                ":learner_id",
+                "assign"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "learner_id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "First batch for a learner who has none. 409 if they already have one (use transfer).",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"batch_id\": 1,\n  \"start_date\": \"2026-12-07\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Transfer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/learners/:learner_id/transfer",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "learners",
+                ":learner_id",
+                "transfer"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "learner_id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Move to another batch from effective_date. Old records stay with the old batch.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"to_batch_id\": 1,\n  \"effective_date\": \"2026-12-07\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "dashboard",
+      "item": [
+        {
+          "name": "Admin",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/dashboard/admin",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "dashboard",
+                "admin"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Needs you today (batches not marked yet, pending leave, pending requests), people, today by batch, month."
+          }
+        },
+        {
+          "name": "Trainer",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/dashboard/trainer",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "dashboard",
+                "trainer"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Trainer"
+          }
+        },
+        {
+          "name": "Learner",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/dashboard/learner",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "dashboard",
+                "learner"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Learner"
+          }
+        }
+      ]
+    },
+    {
+      "name": "reports",
+      "item": [
+        {
+          "name": "Daily",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/reports/daily",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "reports",
+                "daily"
+              ],
+              "query": [
+                {
+                  "key": "batch_id",
+                  "value": "1",
+                  "disabled": false,
+                  "description": ""
+                },
+                {
+                  "key": "date",
+                  "value": "2026-12-07",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "format",
+                  "value": "json",
+                  "disabled": true,
+                  "description": ""
+                }
+              ],
+              "variable": []
+            },
+            "description": "Daily"
+          }
+        },
+        {
+          "name": "Monthly",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/reports/monthly",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "reports",
+                "monthly"
+              ],
+              "query": [
+                {
+                  "key": "batch_id",
+                  "value": "1",
+                  "disabled": false,
+                  "description": ""
+                },
+                {
+                  "key": "month",
+                  "value": "2026-12",
+                  "disabled": true,
+                  "description": "YYYY-MM; default this month"
+                },
+                {
+                  "key": "format",
+                  "value": "json",
+                  "disabled": true,
+                  "description": ""
+                }
+              ],
+              "variable": []
+            },
+            "description": "Monthly"
+          }
+        },
+        {
+          "name": "Individual",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/reports/individual",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "reports",
+                "individual"
+              ],
+              "query": [
+                {
+                  "key": "learner_id",
+                  "value": "1",
+                  "disabled": false,
+                  "description": ""
+                },
+                {
+                  "key": "month",
+                  "value": "2026-12",
+                  "disabled": true,
+                  "description": "YYYY-MM; default this month"
+                },
+                {
+                  "key": "format",
+                  "value": "json",
+                  "disabled": true,
+                  "description": ""
+                }
+              ],
+              "variable": []
+            },
+            "description": "Whole history by default; one month with ?month=."
+          }
+        },
+        {
+          "name": "Batch Wise",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/reports/batch-wise",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "reports",
+                "batch-wise"
+              ],
+              "query": [
+                {
+                  "key": "month",
+                  "value": "2026-12",
+                  "disabled": true,
+                  "description": "YYYY-MM; default this month"
+                },
+                {
+                  "key": "include_inactive",
+                  "value": "False",
+                  "disabled": true,
+                  "description": ""
+                },
+                {
+                  "key": "format",
+                  "value": "json",
+                  "disabled": true,
+                  "description": ""
+                }
+              ],
+              "variable": []
+            },
+            "description": "One row per batch. Active and completed batches by default."
+          }
+        }
+      ]
+    },
+    {
+      "name": "requests",
+      "item": [
+        {
+          "name": "List Requests",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/requests",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "requests"
+              ],
+              "query": [
+                {
+                  "key": "status",
+                  "value": "PENDING",
+                  "disabled": true,
+                  "description": ""
+                }
+              ],
+              "variable": []
+            },
+            "description": "Admin: every request, pending first. Trainer: only the requests they sent."
+          }
+        },
+        {
+          "name": "Request Old Day Mark",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/requests/old-day-mark",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "requests",
+                "old-day-mark"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Request Old Day Mark",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"batch_id\": 1,\n  \"date\": \"2026-12-07\",\n  \"note\": \"Learner was present\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Resolve",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/requests/:request_id/resolve",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "requests",
+                ":request_id",
+                "resolve"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "request_id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "For PASSWORD_RESET the response carries temp_password ONCE; share it with the user.",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Learner was present\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Dismiss",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/requests/:request_id/dismiss",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "requests",
+                ":request_id",
+                "dismiss"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "request_id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Dismiss",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"note\": \"Learner was present\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "users",
+      "item": [
+        {
+          "name": "Admin Reset Password",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/users/:user_id/reset-password",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "users",
+                ":user_id",
+                "reset-password"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "user_id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Issue a temporary password, returned ONCE. The user must change it at next login."
+          }
+        }
+      ]
+    },
+    {
+      "name": "notifications & settings",
+      "item": [
+        {
+          "name": "My Notifications",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/notifications",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notifications"
+              ],
+              "query": [
+                {
+                  "key": "unread_only",
+                  "value": "False",
+                  "disabled": true,
+                  "description": ""
+                }
+              ],
+              "variable": []
+            },
+            "description": "My Notifications"
+          }
+        },
+        {
+          "name": "Unread Count",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/notifications/unread-count",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notifications",
+                "unread-count"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Unread Count"
+          }
+        },
+        {
+          "name": "Read One",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/notifications/:notification_id/read",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notifications",
+                ":notification_id",
+                "read"
+              ],
+              "query": [],
+              "variable": [
+                {
+                  "key": "notification_id",
+                  "value": "1"
+                }
+              ]
+            },
+            "description": "Read One"
+          }
+        },
+        {
+          "name": "Read All",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/notifications/read-all",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "notifications",
+                "read-all"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Read All"
+          }
+        },
+        {
+          "name": "Read Settings",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "settings"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Everyone can read the rules (the UI shows e.g. 'you can edit until 7 Dec'); only admin can change."
+          }
+        },
+        {
+          "name": "Write Settings",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/settings",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "settings"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Write Settings",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"values\": {}\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "cron",
+      "item": [
+        {
+          "name": "Unmarked Check",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Cron-Secret",
+                "value": "{{cronSecret}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/cron/unmarked-check",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "cron",
+                "unmarked-check"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Schedule daily at 11:05 IST (05:35 UTC). Before 11:00 IST it does nothing; repeat calls never re-notify.",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "meta",
+      "item": [
+        {
+          "name": "Health",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/health",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "health"
+              ],
+              "query": [],
+              "variable": []
+            },
+            "description": "Health",
+            "auth": {
+              "type": "noauth"
+            }
+          }
+        }
+      ]
+    }
+  ]
+}
