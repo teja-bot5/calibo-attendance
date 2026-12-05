@@ -265,40 +265,85 @@ def mark_attendance(
 
 # ---------- summaries (used by dashboards + reports) ----------
 
+@dataclass
+class LearnerPeriod:
+    """One learner's attendance in one batch over a period, ready for any screen or report."""
+    learner: Learner
+    class_days: list[date]                   # class days in the period while in this batch, up to today
+    statuses: dict[date, AttendanceStatus]   # approved full-day leave already shown as ON_LEAVE
+    pending_days: set[date]                  # full-day leave waiting for a decision
+    half_day_dates: set[date]                # approved half-day leave (status unchanged)
+    summary: attendance_calc.AttendanceSummary
+
+
+def batch_period(
+    db: Session, batch: Batch, start: date, end: date, learner_ids: set[int] | None = None
+) -> list[LearnerPeriod]:
+    """Attendance for every learner who was in `batch` at some point in [start, end].
+
+    A fixed number of queries whatever the batch size. The ONLY place summaries are built, so
+    every dashboard, report and profile agrees. end is clipped to today (no future days count).
+    """
+    end = min(end, batch.end_date, academy_today())
+    start = max(start, batch.start_date)
+    if start > end:
+        start = end + timedelta(days=1)  # empty period, but still list the learners
+    link_stmt = (
+        select(LearnerBatch)
+        .where(LearnerBatch.batch_id == batch.id, LearnerBatch.start_date <= max(start, end),
+               or_(LearnerBatch.end_date.is_(None), LearnerBatch.end_date >= start))
+        .options(joinedload(LearnerBatch.learner).joinedload(Learner.user))
+    )
+    if learner_ids is not None:
+        link_stmt = link_stmt.where(LearnerBatch.learner_id.in_(learner_ids))
+    links: dict[int, list[LearnerBatch]] = {}
+    for link in db.scalars(link_stmt).unique():
+        links.setdefault(link.learner_id, []).append(link)
+    if not links:
+        return []
+
+    days = sorted(working_dates(db, batch, start, end))
+    marks: dict[int, dict[date, AttendanceStatus]] = {}
+    for a in db.scalars(select(Attendance).where(
+            Attendance.batch_id == batch.id, Attendance.date.between(start, end),
+            Attendance.learner_id.in_(links))):
+        marks.setdefault(a.learner_id, {})[a.date] = a.status
+    leaves = db.scalars(select(LeaveApplication).where(
+        LeaveApplication.batch_id == batch.id, LeaveApplication.learner_id.in_(links),
+        LeaveApplication.status.in_([LeaveStatus.APPROVED, LeaveStatus.PENDING]),
+        and_(LeaveApplication.from_date <= end, LeaveApplication.to_date >= start))).all()
+
+    out = []
+    for learner_id, learner_links in links.items():
+        mine = [d for d in days if any(link.covers(d) for link in learner_links)]
+        mine_set = set(mine)
+        statuses = dict(marks.get(learner_id, {}))
+        pending: set[date] = set()
+        half: set[date] = set()
+        for lv in leaves:
+            if lv.learner_id != learner_id:
+                continue
+            span = {d for d in mine if lv.from_date <= d <= lv.to_date}
+            if lv.leave_type == LeaveType.HALF_DAY:
+                if lv.status == LeaveStatus.APPROVED:
+                    half |= span  # half-day leave never changes the day's status
+            elif lv.status == LeaveStatus.APPROVED:
+                statuses.update(dict.fromkeys(span, AttendanceStatus.ON_LEAVE))
+            else:
+                pending |= span
+        statuses = {d: st for d, st in statuses.items() if d in mine_set}
+        out.append(LearnerPeriod(
+            learner=learner_links[0].learner, class_days=mine, statuses=statuses, pending_days=pending,
+            half_day_dates=half, summary=attendance_calc.summarize(mine, statuses, pending),
+        ))
+    out.sort(key=lambda p: p.learner.user.full_name)
+    return out
+
+
 def learner_summary(
     db: Session, learner_id: int, batch_id: int, start: date, end: date
 ) -> attendance_calc.AttendanceSummary:
     """Attendance summary for one learner in one batch over [start, end] (end is clipped to today)."""
     batch = _batch_or_404(db, batch_id)
-    end = min(end, academy_today())
-    links = db.scalars(
-        select(LearnerBatch).where(LearnerBatch.learner_id == learner_id, LearnerBatch.batch_id == batch_id)
-    ).all()
-    days = {d for d in working_dates(db, batch, start, end) if any(link.covers(d) for link in links)}
-
-    statuses = {
-        a.date: a.status
-        for a in db.scalars(
-            select(Attendance).where(
-                Attendance.learner_id == learner_id,
-                Attendance.batch_id == batch_id,
-                Attendance.date.between(start, end),
-            )
-        )
-    }
-    pending: set[date] = set()
-    for lv in db.scalars(
-        select(LeaveApplication).where(
-            LeaveApplication.learner_id == learner_id,
-            LeaveApplication.batch_id == batch_id,
-            LeaveApplication.status.in_([LeaveStatus.APPROVED, LeaveStatus.PENDING]),
-            LeaveApplication.leave_type == LeaveType.FULL_DAY,
-            and_(LeaveApplication.from_date <= end, LeaveApplication.to_date >= start),
-        )
-    ):
-        span = {d for d in days if lv.from_date <= d <= lv.to_date}
-        if lv.status == LeaveStatus.APPROVED:
-            statuses.update(dict.fromkeys(span, AttendanceStatus.ON_LEAVE))
-        else:
-            pending |= span
-    return attendance_calc.summarize(days, statuses, pending)
+    periods = batch_period(db, batch, start, end, {learner_id})
+    return periods[0].summary if periods else attendance_calc.summarize([], {})

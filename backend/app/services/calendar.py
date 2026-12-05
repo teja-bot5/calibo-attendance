@@ -38,6 +38,20 @@ def daterange(start: date, end: date):
         d += timedelta(days=1)
 
 
+def month_bounds(month: str | None) -> tuple[date, date]:
+    """'2026-12' -> (1 Dec, 31 Dec). None -> the current academy month."""
+    if month is None:
+        today = academy_today()
+        y, m = today.year, today.month
+    else:
+        try:
+            y, m = (int(x) for x in month.split("-"))
+            date(y, m, 1)
+        except ValueError:
+            raise ValueError("Month must look like 2026-12") from None
+    return date(y, m, 1), date(y + (m == 12), m % 12 + 1, 1) - timedelta(days=1)
+
+
 def parse_weekdays(raw: str | list[int]) -> frozenset[int]:
     """'0,1,2' or [0,1,2] -> frozenset. Raises ValueError for anything outside 0-6 or an empty set."""
     items = raw if isinstance(raw, list) else [x for x in str(raw).split(",") if x.strip()]
