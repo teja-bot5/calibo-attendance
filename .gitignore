@@ -11,3 +11,6 @@ dist/
 .DS_Store
 
 reference/ai-studio/
+
+# Impeccable critique archive (local only)
+.impeccable/

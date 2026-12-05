@@ -21,9 +21,12 @@ import Toolbar from "@mui/material/Toolbar";
 import Typography from "@mui/material/Typography";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import { useTheme } from "@mui/material/styles";
-import { ChevronLeft, Ellipsis, KeyRound } from "lucide-react";
-import { DEV_USERS, NAV, ROLE_LABEL, ROLES, activeItem, hiddenItem, hrefFor } from "../nav";
-import { rememberRole } from "../lib/devRole";
+import Badge from "@mui/material/Badge";
+import { Bell, ChevronLeft, Ellipsis, KeyRound, LogOut } from "lucide-react";
+import { NAV, ROLE_LABEL, ROLES, activeItem, hiddenItem, hrefFor } from "../nav";
+import { devSignIn } from "../lib/devRole";
+import { useAuth } from "../lib/auth";
+import { api } from "../lib/api";
 
 const MAIN_ID = "main";
 
@@ -99,8 +102,9 @@ function AccountMenu({ role, compact }) {
   const [anchor, setAnchor] = useState(null);
   const navigate = useNavigate();
   const menuId = useId();
-  const user = DEV_USERS[role];
+  const { user, login, logout } = useAuth();
   const close = () => setAnchor(null);
+  if (!user) return null;
 
   return (
     <>
@@ -109,7 +113,7 @@ function AccountMenu({ role, compact }) {
         aria-haspopup="menu"
         aria-controls={anchor ? menuId : undefined}
         aria-expanded={anchor ? "true" : undefined}
-        aria-label={compact ? `Account: ${user.name}` : undefined}
+        aria-label={compact ? `Account: ${user.full_name}` : undefined}
         sx={(t) => ({
           display: "flex",
           alignItems: "center",
@@ -125,11 +129,11 @@ function AccountMenu({ role, compact }) {
           "&:hover": { bgcolor: "action.hover" },
         })}
       >
-        <Avatar sx={{ width: 32, height: 32 }}>{initials(user.name)}</Avatar>
+        <Avatar sx={{ width: 32, height: 32 }}>{initials(user.full_name)}</Avatar>
         {!compact && (
           <Box sx={{ minWidth: 0 }}>
             <Typography variant="body1" sx={{ fontWeight: 600 }} noWrap>
-              {user.name}
+              {user.full_name}
             </Typography>
             <Typography variant="body2" color="text.secondary" noWrap>
               {ROLE_LABEL[role]}
@@ -150,22 +154,80 @@ function AccountMenu({ role, compact }) {
           <Icon as={KeyRound} />
           Change password
         </MenuItem>
+        <MenuItem
+          onClick={() => {
+            close();
+            logout();
+            navigate("/login", { replace: true });
+          }}
+        >
+          <Icon as={LogOut} />
+          Sign out
+        </MenuItem>
         {import.meta.env.DEV && <Divider sx={{ my: 1 }} />}
         {import.meta.env.DEV &&
           ROLES.map((r) => (
             <MenuItem
               key={r}
               selected={r === role}
-              onClick={() => {
+              onClick={async () => {
                 close();
+                await devSignIn(login, r);
                 navigate(`/${r}`);
               }}
             >
-              View as {ROLE_LABEL[r].toLowerCase()}
+              Dev: view as {ROLE_LABEL[r].toLowerCase()}
             </MenuItem>
           ))}
       </Menu>
     </>
+  );
+}
+
+// Unread count, refreshed when the screen changes. A plain dot-less number badge; none at zero.
+function useUnread() {
+  const { pathname } = useLocation();
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    let live = true;
+    api("/api/notifications/unread-count")
+      .then((r) => live && setN(r.unread))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [pathname]);
+  return n;
+}
+
+function Bell_({ role }) {
+  const n = useUnread();
+  return (
+    <IconButton
+      component={Link}
+      to={hrefFor(role, "notifications")}
+      aria-label={n ? `Notifications, ${n} unread` : "Notifications"}
+      sx={{ width: 44, height: 44, color: "text.primary" }}
+    >
+      <Badge
+        badgeContent={n}
+        max={9}
+        sx={(t) => ({
+          "& .MuiBadge-badge": {
+            bgcolor: t.tokens.accent,
+            color: t.tokens.text,
+            fontSize: 11,
+            fontWeight: 600,
+            minWidth: 18,
+            height: 18,
+            px: 1,
+            fontVariantNumeric: "tabular-nums",
+          },
+        })}
+      >
+        <Icon as={Bell} />
+      </Badge>
+    </IconButton>
   );
 }
 
@@ -218,7 +280,12 @@ function Sidebar({ role, current }) {
         ))}
       </Box>
       <Box sx={{ flex: 1, minHeight: 24 }} />
-      <AccountMenu role={role} />
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          <AccountMenu role={role} />
+        </Box>
+        <Bell_ role={role} />
+      </Box>
     </Box>
   );
 }
@@ -246,6 +313,7 @@ function TopBar({ role, child, parent }) {
           <Brand />
         )}
         <Box sx={{ flex: 1 }} />
+        <Bell_ role={role} />
         <AccountMenu role={role} compact />
       </Toolbar>
     </AppBar>
@@ -309,9 +377,6 @@ export default function AppShell({ role }) {
   // Task screens (roll call) take the whole phone screen: no tab bar to mis-tap mid-task.
   const showTabs = !desktop && !child;
 
-  useEffect(() => {
-    rememberRole(role);
-  }, [role]);
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [pathname]);

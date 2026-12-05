@@ -1,38 +1,55 @@
+// Signed-in user (JWT in localStorage). The role in the token decides the home screen and the nav;
+// the server checks it again on every request (RBAC), so this is only for showing the right screens.
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import { api, setUnauthorizedHandler, tokenStore } from "./api";
 
 const AuthContext = createContext(null);
 
+// API roles → URL prefix.
+export const ROLE_PATH = { ADMIN: "admin", TRAINER: "trainer", LEARNER: "learner" };
+export const homeFor = (user) => (user ? `/${ROLE_PATH[user.role]}` : "/login");
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [ready, setReady] = useState(false);
+  // Why the user landed on the sign-in screen without asking to ("Your session ended…").
+  const [notice, setNotice] = useState(null);
 
-  const logout = useCallback(() => {
+  const logout = useCallback((why = null) => {
     tokenStore.clear();
     setUser(null);
+    setNotice(why);
   }, []);
 
   useEffect(() => {
-    setUnauthorizedHandler(logout);
-    if (!tokenStore.get()) { setReady(true); return; }
+    setUnauthorizedHandler(() => logout("Your session ended. Sign in again to carry on."));
+    if (!tokenStore.get()) {
+      setReady(true);
+      return;
+    }
     api("/api/auth/me")
       .then(setUser)
       .catch(() => tokenStore.clear())
       .finally(() => setReady(true));
   }, [logout]);
 
-  const login = useCallback(async (loginId, password) => {
-    const res = await api("/api/auth/login", { method: "POST", body: { login: loginId, password } });
+  const accept = useCallback((res) => {
     tokenStore.set(res.access_token);
+    setNotice(null);
     setUser(res.user);
     return res.user;
   }, []);
 
-  const value = useMemo(() => ({ user, ready, login, logout, setUser }), [user, ready, login, logout]);
+  const login = useCallback(
+    async (loginId, password) => accept(await api("/api/auth/login", { method: "POST", body: { login: loginId, password }, quiet: true })),
+    [accept],
+  );
+
+  const value = useMemo(
+    () => ({ user, ready, notice, login, logout, accept, setUser }),
+    [user, ready, notice, login, logout, accept],
+  );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 
 export const useAuth = () => useContext(AuthContext);
-
-export const homeFor = (role) =>
-  ({ ADMIN: "/admin", TRAINER: "/trainer", LEARNER: "/learner" })[role] || "/login";
