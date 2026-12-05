@@ -1,0 +1,6 @@
+{
+  "name": "Calibo Attendance",
+  "description": "Attendance, leave management, and reporting for Calibo AI Academy.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

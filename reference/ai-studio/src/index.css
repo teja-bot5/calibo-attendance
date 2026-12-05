@@ -1,0 +1,85 @@
+@import "tailwindcss";
+
+:root {
+  --paper: #F7F6F2;
+  --sheet: #FFFFFF;
+  --tint: #EFEEE9;
+  --rule: #E4E2DC;
+  --rule-strong: #C9C6BC;
+  --ink: #1C1C1A;
+  --ink-2: #5E5D58;
+  --ink-3: #8A8983;
+  --accent: #FFC412;
+  --accent-soft: #FFF6D6;
+  --danger: #C8321E;
+  --danger-soft: #FDECEA;
+
+  /* BRD 5.5 Status Colors */
+  --st-present-text: #1E7B34;
+  --st-present-tint: #E6F4EA;
+  --st-present-dot: #1E8E3E;
+
+  --st-late-text: #8A4B00;
+  --st-late-tint: #FEF3D6;
+  --st-late-dot: #E8A200;
+
+  --st-absent-text: #B42318;
+  --st-absent-tint: #FDECEA;
+  --st-absent-dot: #D92D20;
+
+  --st-leave-text: #1A56C4;
+  --st-leave-tint: #E8F1FF;
+  --st-leave-dot: #1A5FD6;
+
+  --st-holiday-text: #5E5D58;
+  --st-holiday-tint: #EFEEE9;
+  --st-holiday-dot: #8A8983;
+
+  --shadow-float: 0 8px 24px rgba(28, 28, 26, 0.08);
+}
+
+@layer base {
+  html,
+  body {
+    background-color: var(--paper);
+    color: var(--ink);
+    font-family: 'Google Sans Flex', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+    font-size: 15px;
+    line-height: 22px;
+    font-weight: 420;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  code,
+  pre,
+  .font-code {
+    font-family: 'Google Sans Code', ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
+  *:focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
+  }
+}
+
+/* Register paper perforated edge for leave slips */
+.perforated-top {
+  background-image: radial-gradient(circle at 8px 0, var(--paper) 5px, transparent 5.5px);
+  background-size: 16px 8px;
+  background-repeat: repeat-x;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+  }
+}
