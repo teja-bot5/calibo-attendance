@@ -12,7 +12,9 @@ from app.core.deps import ensure_batch_access, ensure_learner_access, get_curren
 from app.db import get_db
 from app.models import Batch, BatchStatus, LearnerBatch, Role, User
 from app.schemas.common import BatchMini, MarkIn, MarkOut, RosterOut, SummaryOut
-from app.services import attendance_service
+from app.services import attendance_service, attendance_views
+from app.services.batch_service import get_batch
+from app.services.people_service import get_learner
 from app.services.calendar import academy_today
 from app.services.settings_service import get_rules
 
@@ -78,8 +80,26 @@ def learner_summary(
     return s.as_dict()
 
 
-# TODO(Teja) — remaining attendance endpoints (BRD 3.6, 5.5):
-#   GET  /api/attendance/learner/{learner_id}/calendar?month=2026-12   -> [{date, status}] + holidays, for the calendar view
-#   GET  /api/attendance/batch/{batch_id}?date=...                       -> admin view, same as roster but read-only
-#   GET  /api/attendance/audit?learner_id=&batch_id=&from=&to=          -> admin: attendance_audit_logs list
-#   Admin correction = POST /mark with a `reason` (already supported by the service).
+MONTH = Query(default=None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$", description="YYYY-MM; default this month")
+
+
+@router.get("/history")
+def history(batch_id: int, month: str | None = MONTH, user: User = Depends(staff), db: Session = Depends(get_db)):
+    """Each class day of the month for a batch: counts, and whether a trainer can still edit it."""
+    ensure_batch_access(db, user, batch_id)
+    return attendance_views.batch_history(db, get_batch(db, batch_id), month, get_rules(db))
+
+
+@router.get("/learner/{learner_id}/calendar")
+def learner_calendar(learner_id: int, month: str | None = MONTH,
+                     user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Every date of the month: class day or not (and why), the mark, and any leave."""
+    ensure_learner_access(db, user, learner_id)
+    return attendance_views.learner_calendar(db, get_learner(db, learner_id), month)
+
+
+@router.get("/audit")
+def audit(learner_id: int | None = None, batch_id: int | None = None, start: date | None = None,
+          end: date | None = None, _: User = Depends(require_roles(Role.ADMIN)), db: Session = Depends(get_db)):
+    """Every change to an existing mark: who, when, from what, to what, and why. Newest first, max 500."""
+    return attendance_views.audit_log(db, learner_id=learner_id, batch_id=batch_id, start=start, end=end)
