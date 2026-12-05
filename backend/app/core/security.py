@@ -7,8 +7,10 @@ import jwt
 from app.core.config import get_settings
 
 
-def hash_password(raw: str) -> str:
-    return bcrypt.hashpw(raw.encode(), bcrypt.gensalt(rounds=12)).decode()
+def hash_password(raw: str, *, temporary: bool = False) -> str:
+    """bcrypt. Temporary passwords (must be changed on first login) use fewer rounds so a
+    300-row CSV import finishes in seconds, not minutes."""
+    return bcrypt.hashpw(raw.encode(), bcrypt.gensalt(rounds=10 if temporary else 12)).decode()
 
 
 def verify_password(raw: str, hashed: str) -> bool:
