@@ -2,7 +2,7 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
-from app.models import AttendanceStatus, LeaveStatus, LeaveType, Role
+from app.models import AttendanceStatus, LeaveActionType, LeaveStatus, LeaveType, Role
 
 
 class ORM(BaseModel):
@@ -36,6 +36,20 @@ class TokenOut(BaseModel):
 class ChangePasswordIn(BaseModel):
     current_password: str
     new_password: str = Field(min_length=8, max_length=72)
+
+
+class ForgotPasswordIn(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordIn(BaseModel):
+    token: str = Field(min_length=20, max_length=200)
+    new_password: str = Field(min_length=8, max_length=72)
+
+
+class AdminResetRequestIn(BaseModel):
+    login: str = Field(min_length=3, max_length=255, description="Email or username")
+    note: str | None = Field(default=None, max_length=500)
 
 
 # ---------- attendance ----------
@@ -102,6 +116,19 @@ class LeaveIn(BaseModel):
     to_date: date
     reason: str = Field(min_length=5, max_length=1000)
     document_url: str | None = Field(default=None, max_length=500)
+
+
+class LeavePreviewIn(BaseModel):
+    leave_type: LeaveType
+    from_date: date
+    to_date: date
+
+
+class LeaveHistoryRow(BaseModel):
+    action: LeaveActionType
+    actor_name: str | None
+    remarks: str | None
+    at: datetime
 
 
 class LeaveDecisionIn(BaseModel):
