@@ -40,3 +40,23 @@ export const timeAgo = (isoDateTime) => {
 // Today's date in IST, written out: "Saturday, 5 December".
 export const todayLongIst = () =>
   new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kolkata" }).format(new Date());
+
+// "9:41 am" in IST.
+export const timeIst = (d) =>
+  new Intl.DateTimeFormat("en-IN", { hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" }).format(d);
+
+// Server timestamps: Postgres sends an offset; SQLite drops it (stored as UTC). Read both as UTC.
+export const serverTime = (s) => new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? s : `${s}Z`).getTime();
+
+// "5 Dec, 9:41 am" in IST, for "when" columns.
+export const whenIst = (s) =>
+  new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" }).format(serverTime(s));
+
+// "2026-12" → "December 2026"; month helpers for month pickers.
+export const monthLabel = (ym) => parseIso(`${ym}-01`).toLocaleDateString("en-IN", { month: "long", year: "numeric" });
+export const thisMonth = () => todayIso().slice(0, 7);
+export const shiftMonth = (ym, n) => {
+  const d = parseIso(`${ym}-01`);
+  d.setMonth(d.getMonth() + n);
+  return iso(d).slice(0, 7);
+};
