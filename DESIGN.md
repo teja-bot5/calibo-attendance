@@ -16,7 +16,7 @@
 ## Tokens (theme.js is the only source)
 - Neutrals (warm graphite ramp): bg `#F6F5F2`, surface `#FFFFFF`, sunken `#EFEDE8`, hairline `rgba(23,23,21,.08)`, text `#171715`, text-2 `#55544F`, text-3 `#6E6D67` (≥4.5:1 on bg).
 - Accent: Calibo yellow `#FFC412` (fills only, dark text on it). Accent ink for text on light: `#8A6200`.
-- Status (tinted, never saturated fills with white text): present `#1E7B34` / tint `#E3F2E7`; late `#8A4B00` / `#FDF0CF`; absent `#B42318` / `#FBE4E1`; leave `#1A56C4` / `#E6EEFC`; no-class `#6E6D67` / `#EFEDE8`.
+- Status (tinted, never saturated fills with white text): present `#1E7B34` / tint `#E3F2E7`; late `#B54708` / `#FEF0E6` (orange, kept clear of the accent ink); absent `#B42318` / `#FBE4E1`; leave `#1A56C4` / `#E6EEFC`; no-class `#6E6D67` / `#EFEDE8`.
 - Type: **Google Sans Flex** only (self-host woff2). Sizes 12 / 13 / 15 / 17 / 22 / 28 / 40. Weights 400, 500, 600 (600 only for page titles and names). Tabular numerals everywhere numbers align. No monospace in UI.
 - Space: 4px grid. Row height 56 (phone) / 48 (desktop). Card padding 20. Page edge 16 phone / 32 desktop. Gap inside a group < gap between groups.
 - Radius: 8 controls, 12 cards, 16 sheets, 999 only for avatars and status chips.

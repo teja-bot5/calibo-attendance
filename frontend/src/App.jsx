@@ -1,81 +1,85 @@
-import { Navigate, Route, Routes, useLocation } from "react-router-dom";
-import { homeFor, useAuth } from "./lib/auth";
+import { Suspense, lazy, useEffect } from "react";
+import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import AppShell from "./components/AppShell";
-import { Spinner } from "./components/ui";
-import Login from "./pages/Login";
-import ChangePassword from "./pages/ChangePassword";
-import ComingSoon from "./pages/ComingSoon";
-import MarkAttendance from "./pages/staff/MarkAttendance";
-import LeaveRequests from "./pages/staff/LeaveRequests";
-import LearnerHome from "./pages/learner/LearnerHome";
-import MyLeaves from "./pages/learner/MyLeaves";
+import Placeholder from "./pages/Placeholder";
+import More from "./pages/More";
+import NotFound from "./pages/NotFound";
+import { HIDDEN, ROLES, hrefFor, itemsFor } from "./nav";
+import { lastRole, roleFromQuery } from "./lib/devRole";
 
-/** Front-end guard for nicer UX. The real protection is on the API (every endpoint checks role + scope). */
-function RequireRole({ roles, children }) {
-  const { user, ready } = useAuth();
-  const location = useLocation();
-  if (!ready) return <Spinner label="Starting" />;
-  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
-  if (user.must_change_password && location.pathname !== "/account/password") return <Navigate to="/account/password" replace />;
-  if (roles && !roles.includes(user.role)) return <Navigate to={homeFor(user.role)} replace />;
-  return children;
+// Dev-only component sheet for checking the base components by eye. Not in production builds.
+const Kit = import.meta.env.DEV ? lazy(() => import("./dev/Kit")) : null;
+
+/** Dev only: ?role=trainer on any URL opens that role's home. */
+// "/" handles the param itself (its redirect would otherwise race this one).
+function DevRoleParam() {
+  const { pathname, search } = useLocation();
+  const navigate = useNavigate();
+  useEffect(() => {
+    const role = roleFromQuery(search);
+    if (role && pathname !== "/") navigate(`/${role}`, { replace: true });
+  }, [pathname, search, navigate]);
+  return null;
 }
 
 function Home() {
-  const { user, ready } = useAuth();
-  if (!ready) return <Spinner label="Starting" />;
-  return <Navigate to={user ? homeFor(user.role) : "/login"} replace />;
+  const { search } = useLocation();
+  return <Navigate to={hrefFor(roleFromQuery(search) || lastRole(), "")} replace />;
 }
 
-// Notification links like /leaves/12 land on the right leave screen for the role.
-function LeaveLink() {
-  const { user } = useAuth();
-  return <Navigate to={`${homeFor(user.role)}/leaves`} replace />;
+function SharedShell() {
+  return <AppShell role={lastRole()} />;
 }
 
 export default function App() {
   return (
-    <Routes>
-      <Route path="/login" element={<Login />} />
-      <Route path="/" element={<Home />} />
+    <>
+      <DevRoleParam />
+      <Routes>
+        <Route path="/" element={<Home />} />
 
-      <Route element={<RequireRole><AppShell /></RequireRole>}>
-        <Route path="/account/password" element={<ChangePassword />} />
-        <Route path="/leaves/:id" element={<LeaveLink />} />
+        {ROLES.map((role) => (
+          <Route key={role} path={`/${role}`} element={<AppShell role={role} />}>
+            {itemsFor(role).map((item) => (
+              <Route
+                key={item.path || "index"}
+                index={!item.path}
+                path={item.path || undefined}
+                element={<Placeholder title={item.label} empty={item.empty} live={item.live} />}
+              />
+            ))}
+            {HIDDEN[role].map((item) => (
+              <Route
+                key={item.path}
+                path={item.path}
+                element={<Placeholder title={item.label} empty={item.empty} live={item.live} child />}
+              />
+            ))}
+            <Route path="more" element={<More role={role} />} />
+            <Route path="*" element={<NotFound role={role} />} />
+          </Route>
+        ))}
 
-        {/* ---------- Admin ---------- */}
-        <Route path="/admin" element={<RequireRole roles={["ADMIN"]}><ComingSoon title="Admin dashboard" spec={[
-          "Totals: learners, trainers, active batches", "Today: present / absent / on leave / not marked",
-          "Pending leave count (links to Leaves)", "Academy attendance % this month", "API: GET /api/dashboard/admin"]} /></RequireRole>} />
-        <Route path="/admin/attendance" element={<RequireRole roles={["ADMIN"]}><MarkAttendance /></RequireRole>} />
-        <Route path="/admin/leaves" element={<RequireRole roles={["ADMIN"]}><LeaveRequests /></RequireRole>} />
-        <Route path="/admin/batches" element={<RequireRole roles={["ADMIN"]}><ComingSoon title="Batches" spec={[
-          "List + create + edit batches, status Active/Completed/Inactive", "Assign trainers", "See learners per batch"]} /></RequireRole>} />
-        <Route path="/admin/people" element={<RequireRole roles={["ADMIN"]}><ComingSoon title="Trainers & learners" spec={[
-          "Add / edit / activate / deactivate", "Assign learner to batch, transfer with history", "CSV import (stretch)"]} /></RequireRole>} />
-        <Route path="/admin/reports" element={<RequireRole roles={["ADMIN"]}><ComingSoon title="Reports" spec={[
-          "Daily, monthly, individual learner, batch-wise", "CSV / Excel export"]} /></RequireRole>} />
-        <Route path="/admin/settings" element={<RequireRole roles={["ADMIN"]}><ComingSoon title="Settings & holidays" spec={[
-          "Trainer can approve leave (on/off)", "Trainer edit window (days)", "Past-date leave window", "Working weekdays", "Holidays list"]} /></RequireRole>} />
+        <Route path="/account" element={<SharedShell />}>
+          <Route
+            path="password"
+            element={<Placeholder title="Change password" empty="The form to change your password will appear here." />}
+          />
+        </Route>
 
-        {/* ---------- Trainer ---------- */}
-        <Route path="/trainer" element={<RequireRole roles={["TRAINER"]}><MarkAttendance /></RequireRole>} />
-        <Route path="/trainer/leaves" element={<RequireRole roles={["TRAINER"]}><LeaveRequests /></RequireRole>} />
-        <Route path="/trainer/batches" element={<RequireRole roles={["TRAINER"]}><ComingSoon title="My batches" spec={[
-          "Assigned batches with dates + learner count", "Learner list with contact info", "Batch attendance %"]} /></RequireRole>} />
-        <Route path="/trainer/reports" element={<RequireRole roles={["TRAINER"]}><ComingSoon title="Batch reports" spec={[
-          "Daily + monthly reports for assigned batches only", "Export CSV"]} /></RequireRole>} />
+        {Kit && (
+          <Route
+            path="/dev/kit"
+            element={
+              <Suspense fallback={null}>
+                <Kit />
+              </Suspense>
+            }
+          />
+        )}
 
-        {/* ---------- Learner ---------- */}
-        <Route path="/learner" element={<RequireRole roles={["LEARNER"]}><LearnerHome /></RequireRole>} />
-        <Route path="/learner/leaves" element={<RequireRole roles={["LEARNER"]}><MyLeaves /></RequireRole>} />
-        <Route path="/learner/leaves/:id" element={<RequireRole roles={["LEARNER"]}><MyLeaves /></RequireRole>} />
-        <Route path="/learner/attendance" element={<RequireRole roles={["LEARNER"]}><ComingSoon title="My attendance" spec={[
-          "Month calendar: green present, red absent, yellow late, blue leave, grey holiday",
-          "Month switcher + monthly %", "API: GET /api/attendance/learner/{id}/calendar?month="]} /></RequireRole>} />
-      </Route>
-
-      <Route path="*" element={<Home />} />
-    </Routes>
+        <Route path="*" element={<Home />} />
+      </Routes>
+    </>
   );
 }
