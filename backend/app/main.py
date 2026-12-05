@@ -1,18 +1,37 @@
+import logging
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 from app.core.config import get_settings
+from app.db import SessionLocal
 from app.routers import attendance, auth, leaves, misc
+from app.services.bootstrap import check_config, ensure_first_admin
 from app.services.errors import ServiceError
 
 settings = get_settings()
+check_config(settings)
+log = logging.getLogger("calibo")
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    db = SessionLocal()
+    try:
+        log.warning("First admin: %s", ensure_first_admin(db, settings))
+    finally:
+        db.close()
+    yield
+
 
 app = FastAPI(
     title=settings.app_name,
     version="0.1.0",
     description="Attendance and leave tracking for Calibo AI Academy. Log in via /api/auth/login, "
     "then click Authorize and paste the access_token.",
+    lifespan=lifespan,
 )
 
 app.add_middleware(

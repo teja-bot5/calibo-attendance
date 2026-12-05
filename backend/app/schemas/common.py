@@ -59,6 +59,8 @@ class RosterOut(BaseModel):
     is_future: bool
     already_submitted: bool
     trainer_edit_deadline: date
+    class_start_time: str
+    late_after: str  # hint only: class start + late grace. The trainer picks Late by hand.
     rows: list[RosterRowOut]
 
 
@@ -124,6 +126,8 @@ class LeaveOut(ORM):
     submitted_at: datetime
     decided_at: datetime | None
     decision_remarks: str | None
+    revoked_at: datetime | None = None
+    revoke_reason: str | None = None
     learner_name: str | None = None
     batch_name: str | None = None
     decided_by_name: str | None = None

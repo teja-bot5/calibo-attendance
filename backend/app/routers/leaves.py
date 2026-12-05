@@ -84,7 +84,7 @@ def decide(
     user: User = Depends(require_roles(Role.ADMIN, Role.TRAINER)),
     db: Session = Depends(get_db),
 ):
-    lv = leave_service.decide_leave(db, user, leave_id, approve=body.approve, remarks=body.remarks, rules=get_rules(db))
+    lv = leave_service.decide_leave(db, user, leave_id, approve=body.approve, remarks=body.remarks)
     return _out(db, lv)
 
 

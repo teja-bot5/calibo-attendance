@@ -73,7 +73,7 @@ def learner_summary(
     ensure_batch_access(db, user, batch_id)
     batch = db.get(Batch, batch_id)
     s = attendance_service.learner_summary(
-        db, learner_id, batch_id, start or batch.start_date, end or batch.end_date, get_rules(db)
+        db, learner_id, batch_id, start or batch.start_date, end or batch.end_date
     )
     return s.as_dict()
 

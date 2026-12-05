@@ -93,6 +93,13 @@ def _leaves_on(db: Session, batch_id: int, d: date, learner_ids: list[int]) -> l
     )
 
 
+def late_after(class_start_time: str, grace_minutes: int) -> str:
+    """'09:30' + 15 -> '09:45'. Shown to the trainer as a hint; the trainer always picks Late by hand."""
+    h, m = (int(x) for x in class_start_time.split(":"))
+    total = (h * 60 + m + grace_minutes) % (24 * 60)
+    return f"{total // 60:02d}:{total % 60:02d}"
+
+
 def get_roster(db: Session, batch_id: int, d: date, rules: Rules) -> dict:
     batch = _batch_or_404(db, batch_id)
     learners = eligible_learners(db, batch_id, d)
@@ -137,10 +144,12 @@ def get_roster(db: Session, batch_id: int, d: date, rules: Rules) -> dict:
         "batch_id": batch.id,
         "batch_name": batch.name,
         "date": d,
-        "is_working_day": is_working_day(db, batch, d, rules),
+        "is_working_day": is_working_day(db, batch, d),
         "is_future": d > today,
         "already_submitted": bool(existing),
         "trainer_edit_deadline": d + timedelta(days=rules.trainer_correction_window_days),
+        "class_start_time": batch.class_start_time,
+        "late_after": late_after(batch.class_start_time, rules.late_grace_minutes),
         "rows": rows,
     }
 
@@ -161,7 +170,7 @@ def mark_attendance(
 
     if d > today:
         raise Invalid("Attendance can't be marked for a future date")
-    if not is_working_day(db, batch, d, rules):
+    if not is_working_day(db, batch, d):
         raise Invalid("That date is a holiday, a non-working day, or outside the batch dates")
     if batch.status != BatchStatus.ACTIVE and not is_admin:
         raise Forbidden("This batch is not active. Ask an admin to make changes.")
@@ -257,7 +266,7 @@ def mark_attendance(
 # ---------- summaries (used by dashboards + reports) ----------
 
 def learner_summary(
-    db: Session, learner_id: int, batch_id: int, start: date, end: date, rules: Rules
+    db: Session, learner_id: int, batch_id: int, start: date, end: date
 ) -> attendance_calc.AttendanceSummary:
     """Attendance summary for one learner in one batch over [start, end] (end is clipped to today)."""
     batch = _batch_or_404(db, batch_id)
@@ -265,7 +274,7 @@ def learner_summary(
     links = db.scalars(
         select(LearnerBatch).where(LearnerBatch.learner_id == learner_id, LearnerBatch.batch_id == batch_id)
     ).all()
-    days = {d for d in working_dates(db, batch, start, end, rules) if any(link.covers(d) for link in links)}
+    days = {d for d in working_dates(db, batch, start, end) if any(link.covers(d) for link in links)}
 
     statuses = {
         a.date: a.status

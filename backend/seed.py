@@ -10,7 +10,7 @@ Logins (all passwords: Calibo@123)
     admin    admin@calibo.demo
     trainer  ravi.trainer@calibo.demo   (DIET Path-1 B1, DIET Path-2 B1)
     trainer  anita.trainer@calibo.demo  (DIET Path-2 B2)
-    trainer  kiran.trainer@calibo.demo  (AI Academy B1)
+    trainer  kiran.trainer@calibo.demo  (AI Academy B1; second trainer on DIET Path-2 B2)
     learner  priya@calibo.demo          (DIET Path-2 B1)  — has pending + approved leave
 """
 import random
@@ -25,7 +25,9 @@ from app.models import (
     Attendance,
     AttendanceStatus,
     Batch,
+    BatchSchedule,
     BatchStatus,
+    DayKind,
     Holiday,
     Learner,
     LearnerBatch,
@@ -93,11 +95,19 @@ def main(reset: bool) -> None:
         db.add(b)
         db.flush()
         db.add(TrainerBatch(trainer_id=trainers[tkey].id, batch_id=b.id, is_primary=True))
+        db.add(BatchSchedule(batch_id=b.id, weekdays="0,1,2,3,4,5", effective_from=b.start_date))
         batches.append(b)
+    # Second trainer on one batch (any assigned trainer can mark).
+    db.add(TrainerBatch(trainer_id=trainers["kiran"].id, batch_id=batches[2].id, is_primary=False))
+    # AI Academy moved to Mon-Fri four weeks ago (schedule with an effective date).
+    db.add(BatchSchedule(batch_id=batches[3].id, weekdays="0,1,2,3,4", effective_from=today - timedelta(days=28)))
 
     # Holidays: one academy-wide in the past, one upcoming.
     db.add(Holiday(date=today - timedelta(days=20), name="Academy Day Off"))
     db.add(Holiday(date=date(today.year, 12, 25), name="Christmas"))
+    # A Sunday make-up class for DIET Path-2 Batch-1, two to three weeks ago.
+    sunday = today - timedelta(days=14 + (today.weekday() + 1) % 7)
+    db.add(Holiday(date=sunday, name="Make-up class", batch_id=batches[1].id, kind=DayKind.EXTRA_CLASS))
     db.flush()
 
     names = [f"{f} {rng.choice(LAST)}" for f in FIRST]
@@ -136,7 +146,7 @@ def main(reset: bool) -> None:
         for link in db.scalars(select(LearnerBatch).where(LearnerBatch.learner_id == lr.id)):
             b = db.get(Batch, link.batch_id)
             end = min(today - timedelta(days=1), link.end_date or today)
-            for d in sorted(working_dates(db, b, link.start_date, end, rules)):
+            for d in sorted(working_dates(db, b, link.start_date, end)):
                 r = rng.random()
                 status = (AttendanceStatus.PRESENT if r < reliability - 0.06
                           else AttendanceStatus.LATE if r < reliability else AttendanceStatus.ABSENT)
@@ -154,14 +164,14 @@ def main(reset: bool) -> None:
         f = today + timedelta(days=offset_from)
         b = db.get(Batch, db.scalar(select(LearnerBatch.batch_id).where(
             LearnerBatch.learner_id == lr.id, LearnerBatch.end_date.is_(None))))
-        while f not in working_dates(db, b, f, f, rules):  # don't start a leave on a Sunday/holiday
+        while f not in working_dates(db, b, f, f):  # don't start a leave on a Sunday/holiday
             f += timedelta(days=1)
         lv = leave_service.apply_leave(db, u, leave_type=kind, from_date=f, to_date=f + timedelta(days=days - 1),
                                        reason=reason, document_url=None, rules=rules_lenient)
         if decide is not None:
             batch_trainer = trainer_user_for[lv.batch_id]
             leave_service.decide_leave(db, batch_trainer if idx % 2 else admin, lv.id, approve=decide,
-                                       remarks=remarks, rules=rules_lenient)
+                                       remarks=remarks)
 
     leave(10, -12, 2, "Sister's wedding in Guntur", True, "Congrats! Enjoy.")       # Priya, past, approved
     leave(10, 4, 1, "Passport appointment at PSK Vijayawada")                       # Priya, upcoming, pending
