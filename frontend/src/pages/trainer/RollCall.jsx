@@ -114,49 +114,53 @@ function SignBar({ rc, batchName, batchId, date }) {
     : `Signed${rc.savedAt ? ` at ${rc.savedAt}` : ""}`;
 
   return (
-    <Box
-      sx={(t) => ({
-        position: "sticky",
-        bottom: 0,
-        zIndex: 2,
-        maxWidth: MAX_WIDTH,
-        mt: "auto",
-        mx: -4,
-        mb: -8,
-        px: 4,
-        pt: 3,
-        pb: "calc(12px + env(safe-area-inset-bottom))",
-        bgcolor: "background.paper",
-        borderTop: `1px solid ${t.palette.divider}`,
-        // One desktop block only: a second responsive key for the same query would overwrite it.
-        [t.breakpoints.up("lg")]: {
-          bottom: 16,
-          mt: 6,
-          mx: 0,
-          mb: 0,
-          px: 5,
-          pb: 4,
-          border: `1px solid ${t.palette.divider}`,
-          borderRadius: `${t.radius.card}px`,
-        },
-      })}
-    >
-      <Typography
-        variant="body2"
-        color="text.secondary"
-        sx={{ fontVariantNumeric: "tabular-nums", textAlign: { xs: "center", lg: "left" }, mb: 2.5 }}
-      >
-        {countsLine(rc.counts)}
-      </Typography>
+    <>
       {rc.editing && (
-        <Typography variant="body2" sx={{ fontWeight: 500, textAlign: { xs: "center", lg: "left" }, mt: -1.5, mb: 2.5 }}>
+        <Typography variant="body2" sx={{ fontWeight: 500, mt: 6, maxWidth: MAX_WIDTH, textWrap: "pretty" }}>
           {signature}. Hold again to save your changes, or{" "}
-          <Link component="button" type="button" variant="body2" underline="always" onClick={rc.cancelEdit} sx={{ verticalAlign: "baseline", fontWeight: 500 }}>
+          <Link component="button" type="button" variant="body2" underline="always" onClick={rc.cancelEdit} sx={{ verticalAlign: "baseline", fontWeight: 500, minHeight: 24 }}>
             keep it as it was
           </Link>
           .
         </Typography>
       )}
+    <Box
+      data-floating
+      sx={(t) => ({
+        // The same floating glass as the phone nav: 64 tall, 12 above the edge, the same blur, edge and shadow.
+        position: "fixed",
+        left: "50%",
+        transform: "translateX(-50%)",
+        bottom: `calc(${t.layout.bottomNavGap}px + env(safe-area-inset-bottom))`,
+        width: `calc(100% - ${t.layout.edgePhone * 2}px)`,
+        maxWidth: 440,
+        zIndex: t.zIndex.appBar,
+        minHeight: t.layout.bottomNav,
+        p: 1.5,
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "center",
+        borderRadius: `${t.layout.bottomNav / 2}px`,
+        bgcolor: t.tokens.navGlass.fill,
+        backdropFilter: t.tokens.navGlass.blur,
+        WebkitBackdropFilter: t.tokens.navGlass.blur,
+        border: `1px solid ${t.tokens.navGlass.edge}`,
+        boxShadow: t.tokens.navGlass.shadow,
+        "@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)))": {
+          bgcolor: t.tokens.surface,
+        },
+        // Desktop: it rides along the bottom of the register column instead of the window.
+        [t.breakpoints.up("lg")]: {
+          position: "sticky",
+          left: "auto",
+          transform: "none",
+          bottom: 24,
+          width: "auto",
+          maxWidth: MAX_WIDTH,
+          mt: 8,
+        },
+      })}
+    >
 
       {rc.signed ? (
         <Box
@@ -168,7 +172,7 @@ function SignBar({ rc, batchName, batchId, date }) {
           initial={rc.signedNow && !reduce ? { y: 8, opacity: 0 } : false}
           animate={{ y: 0, opacity: 1 }}
           transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
-          sx={{ outline: "none", display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: 4, rowGap: 1, minHeight: 48 }}
+          sx={{ outline: "none", display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: 4, rowGap: 0, minHeight: 52, pl: 4, pr: 2 }}
         >
           {/* The signature never breaks; on a narrow phone the edit link drops under it instead. */}
           <Box sx={{ display: "flex", alignItems: "center", gap: 2.5, flex: "1 0 auto" }}>
@@ -178,7 +182,7 @@ function SignBar({ rc, batchName, batchId, date }) {
             </Typography>
           </Box>
           {rc.canEdit ? (
-            <Link component="button" type="button" variant="body2" underline="always" color="text.secondary" onClick={rc.reopen} sx={{ minHeight: 44, pl: { xs: 8, lg: 0 } }}>
+            <Link component="button" type="button" variant="body2" underline="always" color="text.secondary" onClick={rc.reopen} sx={{ minHeight: 44, ml: "auto" }}>
               Edit until {deadline}
             </Link>
           ) : (
@@ -188,7 +192,7 @@ function SignBar({ rc, batchName, batchId, date }) {
               variant="body2"
               underline="always"
               color="text.secondary"
-              sx={{ minHeight: 44, display: "inline-flex", alignItems: "center", pl: { xs: 8, lg: 0 } }}
+              sx={{ minHeight: 44, display: "inline-flex", alignItems: "center", ml: "auto" }}
             >
               Closed for edits. Ask the admin to change it
             </Link>
@@ -207,6 +211,7 @@ function SignBar({ rc, batchName, batchId, date }) {
         />
       )}
     </Box>
+    </>
   );
 }
 
@@ -326,14 +331,8 @@ function Register({ batchId, date }) {
   const leaveTone = theme.palette.status.leave;
 
   return (
-    // Phone: the column fills the screen so the sign bar sits on the bottom edge, even for a short batch.
-    <Box
-      sx={(t) => ({
-        display: "flex",
-        flexDirection: "column",
-        [t.breakpoints.down("lg")]: { minHeight: `calc(100dvh - ${t.layout.topBar + 24 + 32}px)` },
-      })}
-    >
+    // Phone: the sign bar floats over the bottom edge, so the list keeps room for it underneath.
+    <Box sx={(t) => ({ display: "flex", flexDirection: "column", [t.breakpoints.down("lg")]: { pb: t.layout.clearNav } })}>
       <Header name={roster.batch_name} batchId={batchId} date={date} />
 
       <Box sx={{ maxWidth: MAX_WIDTH }}>
