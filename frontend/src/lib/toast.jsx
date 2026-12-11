@@ -36,7 +36,7 @@ export function ToastProvider({ children }) {
         autoHideDuration={toast?.tone === "error" ? null : 4000}
         anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
         sx={(t) => ({
-          bottom: { xs: `calc(${t.layout.bottomNav + 12}px + env(safe-area-inset-bottom)) !important`, lg: "24px !important" },
+          bottom: { xs: `calc(${t.layout.navFootprint + 8}px + env(safe-area-inset-bottom)) !important`, lg: "24px !important" },
         })}
       >
         <Box
@@ -63,7 +63,7 @@ export function ToastProvider({ children }) {
           <Typography variant="body1" sx={{ flex: 1, py: 1.5, color: "inherit" }}>
             {toast?.message}
           </Typography>
-          <IconButton onClick={close} aria-label="Dismiss" sx={{ color: "inherit", width: 40, height: 40, "&:hover": { bgcolor: "rgba(255,255,255,.08)" } }}>
+          <IconButton onClick={close} aria-label="Dismiss" sx={(t) => ({ color: "inherit", width: 44, height: 44, "&:hover": { bgcolor: t.tokens.onInkHover, color: "inherit" } })}>
             <X size={18} strokeWidth={1.5} aria-hidden />
           </IconButton>
         </Box>

@@ -13,7 +13,8 @@ import EmptyState from "../../components/EmptyState";
 import Sheet from "../../components/Sheet";
 import Tag, { LEAVE_TONE } from "../../components/Tag";
 import { Async, LoadingRows } from "../../components/States";
-import { ListCard, Row } from "../../components/ListCard";
+import DataTable, { CellStack } from "../../components/DataTable";
+import { BatchLabel } from "../../components/Chips";
 import { BatchSelect, FilterBar, Segmented } from "../../components/Pickers";
 import { useApi } from "../../lib/useApi";
 import { api } from "../../lib/api";
@@ -91,22 +92,24 @@ function DecisionSheet({ leave, onClose, onDone, canDecide, isAdmin }) {
         <Button variant="contained" disabled={busy} onClick={() => decide(true)}>
           Approve
         </Button>
-        <Button variant="outlined" disabled={busy} onClick={() => decide(false)} sx={{ minHeight: 48 }}>
+        <Button variant="outlined" disabled={busy} onClick={() => decide(false)}>
           Reject
         </Button>
       </>
     ) : revocable ? (
-      <Button variant="outlined" disabled={busy} onClick={revoke} sx={{ minHeight: 48, color: "status.absent.ink" }}>
+      <Button variant="outlined" disabled={busy} onClick={revoke} sx={{ color: "status.absent.ink" }}>
         Revoke leave
       </Button>
     ) : null;
 
   return (
-    <Sheet open={open} onClose={onClose} title={leave.learner_name} subline={leave.batch_name} actions={actions}>
+    <Sheet open={open} onClose={onClose} title={leave.learner_name} subline={<BatchLabel batchId={leave.batch_id} name={leave.batch_name} />} actions={actions}>
       <Box sx={{ display: "flex", flexDirection: "column", gap: 5 }}>
-        <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
-          <Tag tone={LEAVE_TONE[leave.status]} label={LEAVE_STATUS[leave.status]} />
-        </Box>
+        {!pending && (
+          <Box sx={{ display: "flex", alignItems: "center", gap: 2 }}>
+            <Tag tone={LEAVE_TONE[leave.status]} label={LEAVE_STATUS[leave.status]} />
+          </Box>
+        )}
         <Detail label="When">{leaveWhen(leave)}</Detail>
         <Detail label="Reason">{leave.reason}</Detail>
         {leave.document_url && (
@@ -118,7 +121,7 @@ function DecisionSheet({ leave, onClose, onDone, canDecide, isAdmin }) {
         )}
         <Box>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            History
+            What happened
           </Typography>
           <LeaveHistory id={leave.id} />
         </Box>
@@ -140,7 +143,7 @@ function DecisionSheet({ leave, onClose, onDone, canDecide, isAdmin }) {
         )}
         {pending && !canDecide && (
           <Typography variant="body2" color="text.secondary">
-            In this academy the admin decides leave. You'll see the decision here.
+            The admin decides leave here. You'll see their decision on this request.
           </Typography>
         )}
       </Box>
@@ -172,20 +175,36 @@ export default function LeavesDesk({ role }) {
     }, { replace: true });
 
   const rows = (list.data || []).filter((l) => (view === "waiting" ? l.status === "PENDING" : l.status !== "PENDING"));
+  const open_ = rows.find((l) => l.id === open) || null;
+  const many = isAdmin || (batches.data?.length || 0) > 1;
+  const n = rows.length;
+  const title =
+    !list.data || view !== "waiting"
+      ? "Leaves"
+      : n
+        ? canDecide
+          ? `${n} ${n === 1 ? "leave needs" : "leaves need"} you.`
+          : `${n} ${n === 1 ? "leave is" : "leaves are"} waiting.`
+        : "No leave waiting.";
 
   return (
     <>
       <PageHeader
-        title="Leaves"
+        title={title}
         subline={
           canDecide
-            ? isAdmin
-              ? "Leave requests from every batch."
-              : "Leave requests from your batches. Approved leave locks those days as On leave."
-            : "Leave requests from your batches. The admin decides them."
+            ? "Approving a leave marks those days On leave, so they don't count against attendance"
+            : "The admin decides leave. You'll see each decision here"
         }
       />
-      <FilterBar>
+      <FilterBar
+        sheet={
+          (batches.data?.length || 0) > 1 ? (
+            <BatchSelect batches={batches.data} value={batch} onChange={(v) => set("batch", v)} allLabel="All batches" sx={{ minWidth: 240 }} />
+          ) : undefined
+        }
+        sheetCount={batch ? 1 : 0}
+      >
         <Segmented
           label="Show"
           value={view}
@@ -195,48 +214,61 @@ export default function LeavesDesk({ role }) {
             { value: "decided", label: "Decided" },
           ]}
         />
-        {(batches.data?.length || 0) > 1 && (
-          <BatchSelect batches={batches.data} value={batch} onChange={(v) => set("batch", v)} allLabel="All batches" sx={{ flex: { xs: "1 1 100%", sm: "0 1 280px" } }} />
-        )}
       </FilterBar>
-      <Box sx={{ maxWidth: 840 }}>
-        <Async state={list} loading={<LoadingRows rows={4} height={72} />}>
-          {() =>
-            rows.length ? (
-              <ListCard>
-                {rows.map((l) => (
-                  <Row
-                    key={l.id}
-                    onClick={() => setOpen(l)}
-                    chevron
-                    primary={l.learner_name}
-                    secondary={
-                      <>
-                        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                          {leaveWhen(l)}
-                          {isAdmin || (batches.data?.length || 0) > 1 ? ` · ${l.batch_name}` : ""}
-                        </Typography>
-                        <Typography variant="body2" color="text.secondary" noWrap sx={{ maxWidth: "60ch" }}>
-                          {l.reason}
-                        </Typography>
-                      </>
-                    }
-                    end={view === "decided" ? <Tag tone={LEAVE_TONE[l.status]} label={LEAVE_STATUS[l.status]} /> : null}
-                  />
-                ))}
-              </ListCard>
-            ) : (
-              <EmptyState>
-                {view === "waiting"
-                  ? "No leave requests are waiting. New ones appear here as learners apply."
-                  : "Decided, cancelled and revoked leave will appear here."}
-              </EmptyState>
-            )
-          }
-        </Async>
-      </Box>
+      <Async state={list} loading={<LoadingRows rows={4} height={64} label="Loading leave requests" />}>
+        {() =>
+          rows.length ? (
+            <DataTable
+              label="Leave requests"
+              rows={rows}
+              rowKey={(l) => l.id}
+              onRowClick={(l) => setOpen(l.id)}
+              columns={[
+                {
+                  key: "who",
+                  label: "Learner",
+                  render: (l) => <CellStack primary={l.learner_name} secondary={many ? <BatchLabel batchId={l.batch_id} name={l.batch_name} /> : undefined} />,
+                },
+                { key: "when", label: "When", render: (l) => leaveWhen(l) },
+                {
+                  key: "reason",
+                  label: "Reason",
+                  render: (l) => (
+                    <Box component="span" sx={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", maxWidth: "40ch" }}>
+                      {l.reason}
+                    </Box>
+                  ),
+                },
+                { key: "asked", label: "Applied", nowrap: true, render: (l) => whenIst(l.submitted_at) },
+                ...(view === "decided" ? [{ key: "status", label: "Decision", render: (l) => <Tag tone={LEAVE_TONE[l.status]} label={LEAVE_STATUS[l.status]} /> }] : []),
+              ]}
+              card={(l) => ({
+                primary: l.learner_name,
+                secondary: (
+                  <>
+                    <Typography variant="body2" color="text.secondary" component="div" sx={{ mt: 0.5, display: "flex", flexWrap: "wrap", columnGap: 2 }}>
+                      <span>{leaveWhen(l)}</span>
+                      {many && <BatchLabel batchId={l.batch_id} name={l.batch_name} />}
+                    </Typography>
+                    <Typography variant="body2" color="text.secondary" noWrap>
+                      {l.reason}
+                    </Typography>
+                  </>
+                ),
+                end: view === "decided" ? <Tag tone={LEAVE_TONE[l.status]} label={LEAVE_STATUS[l.status]} /> : undefined,
+              })}
+            />
+          ) : view === "waiting" ? (
+            <EmptyState action={{ label: "See decided leave", onClick: () => set("view", "decided") }}>
+              Leave requests appear here as learners apply, with the days and their reason.
+            </EmptyState>
+          ) : (
+            <EmptyState>Approved, rejected, cancelled and revoked leave will appear here.</EmptyState>
+          )
+        }
+      </Async>
       <DecisionSheet
-        leave={open}
+        leave={open_}
         onClose={() => setOpen(null)}
         canDecide={canDecide}
         isAdmin={isAdmin}
