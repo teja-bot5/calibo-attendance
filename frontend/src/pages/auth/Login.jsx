@@ -41,7 +41,7 @@ export default function Login() {
   };
 
   return (
-    <AuthLayout title="Sign in" subline={notice || "Use the email or username the academy gave you."}>
+    <AuthLayout title="Sign in" hero="Every class, accounted for." subline={notice || "Use the email or username the academy gave you."}>
       <FormStack onSubmit={submit}>
         <TextField
           label="Email or username"
@@ -64,7 +64,7 @@ export default function Login() {
             error={Boolean(fieldErrors.password)}
             helperText={fieldErrors.password}
           />
-          <Link component={RouterLink} to="/forgot-password" variant="body2" sx={{ display: "inline-block", mt: 2, py: 1, color: "text.secondary" }}>
+          <Link component={RouterLink} to="/forgot-password" variant="body2" sx={{ display: "inline-flex", alignItems: "center", minHeight: 44, mt: 1, color: "text.secondary" }}>
             Forgot password?
           </Link>
         </Box>
