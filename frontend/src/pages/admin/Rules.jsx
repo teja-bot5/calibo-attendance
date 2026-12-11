@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
+import InputAdornment from "@mui/material/InputAdornment";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import PageHeader from "../../components/PageHeader";
@@ -16,26 +17,31 @@ import { useAction } from "../../lib/toast";
 const FIELDS = [
   {
     key: "trainer_correction_window_days",
-    label: "Trainer edit window (days)",
-    help: "How many days after a class day a trainer can still mark or change it. Older days go through Edit requests to you.",
+    label: "Trainer edit window",
+    help: "How many days after a class day a trainer can still mark or change it. Older days come to you as edit requests.",
+    unit: "days",
     min: 0,
     max: 60,
   },
   {
     key: "past_leave_days_allowed",
-    label: "Backdated leave window (days)",
-    help: "How many days in the past a learner can apply leave for. Zero allows today and future dates only.",
+    label: "Backdated leave",
+    help: "How many days back a learner can apply for leave. 0 means today and later only.",
+    unit: "days",
     min: 0,
     max: 60,
   },
   {
     key: "late_grace_minutes",
-    label: "Late grace (minutes)",
-    help: "Shown as a hint on the roll call screen after class start time. Trainers still pick Late by hand.",
+    label: "Late grace",
+    help: "After the class start time plus this, roll call hints that someone may be late. Trainers still choose Late themselves.",
+    unit: "minutes",
     min: 0,
     max: 120,
   },
 ];
+
+const days = (n) => `${n} ${Number(n) === 1 ? "day" : "days"}`;
 
 export default function AdminRules() {
   const state = useApi("/api/settings");
@@ -52,13 +58,15 @@ export default function AdminRules() {
     if (state.data) setValues({ ...state.data });
   }, [state.data]);
 
+  const dirty = Boolean(values && state.data && FIELDS.some((f) => String(values[f.key] ?? "") !== String(state.data[f.key] ?? "")));
+
   const submit = async () => {
     const fe = {};
     for (const f of FIELDS) {
       const raw = String(values?.[f.key] ?? "").trim();
       const n = Number(raw);
       if (!/^\d+$/.test(raw) || n < f.min || n > f.max) {
-        fe[f.key] = `Enter a whole number between ${f.min} and ${f.max}.`;
+        fe[f.key] = `Enter a whole number from ${f.min} to ${f.max}.`;
       }
     }
     setErrors(fe);
@@ -72,53 +80,91 @@ export default function AdminRules() {
     else setFormErr(res.error.message);
   };
 
+  const d = state.data;
+  const summary = d
+    ? `Trainers can change a class day for ${days(d.trainer_correction_window_days)}. Leave can go back ${days(d.past_leave_days_allowed)}.`
+    : " ";
+
   return (
     <>
-      <PageHeader title="Rules" subline="Policies applied across every batch's register and leave requests." />
-      <Box sx={{ maxWidth: 560 }}>
-        <Async state={state} loading={<LoadingRows rows={3} height={88} />}>
-          {() =>
-            values && (
+      <PageHeader title="Rules" subline={summary} />
+      <Async state={state} loading={<LoadingRows rows={3} height={96} label="Loading rules" />}>
+        {() =>
+          values && (
+            <FormStack onSubmit={submit} sx={{ gap: 0, maxWidth: 880 }}>
               <Box
+                component="ul"
                 sx={(t) => ({
+                  listStyle: "none",
+                  m: 0,
+                  p: 0,
                   bgcolor: "background.paper",
                   border: `1px solid ${t.palette.divider}`,
                   borderRadius: `${t.radius.card}px`,
-                  p: { xs: 5, lg: 6 },
+                  "& > li + li": { borderTop: `1px solid ${t.palette.divider}` },
                 })}
               >
-                <FormStack onSubmit={submit}>
-                  {FIELDS.map((f) => (
+                {FIELDS.map((f) => (
+                  <Box
+                    component="li"
+                    key={f.key}
+                    sx={{
+                      display: "grid",
+                      gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "minmax(0, 1fr) 200px" },
+                      alignItems: "start",
+                      columnGap: 8,
+                      rowGap: 3,
+                      p: { xs: 4, lg: 5 },
+                    }}
+                  >
+                    <Box>
+                      <Typography component="label" htmlFor={f.key} variant="body1" sx={{ fontWeight: 500, display: "block" }}>
+                        {f.label}
+                      </Typography>
+                      <Typography id={`${f.key}-help`} variant="body2" color="text.secondary" sx={{ mt: 1, maxWidth: "60ch", textWrap: "pretty" }}>
+                        {f.help}
+                      </Typography>
+                    </Box>
                     <TextField
-                      key={f.key}
-                      label={f.label}
+                      id={f.key}
                       type="number"
                       value={values[f.key] ?? ""}
                       onChange={(e) => {
                         setValues((v) => ({ ...v, [f.key]: e.target.value }));
                         setErrors((er) => ({ ...er, [f.key]: undefined }));
                       }}
-                      slotProps={{ htmlInput: { min: f.min, max: f.max, step: 1 } }}
+                      slotProps={{
+                        htmlInput: { min: f.min, max: f.max, step: 1, inputMode: "numeric", "aria-describedby": `${f.key}-help`, style: { fontVariantNumeric: "tabular-nums" } },
+                        input: {
+                          endAdornment: (
+                            <InputAdornment position="end">
+                              <Typography variant="body2" color="text.secondary">
+                                {f.unit}
+                              </Typography>
+                            </InputAdornment>
+                          ),
+                        },
+                      }}
                       error={Boolean(errors[f.key])}
-                      helperText={errors[f.key] || f.help}
+                      helperText={errors[f.key]}
                       fullWidth
                     />
-                  ))}
-                  <FormError>{formErr}</FormError>
-                  <Box sx={{ display: "flex", justifyContent: "flex-end" }}>
-                    <Button type="submit" variant="contained" disabled={busy} sx={{ width: { xs: "100%", sm: "auto" }, px: 7 }}>
-                      {busy ? "Saving…" : "Save rules"}
-                    </Button>
                   </Box>
-                </FormStack>
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 5 }}>
-                  Who approves leave (trainer, admin, or both) is set in the server configuration so trainers cannot toggle it.
-                </Typography>
+                ))}
               </Box>
-            )
-          }
-        </Async>
-      </Box>
+              <FormError sx={{ mt: 4 }}>{formErr}</FormError>
+              <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 4, mt: 6 }}>
+                <Typography variant="body2" color="text.secondary" sx={{ maxWidth: "52ch", textWrap: "pretty" }}>
+                  Who approves leave (trainer, admin or both) is set on the server, not here.
+                </Typography>
+                <Button type="submit" variant="contained" disabled={busy || !dirty} sx={{ width: { xs: "100%", sm: "auto" }, px: 8 }}>
+                  {busy ? "Saving…" : "Save rules"}
+                </Button>
+              </Box>
+            </FormStack>
+          )
+        }
+      </Async>
     </>
   );
 }

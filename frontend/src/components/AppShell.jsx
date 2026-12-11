@@ -73,7 +73,9 @@ function SkipLink() {
         left: 8,
         zIndex: t.zIndex.tooltip,
         px: 4,
-        py: 2.5,
+        minHeight: 44,
+        display: "inline-flex",
+        alignItems: "center",
         borderRadius: `${t.radius.control}px`,
         bgcolor: "background.paper",
         color: "text.primary",
@@ -414,14 +416,14 @@ export default function AppShell({ role }) {
             outline: "none",
             // A hero's wash bleeds past the content edge; clip it here (clip, not hidden: sticky still works).
             overflowX: "clip",
-            px: { xs: 4, lg: 8 },
-            pt: { xs: 4, lg: 10 },
-            pb: showTabs
-              ? `calc(${t.layout.bottomNav + t.layout.bottomNavGap + 28}px + env(safe-area-inset-bottom))`
-              : { xs: 8, lg: 12 },
+            px: { xs: 4, md: 6, lg: 8 },
+            pt: { xs: 4, md: 6, lg: 10 },
+            // Clear the floating nav: its footprint (height + gap above the edge) + safe area + 16.
+            pb: showTabs ? t.layout.clearNav : { xs: 8, lg: 12 },
           }}
         >
-          <Box sx={{ maxWidth: t.layout.contentMax }}>
+          {/* Up to 1200px; on wide screens the column sits left of centre (a third of the spare room on its left). */}
+          <Box sx={{ maxWidth: t.layout.contentMax, ml: `max(0px, calc((100% - ${t.layout.contentMax}px) / 3))` }}>
             <Outlet />
           </Box>
         </Box>

@@ -26,6 +26,7 @@ export const tokens = {
   inkHover: "#2E2E2B",
   onInk: "#FFFFFF",
   onInk2: "rgba(255,255,255,.72)",
+  onInkHover: "rgba(255,255,255,.08)",
   // Yellow is an accent only: today's ring, count badges, the hold-to-sign fill. Dark text on it.
   accent: "#FFC412",
   accentInk: "#8A6200",
@@ -59,6 +60,9 @@ export const tokens = {
     shadow: "0 12px 32px -12px rgba(20,20,19,.24)",
   },
   shadowFloat: "0 8px 24px -8px rgba(20,20,19,.18)",
+  // Chart bars at rest: a light neutral; the selected (or latest) bar is ink.
+  chartBar: "#D6D6CF",
+  chartBarHover: "#B8B8B1",
   // Inside of a punched hole on the attendance card: the card's edge shading into it.
   holeFill: "rgba(20,20,19,.07)",
   holeInset: "inset 0 1.5px 2px rgba(20,20,19,.22)",
@@ -83,6 +87,9 @@ export const layout = {
   bottomNav: 64,
   bottomNavGap: 12,
 };
+// Bottom padding under phone content so nothing ends under the floating nav (or a floating action bar).
+layout.navFootprint = layout.bottomNav + layout.bottomNavGap;
+layout.clearNav = `calc(${layout.navFootprint + 16}px + env(safe-area-inset-bottom))`;
 
 export const motion = {
   ease: "cubic-bezier(0.23,1,0.32,1)",
@@ -271,13 +278,15 @@ theme.components = {
       root: {
         borderRadius: radius.round,
         boxShadow: "none",
-        minHeight: 40,
+        // 44px tap target below 1024px; 40 with a pointer.
+        minHeight: 44,
+        "@media (min-width: 1024px)": { minHeight: 40 },
         paddingInline: 18,
         whiteSpace: "nowrap",
         ...press(0.97),
         "&:hover": { boxShadow: "none" },
       },
-      sizeSmall: { minHeight: 32, paddingInline: 14, fontSize: rem(13) },
+      sizeSmall: { minHeight: 44, paddingInline: 14, fontSize: rem(13), "@media (min-width: 1024px)": { minHeight: 32 } },
       sizeLarge: { minHeight: 52, paddingInline: 24 },
       containedPrimary: {
         minHeight: 52,
@@ -287,16 +296,19 @@ theme.components = {
         ...press(0.98),
         "&:hover": { backgroundColor: tokens.inkHover },
         "&.Mui-disabled": { backgroundColor: tokens.sunken, color: tokens.text3 },
+        "@media (min-width: 1024px)": { minHeight: 52 },
       },
       outlined: {
         color: tokens.text,
         backgroundColor: tokens.surface,
         borderColor: tokens.fieldBorder,
-        "&:hover": { backgroundColor: tokens.bg, borderColor: tokens.fieldBorder },
+        "&:hover": { backgroundColor: tokens.bg, borderColor: tokens.text3 },
+        "&.Mui-disabled": { color: tokens.text3, borderColor: tokens.hairline },
       },
       text: {
         color: tokens.text,
         "&:hover": { backgroundColor: tokens.hover },
+        "&.Mui-disabled": { color: tokens.text3 },
       },
     },
   },
@@ -306,8 +318,12 @@ theme.components = {
       root: {
         borderRadius: radius.round,
         color: tokens.text2,
+        minWidth: 44,
+        minHeight: 44,
+        "@media (min-width: 1024px)": { minWidth: 36, minHeight: 36 },
         ...press(0.97),
-        "&:hover": { backgroundColor: tokens.hover },
+        "&:hover": { backgroundColor: tokens.hover, color: tokens.text },
+        "&.Mui-disabled": { color: tokens.disabled },
       },
     },
   },
@@ -341,11 +357,12 @@ theme.components = {
   MuiMenuItem: {
     styleOverrides: {
       root: {
-        minHeight: 40,
+        minHeight: 44,
         borderRadius: radius.control - 2,
         gap: 12,
         fontSize: rem(15),
-        "@media (min-width: 600px)": { minHeight: 40 },
+        "@media (min-width: 600px)": { minHeight: 44 },
+        "@media (min-width: 1024px)": { minHeight: 40 },
         "&:hover": { backgroundColor: tokens.hover },
         "&.Mui-selected, &.Mui-selected:hover": { backgroundColor: tokens.selected },
       },
@@ -413,7 +430,7 @@ theme.components = {
   MuiTabs: {
     styleOverrides: {
       root: {
-        minHeight: 44,
+        minHeight: 50,
         padding: 3,
         "@media (min-width: 1024px)": { minHeight: 38 },
         borderRadius: radius.round,
@@ -437,7 +454,7 @@ theme.components = {
     styleOverrides: {
       root: {
         zIndex: 1,
-        minHeight: 38,
+        minHeight: 44,
         "@media (min-width: 1024px)": { minHeight: 32 },
         minWidth: 0,
         paddingBlock: 6,
@@ -448,7 +465,9 @@ theme.components = {
         fontWeight: 500,
         color: tokens.text2,
         transition: `color ${motion.base}ms ${motion.ease}`,
+        "@media (hover: hover)": { "&:hover:not(.Mui-selected)": { color: tokens.text } },
         "&.Mui-selected": { color: tokens.onInk },
+        "&.Mui-disabled": { color: tokens.disabled },
         "&.Mui-focusVisible": { outlineOffset: -2 },
       },
     },
@@ -564,6 +583,27 @@ theme.components = {
     },
   },
   MuiFormHelperText: { styleOverrides: { root: { marginInline: 0, fontSize: rem(13) } } },
+
+  MuiCheckbox: {
+    defaultProps: { disableRipple: true },
+    styleOverrides: {
+      root: {
+        color: tokens.fieldBorder,
+        width: 44,
+        height: 44,
+        "@media (min-width: 1024px)": { width: 36, height: 36 },
+        "&.Mui-checked, &.MuiCheckbox-indeterminate": { color: tokens.ink },
+        "&:hover": { backgroundColor: tokens.hover },
+      },
+    },
+  },
+  MuiSwitch: { defaultProps: { disableRipple: true } },
+
+  // Loading placeholders: the sunken tone, no shimmer (nothing animates on load).
+  MuiSkeleton: {
+    defaultProps: { animation: false },
+    styleOverrides: { root: { backgroundColor: tokens.sunken } },
+  },
 
   MuiAvatar: {
     styleOverrides: {

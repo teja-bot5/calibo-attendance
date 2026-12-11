@@ -4,6 +4,7 @@
 import { useEffect, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import Box from "@mui/material/Box";
+import Button from "@mui/material/Button";
 import ButtonBase from "@mui/material/ButtonBase";
 import Typography from "@mui/material/Typography";
 import PageHeader from "../../components/PageHeader";
@@ -174,13 +175,12 @@ function MonthChart({ days = [], today }) {
   }
 
   const lowest = marked.length > 2 ? [...marked].sort((a, b) => a.percentage - b.percentage).slice(0, 2) : [];
-  const todayHasBar = days.some((d) => d.date === today && d.percentage != null);
   // On a phone, label every other day so the dates stay readable; always label today.
   const dense = days.length > 12;
 
   return (
     <Box sx={(t) => ({ bgcolor: "background.paper", borderRadius: `${t.radius.card}px`, p: { xs: 4, lg: 6 } })}>
-      <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "baseline", justifyContent: "space-between", gap: 2, mb: 5 }}>
+      <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", columnGap: 2, mb: { xs: 3, lg: 5 } }}>
         <Typography variant="body2" color="text.secondary">
           Academy attendance on each class day
         </Typography>
@@ -190,7 +190,7 @@ function MonthChart({ days = [], today }) {
             to={`/admin/attendance?date=${active.date}`}
             variant="body2"
             aria-live="polite"
-            sx={{ fontWeight: 500, fontVariantNumeric: "tabular-nums", minHeight: 24, textDecoration: "underline", textDecorationColor: "transparent", "&:hover": { textDecorationColor: "currentColor" } }}
+            sx={{ fontWeight: 500, fontVariantNumeric: "tabular-nums", display: "inline-flex", alignItems: "center", minHeight: { xs: 44, lg: 24 }, textDecoration: "underline", textDecorationColor: "transparent", "&:hover": { textDecorationColor: "currentColor" } }}
           >
             {nice(active.date)}: {active.percentage == null ? "not marked yet" : `${pct(active.percentage)}, ${active.attended} of ${active.countable_days} attended`}
           </Typography>
@@ -235,11 +235,10 @@ function MonthChart({ days = [], today }) {
               display: "grid",
               gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))`,
               alignItems: "end",
-              columnGap: { xs: 0.5, sm: 1.5 },
+              columnGap: { xs: 0, sm: 1.5 },
             }}
           >
             {days.map((d) => {
-              const isToday = d.date === today;
               const isSelected = active?.date === d.date;
               const h = d.percentage == null ? 0 : Math.max(2, (d.percentage / 100) * CHART_H);
               return (
@@ -249,21 +248,24 @@ function MonthChart({ days = [], today }) {
                     aria-label={`${nice(d.date)}: ${d.percentage == null ? "not marked yet" : pct(d.percentage)}`}
                     aria-pressed={isSelected}
                     sx={(t) => ({
+                      // The hit area is the whole column; the bar inside is thin.
                       width: "100%",
-                      maxWidth: 24,
                       height: "100%",
                       display: "flex",
                       alignItems: "flex-end",
-                      borderRadius: "6px 6px 0 0",
+                      justifyContent: "center",
+                      borderRadius: `${t.radius.control - 4}px`,
                       "&.Mui-focusVisible": { outlineOffset: 1 },
+                      "@media (hover: hover)": { "&:hover > span": { bgcolor: isSelected ? t.tokens.ink : t.tokens.chartBarHover } },
                     })}
                   >
                     <Box
+                      component="span"
                       sx={(t) => ({
-                        width: "100%",
+                        width: { xs: 6, sm: 10 },
                         height: d.percentage == null ? 6 : `${h}px`,
-                        borderRadius: "6px 6px 2px 2px",
-                        bgcolor: d.percentage == null ? "transparent" : isToday ? t.tokens.accent : isSelected ? t.tokens.ink : t.tokens.text3,
+                        borderRadius: "999px 999px 0 0",
+                        bgcolor: d.percentage == null ? "transparent" : isSelected ? t.tokens.ink : t.tokens.chartBar,
                         border: d.percentage == null ? `1px dashed ${t.tokens.fieldBorder}` : "none",
                         transition: `background-color ${t.motion.fast}ms ${t.motion.ease}`,
                       })}
@@ -279,7 +281,7 @@ function MonthChart({ days = [], today }) {
         <Box />
         <Box
           aria-hidden
-          sx={{ display: "grid", gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))`, columnGap: { xs: 0.5, sm: 1.5 }, mt: 1.5 }}
+          sx={{ display: "grid", gridTemplateColumns: `repeat(${days.length}, minmax(0, 1fr))`, columnGap: { xs: 0, sm: 1.5 }, mt: 1.5 }}
         >
           {days.map((d, i) => {
             const isToday = d.date === today;
@@ -307,7 +309,6 @@ function MonthChart({ days = [], today }) {
       <Box sx={{ display: "flex", flexWrap: "wrap", justifyContent: "space-between", gap: 2, mt: 3, pl: 11 }}>
         <Typography variant="caption" color="text.secondary">
           Class days in {monthLabel(thisMonth()).split(" ")[0]}
-          {todayHasBar ? ", today in yellow" : ""}
         </Typography>
       </Box>
 
@@ -431,9 +432,9 @@ export default function AdminToday() {
                     sx={{ mt: 0 }}
                     count={d.today.length || undefined}
                     end={
-                      <Typography component={RouterLink} to="/admin/attendance" variant="body2" color="text.secondary">
+                      <Button component={RouterLink} to="/admin/attendance" variant="text" size="small" sx={{ color: "text.secondary", mr: -3 }}>
                         Open register
-                      </Typography>
+                      </Button>
                     }
                   >
                     Today by batch

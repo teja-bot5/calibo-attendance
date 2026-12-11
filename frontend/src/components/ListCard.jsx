@@ -35,7 +35,7 @@ export function ListCard({ children, sx, ...props }) {
  * primary / secondary: the two text lines. end: right-side content (a chip, a figure, actions).
  * to | onClick: makes the row pressable (with a chevron for links).
  */
-export function Row({ primary, secondary, end, to, onClick, children, chevron, sx, ...props }) {
+export function Row({ primary, secondary, start, end, to, onClick, children, chevron, sx, ...props }) {
   const pressable = Boolean(to || onClick);
   const body = (
     <>
@@ -77,6 +77,29 @@ export function Row({ primary, secondary, end, to, onClick, children, chevron, s
     color: "text.primary",
     textDecoration: "none",
   });
+
+  // start: a control before the row (a selection checkbox). It sits outside the pressable area.
+  if (start) {
+    return (
+      <Box component="li" {...props} sx={{ display: "flex", alignItems: "center", pl: 1 }}>
+        {start}
+        <Box sx={{ flex: 1, minWidth: 0 }}>
+          {pressable ? (
+            <ButtonBase
+              component={to ? Link : "button"}
+              to={to}
+              onClick={onClick}
+              sx={[rowSx, { pl: 1, "&:hover": { bgcolor: "action.hover" }, "&.Mui-focusVisible": { outlineOffset: -2 } }, ...(Array.isArray(sx) ? sx : [sx])]}
+            >
+              {body}
+            </ButtonBase>
+          ) : (
+            <Box sx={[rowSx, { pl: 1 }, ...(Array.isArray(sx) ? sx : [sx])]}>{body}</Box>
+          )}
+        </Box>
+      </Box>
+    );
+  }
 
   return (
     <Box component="li" {...props}>

@@ -6,13 +6,14 @@ import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { Check, Copy } from "lucide-react";
 import PageHeader from "../../components/PageHeader";
 import EmptyState from "../../components/EmptyState";
 import Sheet from "../../components/Sheet";
 import Tag, { REQUEST_TONE } from "../../components/Tag";
 import { Async, LoadingRows } from "../../components/States";
-import { ListCard, Row } from "../../components/ListCard";
+import DataTable, { CellStack } from "../../components/DataTable";
+import TempPasswordSheet from "../../components/TempPasswordSheet";
+import { BatchLabel } from "../../components/Chips";
 import { FilterBar, Segmented } from "../../components/Pickers";
 import { useApi } from "../../lib/useApi";
 import { api } from "../../lib/api";
@@ -45,7 +46,7 @@ function RequestSheet({ req, onClose, onDone }) {
     <Sheet
       open
       onClose={onClose}
-      title={isReset ? "Password reset request" : "Attendance correction request"}
+      title={isReset ? "Password reset" : "Change a closed class day"}
       subline={`Asked ${whenIst(req.created_at)}`}
       actions={
         pending ? (
@@ -53,7 +54,7 @@ function RequestSheet({ req, onClose, onDone }) {
             <Button variant="contained" disabled={busy} onClick={() => act("resolve")}>
               {isReset ? "Issue temporary password" : "Mark done"}
             </Button>
-            <Button variant="outlined" disabled={busy} onClick={() => act("dismiss")} sx={{ minHeight: 48 }}>
+            <Button variant="outlined" disabled={busy} onClick={() => act("dismiss")}>
               Dismiss
             </Button>
           </>
@@ -61,17 +62,24 @@ function RequestSheet({ req, onClose, onDone }) {
       }
     >
       <Box sx={{ display: "flex", flexDirection: "column", gap: 5 }}>
-        <Box>
-          <Tag tone={REQUEST_TONE[req.status]} label={REQUEST_STATUS[req.status]} />
-        </Box>
+        {!pending && (
+          <Box>
+            <Tag tone={REQUEST_TONE[req.status]} label={REQUEST_STATUS[req.status]} />
+          </Box>
+        )}
         <Box>
           <Typography variant="body2" color="text.secondary">
             {isReset ? "Account" : "Batch and class day"}
           </Typography>
           <Typography variant="body1" sx={{ mt: 0.5, fontWeight: 500 }}>
-            {isReset
-              ? req.target_user_name || req.login_tried || "Unknown account"
-              : `${req.batch_name || "Batch"} · ${req.target_date ? nice(req.target_date) : ""}`}
+            {isReset ? (
+              req.target_user_name || req.login_tried || "An account we couldn't match"
+            ) : (
+              <>
+                <BatchLabel batchId={req.batch_id} name={req.batch_name || "Batch"} />
+                {req.target_date ? ` · ${nice(req.target_date)}` : ""}
+              </>
+            )}
           </Typography>
           {req.target_user_email && (
             <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
@@ -106,7 +114,7 @@ function RequestSheet({ req, onClose, onDone }) {
         )}
         {pending ? (
           <TextField
-            label="Resolution note (optional)"
+            label={isReset ? "Note (optional)" : "Note to the trainer (optional)"}
             value={note}
             onChange={(e) => setNote(e.target.value)}
             multiline
@@ -131,52 +139,10 @@ function RequestSheet({ req, onClose, onDone }) {
   );
 }
 
-function TempPasswordSheet({ info, onClose }) {
-  const [copied, setCopied] = useState(false);
-  if (!info) return <Sheet open={false} onClose={onClose} title="" />;
-  const copy = async () => {
-    await navigator.clipboard.writeText(info.temp_password);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
-  };
-  return (
-    <Sheet
-      open
-      onClose={onClose}
-      title="Temporary password issued"
-      subline="Shown once. Share it with the user so they can sign in and set a new password."
-      actions={
-        <Button variant="contained" onClick={onClose}>
-          Done
-        </Button>
-      }
-    >
-      <Box sx={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        <Box sx={(t) => ({ p: 4, bgcolor: "sunken", borderRadius: `${t.radius.control}px` })}>
-          <Typography variant="body2" color="text.secondary">
-            {info.email}
-          </Typography>
-          <Typography variant="figure" component="p" sx={{ mt: 2, userSelect: "all" }}>
-            {info.temp_password}
-          </Typography>
-        </Box>
-        <Button
-          variant="outlined"
-          onClick={copy}
-          startIcon={copied ? <Check size={18} strokeWidth={1.5} aria-hidden /> : <Copy size={18} strokeWidth={1.5} aria-hidden />}
-          sx={{ alignSelf: "flex-start" }}
-        >
-          {copied ? "Copied" : "Copy password"}
-        </Button>
-      </Box>
-    </Sheet>
-  );
-}
-
 export default function AdminRequests() {
   const [params, setParams] = useSearchParams();
   const view = params.get("view") || "waiting";
-  const [open, setOpen] = useState(null);
+  const [openId, setOpenId] = useState(null);
   const [tempInfo, setTempInfo] = useState(null);
   const state = useApi("/api/requests", { status: view === "waiting" ? "PENDING" : undefined });
 
@@ -185,13 +151,33 @@ export default function AdminRequests() {
   }, []);
 
   const setView = (v) => setParams(v === "waiting" ? {} : { view: v }, { replace: true });
+  const rows = state.data || [];
+  const open = rows.find((r) => r.id === openId) || null;
+  const waiting = view === "waiting" ? rows.length : rows.filter((r) => r.status === "PENDING").length;
+  const title =
+    !state.data || view !== "waiting" ? "Requests" : waiting ? `${waiting} ${waiting === 1 ? "request needs" : "requests need"} you.` : "No requests waiting.";
+
+  const what = (r) =>
+    r.type === "PASSWORD_RESET" ? (
+      <CellStack primary={`Password reset · ${r.target_user_name || r.login_tried || "Unknown account"}`} secondary={r.target_user_email || "No email on file"} />
+    ) : (
+      <CellStack
+        primary={
+          <>
+            <BatchLabel batchId={r.batch_id} name={r.batch_name || "Batch"} />
+            {r.target_date ? ` · ${nice(r.target_date)}` : ""}
+          </>
+        }
+        secondary={r.note ? `“${r.note}”` : undefined}
+      />
+    );
 
   return (
     <>
-      <PageHeader title="Requests" subline="Trainers' requests to change closed days, and account password resets." />
+      <PageHeader title={title} subline="Trainers asking to change a closed class day, and password resets" />
       <FilterBar>
         <Segmented
-          label="Filter requests"
+          label="Show"
           value={view}
           onChange={setView}
           options={[
@@ -200,60 +186,69 @@ export default function AdminRequests() {
           ]}
         />
       </FilterBar>
-      <Box sx={{ maxWidth: 840 }}>
-        <Async state={state} loading={<LoadingRows rows={4} height={72} />}>
-          {(rows) =>
-            rows.length ? (
-              <ListCard>
-                {rows.map((r) => {
-                  const isReset = r.type === "PASSWORD_RESET";
-                  return (
-                    <Row
-                      key={r.id}
-                      onClick={() => setOpen(r)}
-                      chevron
-                      primary={
-                        isReset
-                          ? `Password reset · ${r.target_user_name || r.login_tried || "User"}`
-                          : `${r.batch_name || "Batch"} · ${r.target_date ? nice(r.target_date) : ""}`
-                      }
-                      secondary={
-                        <>
-                          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                            {isReset ? r.target_user_email || "No email on file" : `Asked by ${r.requested_by_name}`} · {whenIst(r.created_at)}
-                          </Typography>
-                          {r.note && (
-                            <Typography variant="body2" color="text.secondary" noWrap sx={{ maxWidth: "60ch" }}>
-                              “{r.note}”
-                            </Typography>
-                          )}
-                        </>
-                      }
-                      end={<Tag tone={REQUEST_TONE[r.status]} label={REQUEST_STATUS[r.status]} />}
-                    />
-                  );
-                })}
-              </ListCard>
-            ) : (
-              <EmptyState>
-                {view === "waiting"
-                  ? "No requests waiting. Trainer correction requests and password resets appear here."
-                  : "No requests yet."}
-              </EmptyState>
-            )
-          }
-        </Async>
-      </Box>
-      <RequestSheet
-        req={open}
-        onClose={() => setOpen(null)}
-        onDone={(res) => {
-          const email = open?.target_user_email || open?.login_tried || "";
-          setOpen(null);
-          if (res?.temp_password) setTempInfo({ email, temp_password: res.temp_password });
-          state.reload();
-        }}
-      />
+      <Async state={state} loading={<LoadingRows rows={4} height={64} label="Loading requests" />}>
+        {() =>
+          rows.length ? (
+            <DataTable
+              label="Requests"
+              rows={rows}
+              rowKey={(r) => r.id}
+              onRowClick={(r) => setOpenId(r.id)}
+              columns={[
+                { key: "what", label: "Request", render: what },
+                { key: "who", label: "Asked by", render: (r) => r.requested_by_name || (r.type === "PASSWORD_RESET" ? "Sign-in screen" : "–") },
+                { key: "when", label: "Asked", nowrap: true, render: (r) => whenIst(r.created_at) },
+                ...(view === "all" ? [{ key: "status", label: "Status", render: (r) => <Tag tone={REQUEST_TONE[r.status]} label={REQUEST_STATUS[r.status]} /> }] : []),
+              ]}
+              card={(r) => {
+                const isReset = r.type === "PASSWORD_RESET";
+                return {
+                  primary: isReset ? (
+                    `Password reset · ${r.target_user_name || r.login_tried || "Unknown account"}`
+                  ) : (
+                    <Typography variant="body1" sx={{ fontWeight: 500 }}>
+                      <BatchLabel batchId={r.batch_id} name={r.batch_name || "Batch"} />
+                      {r.target_date ? ` · ${nice(r.target_date)}` : ""}
+                    </Typography>
+                  ),
+                  secondary: (
+                    <>
+                      <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                        {isReset ? r.target_user_email || "No email on file" : `Asked by ${r.requested_by_name}`} · {whenIst(r.created_at)}
+                      </Typography>
+                      {r.note && (
+                        <Typography variant="body2" color="text.secondary" noWrap>
+                          “{r.note}”
+                        </Typography>
+                      )}
+                    </>
+                  ),
+                  end: view === "all" && r.status !== "PENDING" ? <Tag tone={REQUEST_TONE[r.status]} label={REQUEST_STATUS[r.status]} /> : undefined,
+                };
+              }}
+            />
+          ) : view === "waiting" ? (
+            <EmptyState action={{ label: "See past requests", onClick: () => setView("all") }}>
+              When a trainer asks to change a closed class day, or someone can't sign in, it will appear here.
+            </EmptyState>
+          ) : (
+            <EmptyState>Requests from trainers and password resets will appear here.</EmptyState>
+          )
+        }
+      </Async>
+      {open && (
+        <RequestSheet
+          req={open}
+          onClose={() => setOpenId(null)}
+          onDone={(res) => {
+            setOpenId(null);
+            if (res?.temp_password) {
+              setTempInfo({ full_name: open.target_user_name || open.login_tried || "", email: open.target_user_email || "", temp_password: res.temp_password });
+            }
+            state.reload();
+          }}
+        />
+      )}
       <TempPasswordSheet info={tempInfo} onClose={() => setTempInfo(null)} />
     </>
   );

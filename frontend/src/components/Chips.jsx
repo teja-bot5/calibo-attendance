@@ -76,3 +76,16 @@ export function CountBadge({ value, tone = "neutral", unit, sx }) {
     </Box>
   );
 }
+
+/** A batch named in running text or a table cell: its dot, then its name. Wraps cleanly when long. */
+export function BatchLabel({ batchId, name, sx }) {
+  if (!name) return null;
+  return (
+    <Box component="span" sx={[{ display: "inline-flex", alignItems: "baseline", gap: 1.5, minWidth: 0 }, ...(Array.isArray(sx) ? sx : [sx])]}>
+      <BatchDot batchId={batchId} sx={{ alignSelf: "center" }} />
+      <Box component="span" sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
+        {name}
+      </Box>
+    </Box>
+  );
+}

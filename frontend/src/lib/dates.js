@@ -62,3 +62,26 @@ export const greetingIst = (d = new Date()) => {
   const h = hourIst(d);
   return h < 12 ? "Morning" : h < 17 ? "Afternoon" : "Evening";
 };
+
+const WEEKDAY_SHORT = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+/** Weekday numbers (0 = Mon) as words, runs collapsed: [0,1,2,3,4,5] → "Mon–Sat", [0,2,4] → "Mon, Wed, Fri". */
+export const weekdaysLabel = (days = []) => {
+  const d = [...new Set(days)].sort((a, b) => a - b);
+  if (!d.length) return "No class days";
+  const runs = [];
+  for (const n of d) {
+    const last = runs[runs.length - 1];
+    if (last && n === last[1] + 1) last[1] = n;
+    else runs.push([n, n]);
+  }
+  return runs
+    .map(([a, b]) => (b - a >= 2 ? `${WEEKDAY_SHORT[a]}–${WEEKDAY_SHORT[b]}` : a === b ? WEEKDAY_SHORT[a] : `${WEEKDAY_SHORT[a]}, ${WEEKDAY_SHORT[b]}`))
+    .join(", ");
+};
+
+/** "09:30" → "9:30 am" (a class start time, already in IST). */
+export const clockLabel = (hhmm = "") => {
+  const [h, m] = hhmm.split(":").map(Number);
+  if (Number.isNaN(h)) return hhmm;
+  return `${((h + 11) % 12) + 1}:${String(m || 0).padStart(2, "0")} ${h < 12 ? "am" : "pm"}`;
+};

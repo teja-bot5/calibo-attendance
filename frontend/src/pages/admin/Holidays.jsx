@@ -8,13 +8,15 @@ import Button from "@mui/material/Button";
 import IconButton from "@mui/material/IconButton";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import PageHeader from "../../components/PageHeader";
 import EmptyState from "../../components/EmptyState";
 import Sheet from "../../components/Sheet";
 import Tag from "../../components/Tag";
 import { Async, LoadingRows } from "../../components/States";
-import { ListCard, Row } from "../../components/ListCard";
+import { GroupTitle } from "../../components/ListCard";
+import DataTable from "../../components/DataTable";
+import { BatchLabel } from "../../components/Chips";
 import { BatchSelect, FilterBar, Segmented } from "../../components/Pickers";
 import { useApi } from "../../lib/useApi";
 import { api } from "../../lib/api";
@@ -42,8 +44,8 @@ function AddHolidaySheet({ open, onClose, onDone, batches }) {
 
   const submit = async (confirm = false) => {
     const fe = {};
-    if (!date) fe.date = "Pick a date.";
-    if (name.trim().length < 2) fe.name = "Give a short title (at least 2 characters).";
+    if (!date) fe.date = "Pick the date.";
+    if (name.trim().length < 2) fe.name = "Give the day a short name, like Republic Day.";
     setErrors(fe);
     if (Object.keys(fe).length) return;
     const res = await run(
@@ -68,22 +70,27 @@ function AddHolidaySheet({ open, onClose, onDone, batches }) {
     <Sheet
       open={open}
       onClose={onClose}
-      title="Add holiday or extra class"
-      subline="Off days are excluded from attendance; extra class days add a working day."
+      title="Add a day"
+      subline="A day off isn't counted in attendance. An extra class day is, even on a weekend."
       actions={
         confirmMsg ? (
           <>
             <Button variant="contained" disabled={busy} onClick={() => submit(true)}>
               {busy ? "Saving…" : "Confirm anyway"}
             </Button>
-            <Button variant="outlined" disabled={busy} onClick={() => setConfirmMsg(null)} sx={{ minHeight: 48 }}>
+            <Button variant="outlined" disabled={busy} onClick={() => setConfirmMsg(null)}>
               Go back
             </Button>
           </>
         ) : (
-          <Button variant="contained" disabled={busy} onClick={() => submit(false)}>
-            {busy ? "Saving…" : "Save day"}
-          </Button>
+          <>
+            <Button variant="contained" disabled={busy} onClick={() => submit(false)}>
+              {busy ? "Saving…" : "Add day"}
+            </Button>
+            <Button variant="outlined" onClick={onClose}>
+              Cancel
+            </Button>
+          </>
         )
       }
     >
@@ -96,8 +103,8 @@ function AddHolidaySheet({ open, onClose, onDone, batches }) {
             setConfirmMsg(null);
           }}
           options={[
-            { value: "OFF", label: "Holiday (off)" },
-            { value: "EXTRA_CLASS", label: "Extra class" },
+            { value: "OFF", label: "Day off" },
+            { value: "EXTRA_CLASS", label: "Extra class day" },
           ]}
         />
         <TextField
@@ -113,7 +120,7 @@ function AddHolidaySheet({ open, onClose, onDone, batches }) {
           fullWidth
         />
         <TextField
-          label="Title"
+          label="Name"
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder={kind === "OFF" ? "e.g. Republic Day" : "e.g. Sunday workshop"}
@@ -144,7 +151,7 @@ function AddHolidaySheet({ open, onClose, onDone, batches }) {
             })}
           >
             <Typography variant="body1" sx={{ fontWeight: 500 }}>
-              Existing marks on this day
+              This day already has marks
             </Typography>
             <Typography variant="body2" sx={{ mt: 1 }}>
               {confirmMsg}
@@ -178,20 +185,63 @@ export default function AdminHolidays() {
     if (res.ok) list.reload();
   };
 
+  const rows = list.data || [];
+  const today = todayIso();
+  const upcoming = rows.filter((h) => h.date >= today).sort((x, y) => x.date.localeCompare(y.date));
+  const past = rows.filter((h) => h.date < today).sort((x, y) => y.date.localeCompare(x.date));
+  const kindLabel = (h) => (h.kind === "EXTRA_CLASS" ? "Extra class day" : "Day off");
+  const when = (h) => nice(h.date, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
+  const scope = (h) => (h.batch_name ? <BatchLabel batchId={h.batch_id} name={h.batch_name} /> : "All batches");
+  const removeButton = (h) => (
+    <IconButton aria-label={`Remove ${h.name}, ${when(h)}`} onClick={() => remove(h)} sx={{ color: "text.secondary" }}>
+      <Trash2 size={18} strokeWidth={1.5} aria-hidden />
+    </IconButton>
+  );
+
+  const table = (items) => (
+    <DataTable
+      label="Holidays and extra class days"
+      rows={items}
+      rowKey={(h) => h.id}
+      columns={[
+        { key: "date", label: "Date", nowrap: true, render: when },
+        { key: "name", label: "Name", render: (h) => <Box component="span" sx={{ fontWeight: 500 }}>{h.name}</Box> },
+        { key: "scope", label: "Applies to", render: scope },
+        { key: "kind", label: "Type", nowrap: true, render: (h) => (h.kind === "EXTRA_CLASS" ? <Tag tone="ink" label="Extra class day" /> : "Day off") },
+        { key: "remove", label: "", align: "right", width: 56, render: removeButton },
+      ]}
+      card={(h) => ({
+        primary: h.name,
+        secondary: (
+          <Typography variant="body2" color="text.secondary" component="div" sx={{ mt: 0.5, display: "flex", flexWrap: "wrap", columnGap: 2 }}>
+            <span>{when(h)} ·</span>
+            <span>{scope(h)}</span>
+          </Typography>
+        ),
+        end: (
+          <>
+            {h.kind === "EXTRA_CLASS" && <Tag tone="ink" label="Extra class" />}
+            {removeButton(h)}
+          </>
+        ),
+      })}
+    />
+  );
+
+  const offCount = rows.filter((h) => h.kind !== "EXTRA_CLASS").length;
+  const extraCount = rows.length - offCount;
+
   return (
     <>
       <PageHeader
         title="Holidays & class days"
-        subline="Academy-wide or per-batch off days and extra class days. Weekly schedules live on each batch."
+        subline={list.data ? `${offCount} ${offCount === 1 ? "day" : "days"} off · ${extraCount} extra class ${extraCount === 1 ? "day" : "days"}` : " "}
         actions={
-          <Button variant="contained" onClick={() => setOpen(true)} sx={{ display: { xs: "none", md: "inline-flex" } }}>
+          <Button variant="contained" startIcon={<Plus size={18} strokeWidth={1.5} aria-hidden />} onClick={() => setOpen(true)}>
             Add day
           </Button>
         }
       />
-      <Button variant="contained" fullWidth onClick={() => setOpen(true)} sx={{ display: { md: "none" }, mb: 6 }}>
-        Add day
-      </Button>
       <FilterBar>
         <BatchSelect
           batches={batchesState.data || []}
@@ -201,42 +251,32 @@ export default function AdminHolidays() {
           sx={{ flex: { xs: "1 1 100%", sm: "0 1 280px" } }}
         />
       </FilterBar>
-      <Box sx={{ maxWidth: 840 }}>
-        <Async state={list} loading={<LoadingRows rows={5} />}>
-          {(rows) =>
-            !rows.length ? (
-              <EmptyState action={{ label: "Add day", onClick: () => setOpen(true) }}>
-                Holidays and extra class days will appear here once added.
-              </EmptyState>
-            ) : (
-              <ListCard>
-                {rows.map((h) => (
-                  <Row
-                    key={h.id}
-                    primary={h.name}
-                    secondary={`${nice(h.date, { weekday: "short", day: "numeric", month: "short", year: "numeric" })} · ${h.batch_name || "All batches"}`}
-                    end={
-                      <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
-                        <Tag
-                          tone={h.kind === "EXTRA_CLASS" ? "leave" : "neutral"}
-                          label={h.kind === "EXTRA_CLASS" ? "Extra class" : "Holiday"}
-                        />
-                        <IconButton
-                          aria-label={`Remove ${h.name}`}
-                          onClick={() => remove(h)}
-                          sx={{ width: 44, height: 44, color: "text.secondary" }}
-                        >
-                          <Trash2 size={18} strokeWidth={1.5} aria-hidden />
-                        </IconButton>
-                      </Box>
-                    }
-                  />
-                ))}
-              </ListCard>
-            )
-          }
-        </Async>
-      </Box>
+      <Async state={list} loading={<LoadingRows rows={5} label="Loading days" />}>
+        {() =>
+          !rows.length ? (
+            <EmptyState action={{ label: "Add day", onClick: () => setOpen(true) }}>
+              Days off and extra class days will appear here. Weekly class days are set on each batch.
+            </EmptyState>
+          ) : (
+            <>
+              <GroupTitle count={upcoming.length} countUnit="coming up" sx={{ mt: 0 }}>Coming up</GroupTitle>
+              {upcoming.length ? (
+                table(upcoming)
+              ) : (
+                <Typography variant="body1" color="text.secondary">
+                  No days off or extra class days ahead.
+                </Typography>
+              )}
+              {past.length > 0 && (
+                <>
+                  <GroupTitle count={past.length} countUnit="past">Past</GroupTitle>
+                  {table(past)}
+                </>
+              )}
+            </>
+          )
+        }
+      </Async>
       <AddHolidaySheet
         open={open}
         onClose={() => setOpen(false)}
