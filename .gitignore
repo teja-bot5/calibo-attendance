@@ -14,3 +14,10 @@ reference/ai-studio/
 
 # Impeccable critique archive (local only)
 .impeccable/
+
+# Design inspiration (local only)
+docs/inspo/
+
+# Agent skills (installed locally, not tracked)
+.claude/skills/
+.agents/
