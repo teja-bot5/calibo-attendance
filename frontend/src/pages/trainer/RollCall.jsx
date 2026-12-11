@@ -14,7 +14,7 @@ import { Lock } from "lucide-react";
 import PageHeader from "../../components/PageHeader";
 import StatusChip from "../../components/StatusChip";
 import AvatarStack from "../../components/AvatarStack";
-import { MetaChip } from "../../components/Chips";
+import { BatchLabel, MetaChip } from "../../components/Chips";
 import PenTick from "../../components/PenTick";
 import HoldToConfirm from "../../components/HoldToConfirm";
 import RollingNumber from "../../components/RollingNumber";
@@ -235,7 +235,11 @@ function PickBatch() {
             <Row
               key={b.batch_id}
               to={`/trainer/roll-call/${b.batch_id}`}
-              primary={b.name}
+              primary={
+                <Typography variant="body1" sx={{ fontWeight: 500 }}>
+                  <BatchLabel batchId={b.batch_id} name={b.name} />
+                </Typography>
+              }
               secondary={b.fully_marked ? "Signed" : `${b.counts.expected} learners, not marked yet`}
             />
           ))}
