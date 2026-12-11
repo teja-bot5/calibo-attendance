@@ -7,14 +7,14 @@ import Typography from "@mui/material/Typography";
 import PageHeader from "../../components/PageHeader";
 import StatusChip from "../../components/StatusChip";
 import Tag from "../../components/Tag";
-import { Hole, dayKind } from "../../components/AttendanceCard";
+import { CardLegend, Hole, dayKind } from "../../components/AttendanceCard";
 import EmptyState from "../../components/EmptyState";
 import { Async, LoadingRows } from "../../components/States";
 import { ListCard, Row } from "../../components/ListCard";
 import { FilterBar, MonthStepper } from "../../components/Pickers";
 import { useApi } from "../../lib/useApi";
 import { useAuth } from "../../lib/auth";
-import { nice, thisMonth, todayIso } from "../../lib/dates";
+import { monthLabel, nice, thisMonth, todayIso } from "../../lib/dates";
 
 function DayEnd({ d }) {
   if (d.status) return <StatusChip status={d.status} showLabel size="small" />;
@@ -33,18 +33,35 @@ export default function LearnerCalendar() {
     document.title = "Calendar · Calibo Attendance";
   }, []);
 
+  const days = state.data ? state.data.days.filter((d) => d.is_class_day || d.holiday_name) : [];
+  const tally = (st) => days.filter((d) => d.status === st).length;
+  const marked = days.filter((d) => d.status).length;
+  const subline = !state.data
+    ? undefined
+    : marked
+      ? [`${tally("PRESENT")} present`, tally("LATE") && `${tally("LATE")} late`, tally("ABSENT") && `${tally("ABSENT")} absent`, tally("ON_LEAVE") && `${tally("ON_LEAVE")} on leave`].filter(Boolean).join(" · ")
+      : `Nothing marked in ${monthLabel(month)} yet`;
+
   return (
     <>
-      <PageHeader title="Calendar" />
+      <PageHeader title="Calendar" subline={subline} />
       <FilterBar>
         <MonthStepper value={month} onChange={(m) => setParams({ month: m }, { replace: true })} allowFuture />
       </FilterBar>
-      <Box sx={{ maxWidth: 720 }}>
+      <Box
+        sx={{
+          display: "grid",
+          gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 1fr) 280px" },
+          columnGap: 10,
+          rowGap: 6,
+          alignItems: "start",
+        }}
+      >
         <Async state={state} loading={<LoadingRows rows={8} />}>
-          {(data) => {
-            const days = data.days.filter((d) => d.is_class_day || d.holiday_name);
-            if (!days.length) return <EmptyState>No class days this month.</EmptyState>;
-            return (
+          {() =>
+            !days.length ? (
+              <EmptyState>Class days for {monthLabel(month)} will appear here once your batch has classes that month.</EmptyState>
+            ) : (
               <ListCard>
                 {days.map((d) => (
                   <Row
@@ -69,9 +86,15 @@ export default function LearnerCalendar() {
                   />
                 ))}
               </ListCard>
-            );
-          }}
+            )
+          }
         </Async>
+        <Box sx={{ position: { lg: "sticky" }, top: { lg: 24 } }}>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 3 }}>
+            Approved leave and holidays aren't counted against you.
+          </Typography>
+          <CardLegend />
+        </Box>
       </Box>
     </>
   );

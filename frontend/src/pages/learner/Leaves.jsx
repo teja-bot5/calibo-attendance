@@ -12,7 +12,8 @@ import EmptyState from "../../components/EmptyState";
 import Sheet from "../../components/Sheet";
 import Tag, { LEAVE_TONE } from "../../components/Tag";
 import { Async, LoadingRows } from "../../components/States";
-import { ListCard, Row } from "../../components/ListCard";
+import { GroupTitle } from "../../components/ListCard";
+import DataTable from "../../components/DataTable";
 import { Segmented } from "../../components/Pickers";
 import { useApi } from "../../lib/useApi";
 import { api } from "../../lib/api";
@@ -109,9 +110,14 @@ function ApplySheet({ open, onClose, onDone }) {
       title="Apply for leave"
       subline="Your trainer or the admin decides it. You'll get a notification."
       actions={
-        <Button variant="contained" onClick={submit} disabled={busy}>
-          {busy ? "Sending…" : "Send leave request"}
-        </Button>
+        <>
+          <Button variant="contained" onClick={submit} disabled={busy}>
+            {busy ? "Sending…" : "Send leave request"}
+          </Button>
+          <Button variant="outlined" onClick={onClose}>
+            Cancel
+          </Button>
+        </>
       }
     >
       <Box sx={{ display: "flex", flexDirection: "column", gap: 5 }}>
@@ -171,7 +177,6 @@ function ApplySheet({ open, onClose, onDone }) {
           label="Link to a document (optional)"
           value={doc}
           onChange={(e) => setDoc(e.target.value)}
-          placeholder="https://"
           fullWidth
           error={Boolean(errors.doc)}
           helperText={errors.doc || "A medical note or letter in Drive, for example."}
@@ -198,7 +203,7 @@ function LeaveSheet({ leave, onClose, onDone }) {
       subline={`Applied ${nice(leave.submitted_at.slice(0, 10))}`}
       actions={
         leave.status === "PENDING" ? (
-          <Button variant="outlined" onClick={cancel} disabled={busy} sx={{ minHeight: 48 }}>
+          <Button variant="outlined" onClick={cancel} disabled={busy}>
             Cancel this request
           </Button>
         ) : null
@@ -250,66 +255,88 @@ export default function LearnerLeaves() {
   const upcoming = (list.data || []).filter((l) => l.to_date >= todayIso() || l.status === "PENDING");
   const past = (list.data || []).filter((l) => !upcoming.includes(l));
 
-  const rows = (ls) => (
-    <ListCard>
-      {ls.map((l) => (
-        <Row
-          key={l.id}
-          onClick={() => setOpen(l)}
-          chevron
-          primary={
-            <Typography variant="body1" sx={{ fontWeight: 500, textWrap: "pretty" }}>
-              {leaveWhen(l)}
+  const pending = (list.data || []).filter((l) => l.status === "PENDING").length;
+  const subline = !list.data
+    ? undefined
+    : pending
+      ? `${pending} ${pending === 1 ? "request is" : "requests are"} waiting for a decision`
+      : list.data.length
+        ? "Nothing waiting for a decision"
+        : undefined;
+
+  const table = (ls, label) => (
+    <DataTable
+      label={label}
+      rows={ls}
+      rowKey={(l) => l.id}
+      onRowClick={(l) => setOpen(l)}
+      columns={[
+        { key: "when", label: "When", render: (l) => <Box component="span" sx={{ fontWeight: 500 }}>{leaveWhen(l)}</Box> },
+        {
+          key: "reason",
+          label: "Reason",
+          render: (l) => (
+            <Typography component="span" variant="body2" color="text.secondary" sx={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", overflowWrap: "anywhere" }}>
+              {l.reason}
             </Typography>
-          }
-          secondary={l.reason}
-          end={<Tag tone={LEAVE_TONE[l.status]} label={LEAVE_STATUS[l.status]} />}
-        />
-      ))}
-    </ListCard>
+          ),
+        },
+        { key: "applied", label: "Applied", nowrap: true, render: (l) => nice(l.submitted_at.slice(0, 10)) },
+        { key: "status", label: "Status", align: "right", render: (l) => <Tag tone={LEAVE_TONE[l.status]} label={LEAVE_STATUS[l.status]} /> },
+      ]}
+      card={(l) => ({
+        primary: (
+          <Typography variant="body1" sx={{ fontWeight: 500, textWrap: "pretty" }}>
+            {leaveWhen(l)}
+          </Typography>
+        ),
+        secondary: (
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", overflowWrap: "anywhere" }}>
+            {l.reason}
+          </Typography>
+        ),
+        end: <Tag tone={LEAVE_TONE[l.status]} label={LEAVE_STATUS[l.status]} />,
+      })}
+    />
   );
 
   return (
     <>
       <PageHeader
         title="Leaves"
+        subline={subline}
         actions={
-          <Button variant="contained" onClick={() => setApplying(true)} sx={{ display: { xs: "none", md: "inline-flex" } }}>
+          <Button variant="contained" onClick={() => setApplying(true)} sx={{ width: { xs: "100%", sm: "auto" } }}>
             Apply for leave
           </Button>
         }
       />
-      <Button variant="contained" fullWidth onClick={() => setApplying(true)} sx={{ display: { md: "none" }, mb: 6 }}>
-        Apply for leave
-      </Button>
-      <Box sx={{ maxWidth: 720 }}>
-        <Async state={list} loading={<LoadingRows rows={3} />}>
-          {(all) =>
-            !all.length ? (
-              <EmptyState>Your leave requests will appear here once you apply.</EmptyState>
-            ) : (
-              <Box sx={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                {upcoming.length > 0 && (
-                  <Box>
-                    <Typography variant="h3" component="h2" sx={{ mb: 3 }}>
-                      Upcoming and waiting
-                    </Typography>
-                    {rows(upcoming)}
-                  </Box>
-                )}
-                {past.length > 0 && (
-                  <Box>
-                    <Typography variant="h3" component="h2" sx={{ mb: 3 }}>
-                      Past
-                    </Typography>
-                    {rows(past)}
-                  </Box>
-                )}
-              </Box>
-            )
-          }
-        </Async>
-      </Box>
+      <Async state={list} loading={<LoadingRows rows={3} />}>
+        {(all) =>
+          !all.length ? (
+            <EmptyState>Leave you apply for will appear here, with your trainer's or the admin's decision.</EmptyState>
+          ) : (
+            <Box>
+              {upcoming.length > 0 && (
+                <>
+                  <GroupTitle sx={{ mt: 0 }} count={upcoming.length} countUnit="upcoming or waiting">
+                    Upcoming and waiting
+                  </GroupTitle>
+                  {table(upcoming, "Upcoming and waiting leave")}
+                </>
+              )}
+              {past.length > 0 && (
+                <>
+                  <GroupTitle sx={upcoming.length ? undefined : { mt: 0 }} count={past.length} countUnit="past">
+                    Past
+                  </GroupTitle>
+                  {table(past, "Past leave")}
+                </>
+              )}
+            </Box>
+          )
+        }
+      </Async>
       <ApplySheet
         open={applying}
         onClose={() => setApplying(false)}
