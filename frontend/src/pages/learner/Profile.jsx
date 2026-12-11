@@ -6,7 +6,8 @@ import Button from "@mui/material/Button";
 import Typography from "@mui/material/Typography";
 import PageHeader from "../../components/PageHeader";
 import { Async, LoadingRows } from "../../components/States";
-import { ListCard, Row } from "../../components/ListCard";
+import { GroupTitle, ListCard, Row } from "../../components/ListCard";
+import { BatchLabel } from "../../components/Chips";
 import { useApi } from "../../lib/useApi";
 import { useAuth } from "../../lib/auth";
 import { nice } from "../../lib/dates";
@@ -24,41 +25,49 @@ export default function Profile() {
   return (
     <>
       <PageHeader title={user.full_name} subline={user.email} />
-      <Box sx={{ maxWidth: 560, display: "flex", flexDirection: "column", gap: 8 }}>
+      <Box sx={{ display: "grid", gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "repeat(2, minmax(0, 1fr))" }, columnGap: 10, rowGap: 8, alignItems: "start" }}>
         <Async state={state} loading={<LoadingRows rows={4} />}>
           {(p) => (
             <>
+              <Box>
+              <GroupTitle sx={{ mt: 0 }}>Details</GroupTitle>
               <ListCard>
                 <Row primary="Learner ID" end={<Typography variant="body1">{p.learner_code}</Typography>} />
                 <Row primary="Username" end={<Typography variant="body1">{user.username || "–"}</Typography>} />
                 <Row primary="Mobile" end={<Typography variant="body1">{p.mobile || "–"}</Typography>} />
                 <Row primary="Joined" end={<Typography variant="body1">{nice(p.joining_date, long)}</Typography>} />
               </ListCard>
+              </Box>
               <Box>
-                <Typography variant="h3" component="h2" sx={{ mb: 3 }}>
+                <GroupTitle sx={{ mt: 0 }} count={p.history.length > 1 ? p.history.length : undefined}>
                   Batch
-                </Typography>
+                </GroupTitle>
                 <ListCard>
                   {p.history.map((h) => (
                     <Row
                       key={`${h.batch_id}-${h.start_date}`}
-                      primary={h.batch_name}
+                      primary={
+                        <Typography variant="body1" sx={{ fontWeight: 500 }}>
+                          <BatchLabel batchId={h.batch_id} name={h.batch_name} />
+                        </Typography>
+                      }
                       secondary={h.end_date ? `${nice(h.start_date, long)} – ${nice(h.end_date, long)}` : `Since ${nice(h.start_date, long)}`}
                     />
                   ))}
                 </ListCard>
                 <Typography variant="body2" color="text.secondary" sx={{ mt: 3 }}>
-                  Something wrong here? Ask the academy admin to correct it.
+                  Something wrong? The academy admin can correct it.
                 </Typography>
               </Box>
             </>
           )}
         </Async>
-        <Box sx={{ display: "flex", gap: 2, flexWrap: "wrap" }}>
+        <Box sx={{ display: "flex", gap: 2, flexWrap: "wrap", gridColumn: "1 / -1" }}>
           <Button variant="outlined" component={RouterLink} to="/account/password">
             Change password
           </Button>
           <Button
+            variant="text"
             onClick={() => {
               logout();
               navigate("/login", { replace: true });

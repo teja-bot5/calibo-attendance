@@ -6,6 +6,7 @@ import { Link as RouterLink } from "react-router-dom";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Typography from "@mui/material/Typography";
+import { Plus } from "lucide-react";
 import PageHeader from "../../components/PageHeader";
 import StatusChip from "../../components/StatusChip";
 import { MonthStack } from "../../components/AttendanceCard";
@@ -45,6 +46,14 @@ function TodayMark({ today }) {
   );
 }
 
+function ApplyButton({ fullWidth }) {
+  return (
+    <Button variant="contained" component={RouterLink} to="/learner/leaves?apply=1" fullWidth={fullWidth} startIcon={<Plus size={18} strokeWidth={1.5} aria-hidden />}>
+      Apply for leave
+    </Button>
+  );
+}
+
 export default function LearnerHome() {
   const { user } = useAuth();
   const dash = useApi("/api/dashboard/learner");
@@ -64,6 +73,14 @@ export default function LearnerHome() {
         title={greeting}
         meta={d?.batch ? <MetaChip label={d.batch.name} batchId={d.batch.id} /> : undefined}
         subline={d?.today ? <TodayMark today={d.today} /> : todayLongIst()}
+        actions={
+          d?.batch ? (
+            // Phone: the action sits right under the greeting, above the card, so it's on the first screen.
+            <Box sx={{ display: { xs: "flex", lg: "none" } }}>
+              <ApplyButton />
+            </Box>
+          ) : undefined
+        }
       />
       {d && d.batch && !installDismissed && <InstallPrompt onDismiss={() => setInstallDismissed(true)} />}
       {dash.error ? (
@@ -92,17 +109,10 @@ export default function LearnerHome() {
                 countKey={`learner${d.learner_id}`}
               />
             </HeroWash>
-            <Box sx={{ display: { xs: "block", lg: "none" } }}>
-              <Button variant="contained" component={RouterLink} to="/learner/leaves?apply=1" fullWidth>
-                Apply for leave
-              </Button>
-            </Box>
           </Box>
           <Box sx={{ display: "flex", flexDirection: "column", gap: 4, pt: { lg: 0 } }}>
             <Box sx={{ display: { xs: "none", lg: "block" } }}>
-              <Button variant="contained" component={RouterLink} to="/learner/leaves?apply=1" fullWidth>
-                Apply for leave
-              </Button>
+              <ApplyButton fullWidth />
             </Box>
             <ListCard>
               {d.pending_leaves > 0 && (
