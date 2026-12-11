@@ -17,8 +17,10 @@ Sentence case, a full stop, no exclamation marks. The subline under it is one li
 | Screen | Hero |
 |---|---|
 | Learner Home | **Attendance card** (glass, over the batch wash): this month's class days as punch holes: present = punched hole + tick, late = half-punched, absent = red pen circle, on leave = small blue stamp, no class = blank, not marked yet = faint dotted ring, still to come = a faint dot; today has the yellow ring. The % (whole course, said in the sentence under it) sits on the card in the serif, with "Approved leave and holidays aren't counted" and the key inside the card. Earlier months sit behind it as a stack; swipe (or the arrows) to go back. |
-| Trainer Roll call | None while marking (speed first). After signing, one line slides up: "Signed by Ravi · 9:41". |
+| Trainer Roll call | None while marking (speed first). The sign bar floats over the register as a glass pill that matches the phone nav (same fill, blur, edge, inset); on desktop it is sticky under the register. After signing, one line slides up: "Signed by Ravi · 9:41". |
 | Admin Today | None in glass. Batch circles (completion rings in batch colours) and the month chart carry the screen, flat. Before the 11:00 IST unmarked check, unmarked batches are status (neutral badge), not "needs you". |
+| Login | Desktop: a split, an inset panel with the batch-colour wash and one serif line ("Every class, accounted for.") on the left, the form on the right. Phone: the wash panel on top, the form below. Other auth screens stay plain. |
+| Reports | The report's batch wash with one glass card: the % in the serif, the "attended of counted" sentence and four counts. Batch-wise (no single batch) uses the same card flat. Daily has no % and stays a flat strip. |
 
 ## Tokens (theme.js is the only source)
 - **Neutrals:** bg `#F7F7F4`, surface `#FFFFFF`, sunken `#EDEDE8`, hairline `rgba(20,20,19,.08)`, text `#141413`, text-2 `#52524D`, text-3 `#6B6B66` (≥4.5:1 on bg and white).
@@ -35,8 +37,8 @@ Sentence case, a full stop, no exclamation marks. The subline under it is one li
 - **Icons:** lucide, 18px (20 in the phone nav), 1.5 stroke, colour of their text role.
 
 ## Glass
-- Two uses only: the phone's floating nav, and the one hero card. Fill `rgba(255,255,255,.58)`, `backdrop-filter: blur(28px) saturate(160%)`, a white 1px edge, a soft long shadow.
-- Never on lists, tables, forms, sheets or the roll-call sign bar. Without backdrop-filter support it falls back to a near-opaque white card.
+- Three uses only: the phone's floating nav, the roll-call sign bar (it floats like the nav), and the one hero card. Fill `rgba(255,255,255,.58)`, `backdrop-filter: blur(28px) saturate(160%)`, a white 1px edge, a soft long shadow.
+- Never on lists, tables, forms or sheets. Without backdrop-filter support it falls back to a near-opaque white card.
 
 ## Components
 - **Primary button:** ink pill, white label, 52px, flat. Press scale 0.98 (120ms). One per screen.
@@ -49,9 +51,17 @@ Sentence case, a full stop, no exclamation marks. The subline under it is one li
 - **Avatar stacks** for groups of people (initials, no photos), with the names written beside them.
 - **Batch circle:** a completion ring in the batch colour around marked / expected; a tick when complete; a dashed grey ring on a day with no class.
 - **Roll call chip:** name pill, white with a hairline ring; once = late tint, twice = absent tint. Everyone starts present; exceptions only.
-- **Tables:** hairline rows, no zebra, no header band, numbers right-aligned.
-- **Charts:** real axes with labels (0–100% on the y axis, dates on the x axis), hairline gridlines, today in yellow.
+- **Tables** (`DataTable`): from 1024px a real table, hairline rows, no zebra, no header band, sticky header, numbers right-aligned, a row opens its record in a side sheet. Below 1024px the same rows are cards. Selection adds checkboxes and a bar of bulk actions.
+- **Filters** (`FilterBar`): the main filter (segments, search) stays inline; secondary filters move into a "Filters · n" sheet on phone.
+- **Sheets:** every detail, form and confirm is a `Sheet`: a bottom sheet on phone, a side panel on desktop, actions pinned (primary last on desktop, first-from-the-bottom on phone), Cancel beside the primary.
+- **Tags:** `waiting` (yellow) for what waits on someone (pending leave, open request); `leave` for approved leave; neutral for decided, rejected, cancelled and resolved.
+- **Charts:** real axes with labels (0–100% on the y axis, dates on the x axis), hairline gridlines. Bars are thin (6px phone, 10px from 600px) with rounded tops in a light neutral; only the selected day (by default the latest marked day) is in ink. Today's date label is bold; no yellow in the chart.
 - **Empty states:** one sentence that says what will appear here and the one action.
+
+## Layout
+- Content is capped at 1200px and sits left of centre: the leftover width splits one third left, two thirds right, the same on every screen.
+- Page padding 16 phone / 24 tablet / 32 desktop. With the phone nav showing, every page ends with `layout.clearNav` (nav height + gap + safe-area inset + 16px) so nothing sits under the nav; toasts sit above it.
+- Phone: one column, 44px tap targets, 16px inputs. From 1024px: two columns where a list has a summary or a side list, tables instead of cards, the sidebar instead of the bottom nav; controls drop to 40/36px.
 
 ## MUI theme mapping
 `palette.background.default=bg`, `paper=surface`, `primary.main=ink` + `contrastText=#FFF`, `divider=hairline`. `shape.borderRadius=12`. `typography.fontFamily='"Google Sans Flex", system-ui'`, `h1` and `hero` in Instrument Serif, `button.textTransform='none'`, `button.fontWeight=600`. Overrides: `MuiButton` pills, no elevation; `MuiPaper` elevation 0 + hairline; `MuiTabs` → segmented pills; `MuiChip` `status` and `meta` variants; `MuiListItemButton` → nav pills; ripple off everywhere, a 0.97 press scale instead. No raised buttons, no uppercase, no floating labels on dense forms, no FAB.
