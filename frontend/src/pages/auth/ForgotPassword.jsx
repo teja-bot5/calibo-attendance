@@ -75,10 +75,10 @@ function ByEmail({ onSwitch }) {
         </Button>
       </FormStack>
       <Box sx={{ mt: 8, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 1 }}>
-        <Link component="button" type="button" variant="body2" onClick={onSwitch} sx={{ py: 1.5, color: "text.secondary" }}>
+        <Link component="button" type="button" variant="body2" onClick={onSwitch} sx={{ display: "inline-flex", alignItems: "center", minHeight: 44, textAlign: "left", color: "text.secondary" }}>
           Can't open your email? Ask the admin to reset it
         </Link>
-        <Link component={RouterLink} to="/login" variant="body2" sx={{ py: 1.5, color: "text.secondary" }}>
+        <Link component={RouterLink} to="/login" variant="body2" sx={{ display: "inline-flex", alignItems: "center", minHeight: 44, textAlign: "left", color: "text.secondary" }}>
           Back to sign in
         </Link>
       </Box>
@@ -146,7 +146,7 @@ function ByAdmin({ onSwitch }) {
         </Button>
       </FormStack>
       <Box sx={{ mt: 8 }}>
-        <Link component="button" type="button" variant="body2" onClick={onSwitch} sx={{ py: 1.5, color: "text.secondary" }}>
+        <Link component="button" type="button" variant="body2" onClick={onSwitch} sx={{ display: "inline-flex", alignItems: "center", minHeight: 44, textAlign: "left", color: "text.secondary" }}>
           Use an email reset link instead
         </Link>
       </Box>
