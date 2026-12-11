@@ -21,14 +21,6 @@ export const nice = (s, opts = { weekday: "short", day: "numeric", month: "short
 
 export const span = (from, to) => (from === to ? nice(from) : `${nice(from)} – ${nice(to)}`);
 
-export const relativeDay = (s) => {
-  const t = todayIso();
-  if (s === t) return "Today";
-  if (s === addDays(t, -1)) return "Yesterday";
-  if (s === addDays(t, 1)) return "Tomorrow";
-  return nice(s);
-};
-
 export const timeAgo = (isoDateTime) => {
   const diff = (Date.now() - new Date(isoDateTime).getTime()) / 1000;
   if (diff < 60) return "just now";
