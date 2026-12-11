@@ -1,13 +1,11 @@
-// App shell.
-// Phone (<1024px): top bar + 4-tab bottom nav. Desktop (≥1024px): 232px sidebar on the page ground,
-// active item = neutral grey fill, content up to 1200px.
+// App shell (DESIGN.md v2 "Navigation").
+// Phone (<1024px): top bar + a floating glass pill nav; active tab = ink pill with its label.
+// Desktop (≥1024px): 232px sidebar on the page ground, active item = the same ink pill; content up to 1200px.
 // One tree for both: <main> keeps its position, so crossing 1024px (rotation, zoom) never remounts the page.
 import { useEffect, useId, useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import AppBar from "@mui/material/AppBar";
 import Avatar from "@mui/material/Avatar";
-import BottomNavigation from "@mui/material/BottomNavigation";
-import BottomNavigationAction from "@mui/material/BottomNavigationAction";
 import Box from "@mui/material/Box";
 import ButtonBase from "@mui/material/ButtonBase";
 import Divider from "@mui/material/Divider";
@@ -23,6 +21,7 @@ import useMediaQuery from "@mui/material/useMediaQuery";
 import { useTheme } from "@mui/material/styles";
 import Badge from "@mui/material/Badge";
 import { Bell, ChevronLeft, Ellipsis, KeyRound, LogOut } from "lucide-react";
+import { initials } from "./AvatarStack";
 import { NAV, ROLE_LABEL, ROLES, activeItem, hiddenItem, hrefFor } from "../nav";
 import { devSignIn } from "../lib/devRole";
 import { useAuth } from "../lib/auth";
@@ -89,14 +88,6 @@ function SkipLink() {
     </Box>
   );
 }
-
-const initials = (name) =>
-  name
-    .split(" ")
-    .map((w) => w[0])
-    .slice(0, 2)
-    .join("")
-    .toUpperCase();
 
 function AccountMenu({ role, compact }) {
   const [anchor, setAnchor] = useState(null);
@@ -320,6 +311,38 @@ function TopBar({ role, child, parent }) {
   );
 }
 
+function NavPill({ item, to, active, icon }) {
+  return (
+    <ButtonBase
+      component={Link}
+      to={to}
+      aria-current={active ? "page" : undefined}
+      sx={(t) => ({
+        flex: 1,
+        minWidth: 0,
+        height: 52,
+        borderRadius: `${t.radius.round}px`,
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 0.5,
+        color: active ? t.tokens.onInk : t.tokens.text2,
+        bgcolor: active ? t.tokens.ink : "transparent",
+        transition: `background-color ${t.motion.base}ms ${t.motion.ease}, color ${t.motion.base}ms ${t.motion.ease}`,
+        "@media (hover: hover)": { "&:hover": { color: active ? t.tokens.onInk : t.tokens.text } },
+        "&.Mui-focusVisible": { outlineOffset: 2 },
+      })}
+    >
+      <Icon as={icon} size={20} />
+      <Typography component="span" sx={{ fontSize: 12, lineHeight: "14px", fontWeight: active ? 600 : 500 }} noWrap>
+        {item.label}
+      </Typography>
+    </ButtonBase>
+  );
+}
+
+// Floating glass pill over the content. Blur is allowed here (it is chrome, not a list).
 function BottomTabs({ role, current }) {
   const items = NAV[role].flat();
   const tabs = items.filter((i) => i.tab);
@@ -334,36 +357,31 @@ function BottomTabs({ role, current }) {
       aria-label="Main"
       sx={(t) => ({
         position: "fixed",
-        insetInline: 0,
-        bottom: 0,
+        left: "50%",
+        transform: "translateX(-50%)",
+        width: `calc(100% - ${t.layout.edgePhone * 2}px)`,
+        maxWidth: 440,
+        bottom: `calc(${t.layout.bottomNavGap}px + env(safe-area-inset-bottom))`,
         zIndex: t.zIndex.appBar,
-        bgcolor: "background.paper",
-        pb: "env(safe-area-inset-bottom)",
+        height: t.layout.bottomNav,
+        p: 1.5,
+        display: "flex",
+        gap: 1,
+        borderRadius: `${t.radius.round}px`,
+        bgcolor: t.tokens.navGlass.fill,
+        backdropFilter: t.tokens.navGlass.blur,
+        WebkitBackdropFilter: t.tokens.navGlass.blur,
+        border: `1px solid ${t.tokens.navGlass.edge}`,
+        boxShadow: t.tokens.navGlass.shadow,
+        "@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)))": {
+          bgcolor: t.tokens.surface,
+        },
       })}
     >
-      <BottomNavigation showLabels value={value} component="div">
-        {tabs.map((item) => (
-          <BottomNavigationAction
-            key={item.path}
-            value={item.path}
-            label={item.label}
-            icon={<Icon as={item.icon} />}
-            component={Link}
-            to={hrefFor(role, item.path)}
-            aria-current={value === item.path ? "page" : undefined}
-          />
-        ))}
-        {hasMore && (
-          <BottomNavigationAction
-            value="more"
-            label="More"
-            icon={<Icon as={Ellipsis} />}
-            component={Link}
-            to={`/${role}/more`}
-            aria-current={value === "more" ? "page" : undefined}
-          />
-        )}
-      </BottomNavigation>
+      {tabs.map((item) => (
+        <NavPill key={item.path} item={item} to={hrefFor(role, item.path)} active={value === item.path} icon={item.icon} />
+      ))}
+      {hasMore && <NavPill item={{ label: "More" }} to={`/${role}/more`} active={value === "more"} icon={Ellipsis} />}
     </Box>
   );
 }
@@ -394,9 +412,13 @@ export default function AppShell({ role }) {
           sx={{
             flex: 1,
             outline: "none",
+            // A hero's wash bleeds past the content edge; clip it here (clip, not hidden: sticky still works).
+            overflowX: "clip",
             px: { xs: 4, lg: 8 },
-            pt: { xs: 6, lg: 10 },
-            pb: showTabs ? `calc(${t.layout.bottomNav + 32}px + env(safe-area-inset-bottom))` : { xs: 8, lg: 12 },
+            pt: { xs: 4, lg: 10 },
+            pb: showTabs
+              ? `calc(${t.layout.bottomNav + t.layout.bottomNavGap + 28}px + env(safe-area-inset-bottom))`
+              : { xs: 8, lg: 12 },
           }}
         >
           <Box sx={{ maxWidth: t.layout.contentMax }}>

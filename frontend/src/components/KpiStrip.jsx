@@ -1,5 +1,5 @@
-// One divided container with at most four figures. Not a tile grid: one surface, hairlines between cells.
-// items: [{ label, value, unit?, note? }]. Figures stay in ink — never coloured, zeros included.
+// One flat surface with at most four figures, hairlines between cells. Not a tile grid.
+// items: [{ label, value, unit?, note? }]. Figures stay in ink: never coloured, zeros included.
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
 
@@ -27,7 +27,6 @@ export default function KpiStrip({ items = [], ...props }) {
           gridTemplateColumns: { xs: `repeat(${phoneCols}, minmax(0, 1fr))`, lg: `repeat(${n}, minmax(0, 1fr))` },
           gap: "1px",
           bgcolor: "divider",
-          border: `1px solid ${t.palette.divider}`,
           borderRadius: `${t.radius.card}px`,
           overflow: "hidden",
         }),
@@ -39,7 +38,8 @@ export default function KpiStrip({ items = [], ...props }) {
           key={item.label}
           sx={{
             bgcolor: "background.paper",
-            p: { xs: 4, lg: 5 },
+            px: { xs: 4, lg: 5 },
+            py: { xs: 4, lg: 5 },
             display: "flex",
             flexDirection: "column",
             gap: 1,

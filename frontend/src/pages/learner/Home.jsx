@@ -1,5 +1,6 @@
 // Learner · Home. "Was I marked today, and how is my attendance?"
-// Today's mark first, then the attendance card (the one moment), then one action: apply for leave.
+// A greeting, today's mark, then the hero: this month's glass attendance card over the batch's wash,
+// earlier months stacked behind it. One action: apply for leave (the ink pill).
 import { useEffect, useState } from "react";
 import { Link as RouterLink } from "react-router-dom";
 import Box from "@mui/material/Box";
@@ -7,21 +8,27 @@ import Button from "@mui/material/Button";
 import Typography from "@mui/material/Typography";
 import PageHeader from "../../components/PageHeader";
 import StatusChip from "../../components/StatusChip";
-import AttendanceCard, { CardLegend } from "../../components/AttendanceCard";
+import { MonthStack } from "../../components/AttendanceCard";
+import { HeroWash } from "../../components/HeroWash";
+import { MetaChip } from "../../components/Chips";
 import EmptyState from "../../components/EmptyState";
 import { ErrorState, LoadingBlock } from "../../components/States";
 import { ListCard, Row } from "../../components/ListCard";
 import InstallPrompt from "../../components/InstallPrompt";
 import { useApi } from "../../lib/useApi";
-import { monthLabel, thisMonth, todayLongIst } from "../../lib/dates";
+import { greetingIst, nice, todayLongIst } from "../../lib/dates";
 import { useAuth } from "../../lib/auth";
 
+// One line under the greeting: the date and today's mark ("Friday, 11 December · ✓ Present").
 function TodayMark({ today }) {
-  if (!today.is_class_day) return <Typography variant="body1" color="text.secondary">No class today.</Typography>;
+  const date = todayLongIst();
+  if (!today.is_class_day) {
+    return <Typography variant="body1" color="text.secondary">{date} · no class today</Typography>;
+  }
   if (today.status) {
     return (
-      <Box sx={{ display: "flex", alignItems: "center", gap: 3, flexWrap: "wrap" }}>
-        <Typography variant="body1">Today:</Typography>
+      <Box sx={{ display: "flex", alignItems: "center", columnGap: 3, rowGap: 1, flexWrap: "wrap", minHeight: 24 }}>
+        <Typography variant="body1" color="text.secondary">{date} ·</Typography>
         <StatusChip status={today.status} showLabel />
         {today.half_day_leave && (
           <Typography variant="body2" color="text.secondary">
@@ -33,7 +40,7 @@ function TodayMark({ today }) {
   }
   return (
     <Typography variant="body1" color="text.secondary">
-      Today: not marked yet{today.leave_pending ? " · your leave request is waiting for a decision" : ""}.
+      {date} · not marked yet{today.leave_pending ? ", your leave request is waiting for a decision" : ""}
     </Typography>
   );
 }
@@ -41,8 +48,6 @@ function TodayMark({ today }) {
 export default function LearnerHome() {
   const { user } = useAuth();
   const dash = useApi("/api/dashboard/learner");
-  const month = thisMonth();
-  const cal = useApi(user?.learner_id ? `/api/attendance/learner/${user.learner_id}/calendar` : null, { month });
   const [installDismissed, setInstallDismissed] = useState(false);
 
   useEffect(() => {
@@ -50,33 +55,55 @@ export default function LearnerHome() {
   }, []);
 
   const d = dash.data;
+  const firstName = (d?.full_name || user?.full_name || "").trim().split(/\s+/)[0];
+  const greeting = firstName ? `${greetingIst()}, ${firstName}.` : `${greetingIst()}.`;
+
   return (
     <>
-      <PageHeader title="Home" subline={d?.batch ? `${d.batch.name} · ${todayLongIst()}` : todayLongIst()} />
-      {d && d.batch && !installDismissed && (
-        <InstallPrompt onDismiss={() => setInstallDismissed(true)} />
-      )}
+      <PageHeader
+        title={greeting}
+        meta={d?.batch ? <MetaChip label={d.batch.name} batchId={d.batch.id} /> : undefined}
+        subline={d?.today ? <TodayMark today={d.today} /> : todayLongIst()}
+      />
+      {d && d.batch && !installDismissed && <InstallPrompt onDismiss={() => setInstallDismissed(true)} />}
       {dash.error ? (
         <ErrorState error={dash.error} onRetry={dash.reload} />
       ) : !d ? (
-        <LoadingBlock height={360} label="Loading your attendance" />
+        <LoadingBlock height={420} label="Loading your attendance" />
       ) : !d.batch ? (
         <EmptyState>You aren't in a batch yet. Your attendance card appears here once the admin adds you to one.</EmptyState>
       ) : (
-        <Box sx={{ display: "grid", gridTemplateColumns: { xs: "1fr", lg: "440px minmax(0, 360px)" }, columnGap: 10, rowGap: 6, alignItems: "start" }}>
-          <Box sx={{ display: "flex", flexDirection: "column", gap: 5 }}>
-            <TodayMark today={d.today} />
-            {cal.data ? (
-              <AttendanceCard batchName={d.batch.name} monthLabel={monthLabel(month)} days={cal.data.days} summary={d.summary} countKey={`learner${d.learner_id}`} />
-            ) : (
-              <LoadingBlock height={340} label="Loading your attendance card" />
-            )}
-            <CardLegend />
+        <Box
+          sx={{
+            display: "grid",
+            gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "460px minmax(0, 360px)" },
+            columnGap: 12,
+            rowGap: 6,
+            alignItems: "start",
+          }}
+        >
+          <Box sx={{ display: "flex", flexDirection: "column", gap: 5, minWidth: 0 }}>
+            <HeroWash batchId={d.batch.id}>
+              <MonthStack
+                learnerId={user.learner_id}
+                firstMonth={d.batch.start_date.slice(0, 7)}
+                since={nice(d.batch.start_date, { day: "numeric", month: "short" })}
+                summary={d.summary}
+                countKey={`learner${d.learner_id}`}
+              />
+            </HeroWash>
+            <Box sx={{ display: { xs: "block", lg: "none" } }}>
+              <Button variant="contained" component={RouterLink} to="/learner/leaves?apply=1" fullWidth>
+                Apply for leave
+              </Button>
+            </Box>
           </Box>
-          <Box sx={{ display: "flex", flexDirection: "column", gap: 4, pt: { lg: 10 } }}>
-            <Button variant="contained" component={RouterLink} to="/learner/leaves?apply=1" fullWidth>
-              Apply for leave
-            </Button>
+          <Box sx={{ display: "flex", flexDirection: "column", gap: 4, pt: { lg: 0 } }}>
+            <Box sx={{ display: { xs: "none", lg: "block" } }}>
+              <Button variant="contained" component={RouterLink} to="/learner/leaves?apply=1" fullWidth>
+                Apply for leave
+              </Button>
+            </Box>
             <ListCard>
               {d.pending_leaves > 0 && (
                 <Row

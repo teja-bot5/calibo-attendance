@@ -12,18 +12,23 @@ import Typography from "@mui/material/Typography";
 import { alpha } from "@mui/material/styles";
 import { Lock } from "lucide-react";
 import PageHeader from "../../components/PageHeader";
+import StatusChip from "../../components/StatusChip";
+import AvatarStack from "../../components/AvatarStack";
+import { MetaChip } from "../../components/Chips";
 import PenTick from "../../components/PenTick";
 import HoldToConfirm from "../../components/HoldToConfirm";
 import RollingNumber from "../../components/RollingNumber";
 import EmptyState from "../../components/EmptyState";
 import { ErrorState, LoadingRows } from "../../components/States";
 import { ListCard, Row } from "../../components/ListCard";
+import { useTheme } from "@mui/material/styles";
 import FullListSheet from "./FullListSheet";
 import { useRollCall } from "./useRollCall";
 import { useApi } from "../../lib/useApi";
 import { nice, todayIso, todayLongIst } from "../../lib/dates";
 
 const SUFFIX = { late: "Late", absent: "Absent", leave: "On leave" };
+const STATUS_WORD = { present: "present", late: "late", absent: "absent", leave: "on leave" };
 const MAX_WIDTH = 720;
 
 const visuallyHidden = {
@@ -64,6 +69,7 @@ function NameChip({ learner, status, locked, onTap }) {
           alignItems: "center",
           gap: 1.5,
           minHeight: 44,
+          maxWidth: "100%",
           px: 3.5,
           borderRadius: `${t.radius.round}px`,
           fontSize: 15,
@@ -83,7 +89,10 @@ function NameChip({ learner, status, locked, onTap }) {
     >
       {learner.onLeave && <Lock size={14} strokeWidth={1.5} aria-hidden />}
       {tinted && !learner.onLeave && <Dot />}
-      {tinted ? `${learner.name} · ${SUFFIX[status]}` : learner.name}
+      {/* A very long name ends in an ellipsis; the full name is in the aria-label. */}
+      <Box component="span" sx={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+        {tinted ? `${learner.name} · ${SUFFIX[status]}` : learner.name}
+      </Box>
     </ButtonBase>
   );
 }
@@ -102,7 +111,7 @@ function SignBar({ rc, batchName, batchId, date }) {
   const deadline = nice(rc.roster.trainer_edit_deadline, { weekday: "short", day: "numeric", month: "short" });
   const signature = rc.signedNow
     ? `Signed by ${rc.signedNow.by} · ${rc.signedNow.at}`
-    : `Submitted${rc.savedAt ? ` at ${rc.savedAt}` : ""}`;
+    : `Signed${rc.savedAt ? ` at ${rc.savedAt}` : ""}`;
 
   return (
     <Box
@@ -181,7 +190,7 @@ function SignBar({ rc, batchName, batchId, date }) {
               color="text.secondary"
               sx={{ minHeight: 44, display: "inline-flex", alignItems: "center", pl: { xs: 8, lg: 0 } }}
             >
-              Closed for edits · ask the admin
+              Closed for edits. Ask the admin to change it
             </Link>
           )}
         </Box>
@@ -207,7 +216,7 @@ function PickBatch() {
   useEffect(() => {
     document.title = "Roll call · Calibo Attendance";
   }, []);
-  const header = <PageHeader title="Roll call" titleInTopBar subline={todayLongIst()} />;
+  const header = <PageHeader title="Which batch is in class?" subline={todayLongIst()} />;
   if (state.error) return <>{header}<ErrorState error={state.error} onRetry={state.reload} /></>;
   if (!state.data) return <>{header}<LoadingRows rows={2} /></>;
   const today = state.data.today.filter((b) => b.is_class_day);
@@ -222,7 +231,7 @@ function PickBatch() {
               key={b.batch_id}
               to={`/trainer/roll-call/${b.batch_id}`}
               primary={b.name}
-              secondary={b.fully_marked ? "Submitted" : `${b.counts.expected} learners · not marked yet`}
+              secondary={b.fully_marked ? "Signed" : `${b.counts.expected} learners, not marked yet`}
             />
           ))}
         </ListCard>
@@ -235,12 +244,14 @@ function PickBatch() {
   );
 }
 
-function Header({ name, date }) {
+// The headline asks the trainer's one question. Another day: "Who was missing on Mon, 7 Dec?"
+function Header({ name, batchId, date }) {
+  const isToday = date === todayIso();
   return (
     <PageHeader
-      title="Roll call"
-      titleInTopBar
-      subline={name ? `${name} · ${date === todayIso() ? todayLongIst() : nice(date, { weekday: "long", day: "numeric", month: "long" })}` : undefined}
+      title={isToday ? "Who's missing today?" : `Who was missing on ${nice(date)}?`}
+      meta={name ? <MetaChip label={name} batchId={batchId} /> : undefined}
+      subline={isToday ? todayLongIst() : undefined}
     />
   );
 }
@@ -254,8 +265,11 @@ export default function RollCall() {
 }
 
 function Register({ batchId, date }) {
+  const theme = useTheme();
   const rc = useRollCall(batchId, date);
   const [listOpen, setListOpen] = useState(false);
+  // The last tap, for the screen-reader line: "David Iyer late. 10 present, 1 late."
+  const [lastTap, setLastTap] = useState(null);
   const roster = rc.roster;
 
   useEffect(() => {
@@ -265,7 +279,7 @@ function Register({ batchId, date }) {
   if (rc.error) {
     return (
       <>
-        <Header date={date} />
+        <Header date={date} batchId={batchId} />
         <ErrorState error={rc.error} onRetry={rc.error.status === 404 ? undefined : rc.reload}>
           {rc.error.status === 404 ? "This batch isn't one of yours." : undefined}
         </ErrorState>
@@ -275,7 +289,7 @@ function Register({ batchId, date }) {
   if (!roster) {
     return (
       <>
-        <Header date={date} />
+        <Header date={date} batchId={batchId} />
         <LoadingRows rows={6} height={52} label="Loading the register" />
       </>
     );
@@ -285,7 +299,7 @@ function Register({ batchId, date }) {
   if (roster.is_future || !roster.is_working_day) {
     return (
       <>
-        <Header name={roster.batch_name} date={date} />
+        <Header name={roster.batch_name} batchId={batchId} date={date} />
         <EmptyState action={back}>
           {roster.is_future
             ? "This day hasn't happened yet. Roll call opens on the day."
@@ -297,7 +311,7 @@ function Register({ batchId, date }) {
   if (!rc.learners.length) {
     return (
       <>
-        <Header name={roster.batch_name} date={date} />
+        <Header name={roster.batch_name} batchId={batchId} date={date} />
         <EmptyState action={back}>No active learners were in this batch on this day.</EmptyState>
       </>
     );
@@ -309,6 +323,7 @@ function Register({ batchId, date }) {
   const half = rc.learners.filter((l) => l.halfDay);
   const exceptions = [late && `${late} late`, absent && `${absent} absent`].filter(Boolean).join(" · ");
   const names = (ls) => ls.map((l) => l.name).join(", ");
+  const leaveTone = theme.palette.status.leave;
 
   return (
     // Phone: the column fills the screen so the sign bar sits on the bottom edge, even for a short batch.
@@ -319,39 +334,62 @@ function Register({ batchId, date }) {
         [t.breakpoints.down("lg")]: { minHeight: `calc(100dvh - ${t.layout.topBar + 24 + 32}px)` },
       })}
     >
-      <Header name={roster.batch_name} date={date} />
+      <Header name={roster.batch_name} batchId={batchId} date={date} />
 
       <Box sx={{ maxWidth: MAX_WIDTH }}>
-        <Box sx={{ display: "flex", alignItems: "center", gap: 3 }}>
-          <PenTick size={32} />
-          <Typography variant="figureLg" component="p">
-            <RollingNumber value={present} /> present
-          </Typography>
+        {/* The tally: present as a figure with the tick, exceptions as status chips beside it.
+            One row with a fixed height, so the name chips below never move under the thumb. */}
+        <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", columnGap: 3, rowGap: 2, minHeight: 36 }}>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 2, mr: 1 }}>
+            <PenTick size={24} />
+            <Typography variant="h2" component="p" sx={{ fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
+              <RollingNumber value={present} /> present
+            </Typography>
+          </Box>
+          {late > 0 && <StatusChip status="late" label={`${late} late`} />}
+          {absent > 0 && <StatusChip status="absent" label={`${absent} absent`} />}
+          {!late && !absent && (
+            <Typography variant="body2" color="text.secondary">
+              No one late or absent
+            </Typography>
+          )}
         </Box>
         <Box component="span" aria-live="polite" sx={visuallyHidden}>
-          {present} present
+          {lastTap && rc.marks[lastTap] ? `${rc.learners.find((l) => l.id === lastTap)?.name} ${STATUS_WORD[rc.marks[lastTap]]}. ` : ""}
+          {present} present{exceptions ? `, ${exceptions}` : ""}
         </Box>
-        {/* Two lines reserved on phone: the line's length changes as names are marked, and the
-            chips below must not move under the thumb. */}
-        <Typography variant="body1" color="text.secondary" sx={{ mt: 2, minHeight: { xs: "2lh", lg: 0 }, textWrap: "pretty" }}>
-          {exceptions ? `${exceptions}.` : "No one late or absent."}
-          {onLeave.length > 0 && ` On approved leave: ${names(onLeave)}.`}
-          {half.length > 0 && ` Half-day leave: ${names(half)}.`}
-          {pending.length > 0 && ` Leave waiting for a decision: ${names(pending)}.`}
-        </Typography>
 
-        <Box sx={{ display: "flex", alignItems: "center", gap: 3, mt: 6, mb: 3 }}>
+        {onLeave.length > 0 && (
+          <Box sx={{ display: "flex", alignItems: "center", gap: 3, mt: 4 }}>
+            <AvatarStack people={onLeave} tint={leaveTone} />
+            <Typography variant="body2" color="text.secondary" sx={{ textWrap: "pretty" }}>
+              On approved leave: {names(onLeave)}
+            </Typography>
+          </Box>
+        )}
+        {(half.length > 0 || pending.length > 0) && (
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 2, textWrap: "pretty" }}>
+            {half.length > 0 && `Half-day leave: ${names(half)}.`}
+            {half.length > 0 && pending.length > 0 && " "}
+            {pending.length > 0 && `Leave waiting for a decision: ${names(pending)}.`}
+          </Typography>
+        )}
+
+        <Box sx={{ display: "flex", alignItems: "center", gap: 3, mt: 8, mb: 3 }}>
           <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>
             {rc.signed ? "The register is signed." : "Tap a name once for late, twice for absent, again to clear."}
           </Typography>
-          <Button size="small" onClick={() => setListOpen(true)} sx={{ mr: -3, color: "text.secondary", fontWeight: 500 }}>
-            Check full list
+          <Button onClick={() => setListOpen(true)} sx={{ mr: -3, minHeight: 44, color: "text.secondary", fontWeight: 500 }}>
+            A to Z list
           </Button>
         </Box>
 
         <Box sx={{ display: "flex", flexWrap: "wrap", gap: 2 }}>
           {rc.learners.map((l) => (
-            <NameChip key={l.id} learner={l} status={rc.marks[l.id]} locked={rc.signed || rc.saving} onTap={() => rc.cycle(l.id)} />
+            <NameChip key={l.id} learner={l} status={rc.marks[l.id]} locked={rc.signed || rc.saving} onTap={() => {
+                rc.cycle(l.id);
+                setLastTap(l.id);
+              }} />
           ))}
         </Box>
       </Box>

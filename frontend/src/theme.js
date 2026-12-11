@@ -1,46 +1,74 @@
-// The only place colours, type, radii, spacing and motion values live (DESIGN.md "Tokens" + "MUI theme mapping").
+// The only place colours, type, radii, spacing and motion values live (DESIGN.md v2 "Tokens" + "MUI theme mapping").
 // Components read these through the theme; they never hold hex values of their own.
 import { createTheme } from "@mui/material/styles";
 import fontLatin from "./assets/fonts/google-sans-flex-latin.woff2";
 import fontLatinExt from "./assets/fonts/google-sans-flex-latin-ext.woff2";
+import fontSerif from "./assets/fonts/instrument-serif-latin.woff2";
 
 export const tokens = {
-  bg: "#F6F5F2",
+  // Ground and surfaces: a near-white, faintly warm ground; white surfaces; one tone step for wells.
+  bg: "#F7F7F4",
   surface: "#FFFFFF",
-  sunken: "#EFEDE8",
-  hairline: "rgba(23,23,21,.08)",
-  hover: "rgba(23,23,21,.04)",
-  selected: "rgba(23,23,21,.07)",
-  disabled: "rgba(23,23,21,.38)",
-  fieldBorder: "rgba(23,23,21,.24)",
-  // The 1px base under a pressable chip (it "sits" on it; pressing moves the chip down onto it).
-  chipBase: "rgba(23,23,21,.20)",
-  scrim: "rgba(23,23,21,.32)",
-  text: "#171715",
-  text2: "#55544F",
-  text3: "#6E6D67",
+  sunken: "#EDEDE8",
+  hairline: "rgba(20,20,19,.08)",
+  hover: "rgba(20,20,19,.04)",
+  selected: "rgba(20,20,19,.07)",
+  disabled: "rgba(20,20,19,.38)",
+  fieldBorder: "rgba(20,20,19,.22)",
+  // The 1px base under a pressable name chip (it "sits" on it; pressing moves the chip down onto it).
+  chipBase: "rgba(20,20,19,.20)",
+  scrim: "rgba(20,20,19,.32)",
+  text: "#141413",
+  text2: "#52524D",
+  text3: "#6B6B66",
+  // Ink: primary pill buttons, the active nav pill, metadata chips, the selected segment.
+  ink: "#141413",
+  inkHover: "#2E2E2B",
+  onInk: "#FFFFFF",
+  onInk2: "rgba(255,255,255,.72)",
+  // Yellow is an accent only: today's ring, count badges, the hold-to-sign fill. Dark text on it.
   accent: "#FFC412",
-  accentHover: "#F5B800",
   accentInk: "#8A6200",
-  accentFill: "#E3A200", // hold-to-confirm progress fill: a deeper yellow under the same dark label
   status: {
     present: { ink: "#1E7B34", tint: "#E3F2E7" },
     late: { ink: "#B54708", tint: "#FEF0E6" },
     absent: { ink: "#B42318", tint: "#FBE4E1" },
     leave: { ink: "#1A56C4", tint: "#E6EEFC" },
-    noClass: { ink: "#6E6D67", tint: "#EFEDE8" },
+    noClass: { ink: "#6B6B66", tint: "#EDEDE8" },
   },
-  shadowFloat: "0 8px 24px -8px rgba(23,23,21,.18)",
-  // The learner's attendance card is a rendered object (DESIGN "Moments"): a real soft shadow
-  // and a faint paper grain. Used by that card only.
-  shadowCard: "0 1px 2px rgba(23,23,21,.06), 0 14px 32px -14px rgba(23,23,21,.28)",
-  paperGrain:
-    "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .09 0 0 0 0 .09 0 0 0 0 .08 0 0 0 .055 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E\")",
-  // Inside of a punched hole: the shadow of the card's edge falling into it.
-  holeInset: "inset 0 1.5px 2px rgba(23,23,21,.28)",
+  // Batch identity: dot, completion ring and the hero's blurred wash. `ink` is ≥4.5:1 on white and on bg.
+  batch: [
+    { name: "violet", ink: "#6B46D9", wash: "#B9A6F2" },
+    { name: "teal", ink: "#0B7A75", wash: "#86D3CC" },
+    { name: "magenta", ink: "#B02E76", wash: "#EDA6CB" },
+    { name: "sky", ink: "#0A6FA8", wash: "#8CC7EA" },
+    { name: "olive", ink: "#5F7310", wash: "#C6D686" },
+    { name: "slate", ink: "#4F5D75", wash: "#B3BDCF" },
+  ],
+  // Glass: the one hero card per screen and the floating phone nav. Never on lists or tables.
+  glass: {
+    fill: "rgba(255,255,255,.58)",
+    edge: "rgba(255,255,255,.80)",
+    blur: "blur(28px) saturate(160%)",
+    shadow: "0 1px 1px rgba(20,20,19,.04), 0 24px 48px -24px rgba(20,20,19,.28)",
+  },
+  navGlass: {
+    fill: "rgba(255,255,255,.84)",
+    edge: "rgba(20,20,19,.08)",
+    blur: "blur(20px) saturate(180%)",
+    shadow: "0 12px 32px -12px rgba(20,20,19,.24)",
+  },
+  shadowFloat: "0 8px 24px -8px rgba(20,20,19,.18)",
+  // Inside of a punched hole on the attendance card: the card's edge shading into it.
+  holeFill: "rgba(20,20,19,.07)",
+  holeInset: "inset 0 1.5px 2px rgba(20,20,19,.22)",
 };
 
-export const radius = { control: 8, card: 12, sheet: 16, round: 999 };
+/** A batch's identity colour, fixed by its id (six colours, then they repeat). */
+export const batchTone = (id) => tokens.batch[(Math.max(1, Number(id) || 1) - 1) % tokens.batch.length];
+
+// Controls 12, cards 20, sheets 28. Buttons, chips, nav and segments are pills (999).
+export const radius = { control: 12, card: 20, sheet: 28, round: 999 };
 
 export const layout = {
   sidebar: 232,
@@ -51,7 +79,9 @@ export const layout = {
   rowDesktop: 48,
   cardPad: 20,
   topBar: 56,
+  // Floating phone nav: 64 tall, 12 above the bottom edge (plus the safe area).
   bottomNav: 64,
+  bottomNavGap: 12,
 };
 
 export const motion = {
@@ -68,6 +98,8 @@ export const motion = {
 export const icon = { size: 18, stroke: 1.5 };
 
 const FONT = '"Google Sans Flex", system-ui, -apple-system, "Segoe UI", sans-serif';
+// Display only: page headlines and hero numbers. Never for UI text, labels or tables.
+export const SERIF = '"Instrument Serif", "Iowan Old Style", Georgia, serif';
 const rem = (px) => `${px / 16}rem`;
 const type = (size, line, weight = 400, extra = {}) => ({
   fontSize: rem(size),
@@ -92,6 +124,15 @@ const focusRing = {
   },
 };
 
+const serif = (phone, desk) => ({
+  fontFamily: SERIF,
+  fontWeight: 400,
+  fontSize: rem(phone[0]),
+  lineHeight: `${phone[1]}px`,
+  letterSpacing: "-0.01em",
+  "@media (min-width:1024px)": { fontSize: rem(desk[0]), lineHeight: `${desk[1]}px` },
+});
+
 const theme = createTheme({
   breakpoints: { values: { xs: 0, sm: 600, md: 768, lg: 1024, xl: 1440 } },
   spacing: 4,
@@ -101,7 +142,7 @@ const theme = createTheme({
     mode: "light",
     background: { default: tokens.bg, paper: tokens.surface },
     text: { primary: tokens.text, secondary: tokens.text2, disabled: tokens.disabled },
-    primary: { main: tokens.accent, dark: tokens.accentHover, contrastText: tokens.text },
+    primary: { main: tokens.ink, dark: tokens.inkHover, contrastText: tokens.onInk },
     secondary: { main: tokens.text, contrastText: tokens.surface },
     error: { main: tokens.status.absent.ink, light: tokens.status.absent.tint, contrastText: tokens.surface },
     success: { main: tokens.status.present.ink, light: tokens.status.present.tint, contrastText: tokens.surface },
@@ -122,7 +163,8 @@ const theme = createTheme({
   },
   typography: {
     fontFamily: FONT,
-    h1: type(28, 36, 600, { letterSpacing: "-0.015em" }),
+    // h1: the page headline, in the display serif ("Morning, Priya.", "Who's missing today?").
+    h1: serif([36, 40], [48, 52]),
     h2: type(22, 28, 500, { letterSpacing: "-0.01em" }),
     h3: type(17, 24, 500),
     h4: type(15, 22, 500),
@@ -136,9 +178,11 @@ const theme = createTheme({
     // Overline would be an eyebrow label: neutralised to a plain caption.
     overline: type(12, 16, 500, { textTransform: "none" }),
     button: type(15, 20, 600, { textTransform: "none" }),
-    // Figures (KPI values, attendance %): tabular, never monospace.
+    // Figures (KPI values, counts): tabular sans, never monospace.
     figure: type(28, 36, 500, { letterSpacing: "-0.01em", fontVariantNumeric: "tabular-nums" }),
     figureLg: type(40, 44, 500, { letterSpacing: "-0.02em", fontVariantNumeric: "tabular-nums" }),
+    // The one hero number on a screen (the learner's %), in the display serif.
+    hero: { ...serif([64, 64], [88, 88]), letterSpacing: "-0.02em", fontVariantNumeric: "lining-nums" },
   },
   transitions: {
     easing: {
@@ -165,24 +209,29 @@ theme.radius = radius;
 theme.layout = layout;
 theme.motion = motion;
 theme.icon = icon;
+theme.serif = SERIF;
+
+const sansFace = (src, range) => `
+      @font-face {
+        font-family: "Google Sans Flex";
+        font-style: normal;
+        font-weight: 400 600;
+        font-display: swap;
+        src: url(${src}) format("woff2");
+        unicode-range: ${range};
+      }`;
 
 theme.components = {
   MuiCssBaseline: {
     styleOverrides: `
+      ${sansFace(fontLatinExt, "U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF")}
+      ${sansFace(fontLatin, "U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD")}
       @font-face {
-        font-family: "Google Sans Flex";
+        font-family: "Instrument Serif";
         font-style: normal;
-        font-weight: 400 600;
+        font-weight: 400;
         font-display: swap;
-        src: url(${fontLatinExt}) format("woff2");
-        unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
-      }
-      @font-face {
-        font-family: "Google Sans Flex";
-        font-style: normal;
-        font-weight: 400 600;
-        font-display: swap;
-        src: url(${fontLatin}) format("woff2");
+        src: url(${fontSerif}) format("woff2");
         unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
       }
       html { -webkit-text-size-adjust: 100%; }
@@ -215,28 +264,28 @@ theme.components = {
     styleOverrides: { root: { ...focusRing } },
   },
 
+  // Buttons are pills. Primary = ink pill, white label, flat: no shadow, no gradient.
   MuiButton: {
     defaultProps: { disableElevation: true, disableRipple: true },
     styleOverrides: {
       root: {
-        borderRadius: radius.control,
+        borderRadius: radius.round,
         boxShadow: "none",
         minHeight: 40,
-        paddingInline: 16,
+        paddingInline: 18,
         whiteSpace: "nowrap",
         ...press(0.97),
         "&:hover": { boxShadow: "none" },
       },
-      sizeSmall: { minHeight: 32, paddingInline: 12, fontSize: rem(13) },
-      sizeLarge: { minHeight: 48, paddingInline: 20, borderRadius: radius.card },
-      // DESIGN "Primary button": 48px, radius 12, whatever size the caller passes.
+      sizeSmall: { minHeight: 32, paddingInline: 14, fontSize: rem(13) },
+      sizeLarge: { minHeight: 52, paddingInline: 24 },
       containedPrimary: {
-        minHeight: 48,
-        paddingInline: 20,
-        borderRadius: radius.card,
-        color: tokens.text,
+        minHeight: 52,
+        paddingInline: 24,
+        color: tokens.onInk,
+        backgroundColor: tokens.ink,
         ...press(0.98),
-        "&:hover": { backgroundColor: tokens.accentHover },
+        "&:hover": { backgroundColor: tokens.inkHover },
         "&.Mui-disabled": { backgroundColor: tokens.sunken, color: tokens.text3 },
       },
       outlined: {
@@ -255,7 +304,7 @@ theme.components = {
   MuiIconButton: {
     styleOverrides: {
       root: {
-        borderRadius: radius.control,
+        borderRadius: radius.round,
         color: tokens.text2,
         ...press(0.97),
         "&:hover": { backgroundColor: tokens.hover },
@@ -281,19 +330,19 @@ theme.components = {
   // Floating things: soft shadow, no border (elevation declared once).
   MuiPopover: {
     styleOverrides: {
-      paper: { border: "none", boxShadow: tokens.shadowFloat, borderRadius: radius.card, marginTop: 4 },
+      paper: { border: "none", boxShadow: tokens.shadowFloat, borderRadius: radius.control + 4, marginTop: 4 },
     },
   },
   MuiMenu: {
     styleOverrides: {
-      list: { padding: 4 },
+      list: { padding: 6 },
     },
   },
   MuiMenuItem: {
     styleOverrides: {
       root: {
         minHeight: 40,
-        borderRadius: radius.control,
+        borderRadius: radius.control - 2,
         gap: 12,
         fontSize: rem(15),
         "@media (min-width: 600px)": { minHeight: 40 },
@@ -320,10 +369,11 @@ theme.components = {
   },
   MuiTooltip: {
     styleOverrides: {
-      tooltip: { backgroundColor: tokens.text, color: tokens.surface, fontSize: rem(12), borderRadius: radius.control },
+      tooltip: { backgroundColor: tokens.ink, color: tokens.onInk, fontSize: rem(12), borderRadius: radius.control - 4 },
     },
   },
 
+  // Phone top bar: on the ground, no rule under it.
   MuiAppBar: {
     defaultProps: { elevation: 0, color: "inherit", position: "sticky" },
     styleOverrides: {
@@ -331,7 +381,6 @@ theme.components = {
         backgroundColor: tokens.bg,
         color: tokens.text,
         border: "none",
-        borderBottom: `1px solid ${tokens.hairline}`,
         borderRadius: 0,
       },
     },
@@ -342,72 +391,44 @@ theme.components = {
 
   MuiDivider: { styleOverrides: { root: { borderColor: tokens.hairline } } },
 
-  // Sidebar / list rows: active = neutral grey fill, no colour.
+  // Sidebar rows: pills; active = ink pill with white label (same language as the phone nav).
   MuiListItemButton: {
     styleOverrides: {
       root: {
         minHeight: 40,
-        borderRadius: radius.control,
-        paddingInline: 12,
+        borderRadius: radius.round,
+        paddingInline: 14,
         gap: 12,
         color: tokens.text2,
         ...press(0.98),
-        "&:hover": { backgroundColor: tokens.hover },
-        "&.Mui-selected": { backgroundColor: tokens.selected, color: tokens.text },
-        "&.Mui-selected:hover": { backgroundColor: tokens.selected },
+        "&:hover": { backgroundColor: tokens.hover, color: tokens.text },
+        "&.Mui-selected": { backgroundColor: tokens.ink, color: tokens.onInk },
+        "&.Mui-selected:hover": { backgroundColor: tokens.inkHover },
       },
     },
   },
   MuiListItemIcon: { styleOverrides: { root: { minWidth: 0, color: "inherit" } } },
 
-  MuiBottomNavigation: {
-    styleOverrides: {
-      root: {
-        height: layout.bottomNav,
-        backgroundColor: tokens.surface,
-        borderTop: `1px solid ${tokens.hairline}`,
-      },
-    },
-  },
-  MuiBottomNavigationAction: {
-    styleOverrides: {
-      root: {
-        minWidth: 0,
-        padding: "8px 4px",
-        gap: 4,
-        color: tokens.text3,
-        "&.Mui-selected": { color: tokens.text },
-        "&.Mui-focusVisible, &:focus-visible": { outlineOffset: -4, borderRadius: radius.control },
-      },
-      label: {
-        fontSize: rem(12),
-        lineHeight: "16px",
-        fontWeight: 400,
-        transition: "none",
-        "&.Mui-selected": { fontSize: rem(12), fontWeight: 500 },
-      },
-    },
-  },
-
-  // Tabs as a segmented control: sunken track, white segment for the selected tab.
+  // Segmented pills (2–4 choices): sunken pill track, the selected segment is an ink pill.
   MuiTabs: {
     styleOverrides: {
       root: {
         minHeight: 44,
-        padding: 2,
-        "@media (min-width: 1024px)": { minHeight: 36 },
-        borderRadius: radius.control,
+        padding: 3,
+        "@media (min-width: 1024px)": { minHeight: 38 },
+        borderRadius: radius.round,
         backgroundColor: tokens.sunken,
         display: "inline-flex",
+        maxWidth: "100%",
       },
       indicator: {
-        top: 2,
-        bottom: 2,
+        top: 3,
+        bottom: 3,
         height: "auto",
-        borderRadius: radius.control - 2,
-        backgroundColor: tokens.surface,
-        border: `1px solid ${tokens.hairline}`,
+        borderRadius: radius.round,
+        backgroundColor: tokens.ink,
         zIndex: 0,
+        // No slide: animating left/width stutters. The selected label's colour change is the feedback.
         transition: "none",
       },
     },
@@ -416,17 +437,18 @@ theme.components = {
     styleOverrides: {
       root: {
         zIndex: 1,
-        minHeight: 40,
+        minHeight: 38,
         "@media (min-width: 1024px)": { minHeight: 32 },
         minWidth: 0,
         paddingBlock: 6,
-        paddingInline: 14,
-        borderRadius: radius.control - 2,
+        paddingInline: 16,
+        borderRadius: radius.round,
         fontSize: rem(13),
         lineHeight: "20px",
         fontWeight: 500,
         color: tokens.text2,
-        "&.Mui-selected": { color: tokens.text },
+        transition: `color ${motion.base}ms ${motion.ease}`,
+        "&.Mui-selected": { color: tokens.onInk },
         "&.Mui-focusVisible": { outlineOffset: -2 },
       },
     },
@@ -455,7 +477,8 @@ theme.components = {
   },
   MuiTableRow: { styleOverrides: { root: { "&:last-child td": { borderBottom: 0 } } } },
 
-  // Status chip: tint + dark text + 6px dot. `<Chip variant="status" data-status="late" />`.
+  // Chips. Default: neutral pill. variant="status": tint + dark text + 6px dot (data-status="late").
+  // variant="meta": small ink chip with white text, for metadata ("8 learners", "9:30 am").
   MuiChip: {
     styleOverrides: {
       root: {
@@ -480,6 +503,20 @@ theme.components = {
                   { backgroundColor: s.tint, color: s.ink },
                 ]),
               ),
+            },
+          },
+          {
+            props: { variant: "meta" },
+            style: {
+              height: 24,
+              gap: 6,
+              paddingInline: 10,
+              fontSize: rem(12),
+              backgroundColor: tokens.ink,
+              color: tokens.onInk,
+              fontVariantNumeric: "tabular-nums",
+              "& .MuiChip-label": { padding: 0 },
+              "& .MuiChip-icon": { margin: 0, color: "inherit" },
             },
           },
         ],
@@ -518,7 +555,7 @@ theme.components = {
       },
       input: {
         paddingBlock: 12,
-        paddingInline: 12,
+        paddingInline: 14,
         minHeight: 20,
         // 16px on phone: smaller inputs make iOS Safari zoom the page on focus.
         fontSize: rem(16),
