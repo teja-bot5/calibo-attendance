@@ -5,6 +5,7 @@ import Box from "@mui/material/Box";
 import ButtonBase from "@mui/material/ButtonBase";
 import Typography from "@mui/material/Typography";
 import { ChevronRight } from "lucide-react";
+import { CountBadge } from "./Chips";
 
 export function ListCard({ children, sx, ...props }) {
   return (
@@ -95,13 +96,19 @@ export function Row({ primary, secondary, end, to, onClick, children, chevron, s
   );
 }
 
-/** A small group heading above a list ("Waiting for you", "Decided"). Sentence case, never uppercase. */
-export function GroupTitle({ children, end, sx }) {
+/**
+ * A small group heading above a list ("Waiting for you", "Decided"). Sentence case, never uppercase.
+ * count: a badge right after the title. countTone="accent" when the count is waiting on the reader.
+ */
+export function GroupTitle({ children, end, count, countTone, countUnit, sx }) {
   return (
-    <Box sx={[{ display: "flex", alignItems: "baseline", gap: 3, mb: 3, mt: 8, "&:first-of-type": { mt: 0 } }, ...(Array.isArray(sx) ? sx : [sx])]}>
-      <Typography variant="h3" component="h2" sx={{ flex: 1 }}>
-        {children}
-      </Typography>
+    <Box sx={[{ display: "flex", alignItems: "center", gap: 3, mb: 3, mt: 8, "&:first-of-type": { mt: 0 } }, ...(Array.isArray(sx) ? sx : [sx])]}>
+      <Box sx={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 2 }}>
+        <Typography variant="h3" component="h2">
+          {children}
+        </Typography>
+        <CountBadge value={count} tone={countTone} unit={countUnit} />
+      </Box>
       {end}
     </Box>
   );

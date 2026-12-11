@@ -52,3 +52,13 @@ export const shiftMonth = (ym, n) => {
   d.setMonth(d.getMonth() + n);
   return iso(d).slice(0, 7);
 };
+
+// The hour (0–23) in IST.
+export const hourIst = (d = new Date()) =>
+  Number(new Intl.DateTimeFormat("en-IN", { hour: "numeric", hourCycle: "h23", timeZone: "Asia/Kolkata" }).format(d));
+
+// "Morning" / "Afternoon" / "Evening" by the hour in IST, for a person-to-person headline.
+export const greetingIst = (d = new Date()) => {
+  const h = hourIst(d);
+  return h < 12 ? "Morning" : h < 17 ? "Afternoon" : "Evening";
+};

@@ -1,4 +1,5 @@
-// Page title (28/600) and one live subline — a single line of current state, not a description.
+// Page headline (display serif, DESIGN.md v2 "Type") and one live subline: a single line of current
+// state, not a description (a string, or a node when it carries a status mark). `meta`: a row of small chips under the headline (batch, date, counts).
 // titleInTopBar: a screen with a back-arrow top bar already shows its title there on phone, so the
 // h1 is kept for screen readers but hidden visually below 1024px; the subline stays.
 import Box from "@mui/material/Box";
@@ -13,7 +14,7 @@ const visuallyHidden = {
   whiteSpace: "nowrap",
 };
 
-export default function PageHeader({ title, subline, actions, titleInTopBar = false }) {
+export default function PageHeader({ title, subline, meta, actions, titleInTopBar = false }) {
   return (
     <Box
       component="header"
@@ -35,11 +36,17 @@ export default function PageHeader({ title, subline, actions, titleInTopBar = fa
         >
           {title}
         </Typography>
-        {subline && (
+        {meta && (
+          <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 2, mt: 3 }}>{meta}</Box>
+        )}
+        {subline && typeof subline !== "string" && (
+          <Box sx={{ mt: meta ? 2 : 1.5 }}>{subline}</Box>
+        )}
+        {subline && typeof subline === "string" && (
           <Typography
             variant="body1"
             color="text.secondary"
-            sx={(t) => ({ mt: 1, ...(titleInTopBar && { [t.breakpoints.down("lg")]: { mt: 0 } }) })}
+            sx={(t) => ({ mt: meta ? 2 : 1.5, ...(titleInTopBar && { [t.breakpoints.down("lg")]: { mt: 0 } }) })}
           >
             {subline}
           </Typography>

@@ -151,7 +151,7 @@ export default function HoldToConfirm({
         }}
       >
         {reduce ? tapLabel || label : shown}
-        {/* The fill: the same label in surface on accent ink, revealed left → right. */}
+        {/* The fill: the same label in ink on the yellow accent, revealed left → right over the ink pill. */}
         <Box
           ref={fillRef}
           aria-hidden
@@ -160,8 +160,9 @@ export default function HoldToConfirm({
             inset: 0,
             display: "grid",
             placeItems: "center",
-            bgcolor: t.tokens.accentFill,
+            bgcolor: t.tokens.accent,
             color: t.tokens.text,
+            borderRadius: "inherit",
             clipPath: EMPTY,
             pointerEvents: "none",
           })}

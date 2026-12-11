@@ -1,8 +1,11 @@
-// A neutral or status-tinted small label for list rows ("Waiting", "Approved", "Extra class").
-// tone: neutral | present | late | absent | leave. Never a saturated fill.
+// A small label for list rows ("Waiting", "Approved", "Extra class").
+// tone: neutral | ink (metadata) | present | late | absent | leave. Status tones are tints, never saturated fills.
 import Chip from "@mui/material/Chip";
 
 export default function Tag({ tone = "neutral", label, sx }) {
+  if (tone === "ink") {
+    return <Chip size="small" variant="meta" label={label} sx={[{ height: 22 }, ...(Array.isArray(sx) ? sx : [sx])]} />;
+  }
   if (tone === "neutral") {
     return <Chip size="small" label={label} sx={[{ height: 22, fontSize: 12 }, ...(Array.isArray(sx) ? sx : [sx])]} />;
   }
