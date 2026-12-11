@@ -4,6 +4,7 @@ The formula tests use their own batch and learner so the numbers are exact.
 """
 import io
 import itertools
+import json
 from contextlib import contextmanager
 from datetime import date, timedelta
 
@@ -226,10 +227,27 @@ def test_no_threshold_or_eligibility_anywhere(client, as_admin, as_ravi, as_priy
         client.get("/api/reports/individual", params={"learner_id": me}, headers=as_priya).text,
         client.get("/api/settings", headers=as_priya).text,
     ]
+    banned = ("eligib", "threshold", "target", "can_miss", "can miss", "shortage", "75%", "75 %")
+
+    def words(node):
+        """Every key and string value: where a threshold would show up as copy or config."""
+        if isinstance(node, dict):
+            for k, v in node.items():
+                yield str(k)
+                yield from words(v)
+        elif isinstance(node, list):
+            for v in node:
+                yield from words(v)
+        elif isinstance(node, str):
+            yield node
+
     for text in bodies:
-        lowered = text.lower()
-        for word in ("75", "eligib", "threshold", "target", "can_miss", "can miss", "shortage"):
-            assert word not in lowered.replace("2075", ""), word
+        for word in words(json.loads(text)):
+            assert not any(b in word.lower() for b in banned), word
+    # Settings are configuration, not data: no 75% cut-off may hide there as a number either.
+    settings = json.loads(bodies[-1])
+    nums = [v for v in settings.values() if isinstance(v, (int, float)) and not isinstance(v, bool)]
+    assert 75 not in nums and 0.75 not in nums, settings
 
 
 # ---------- dashboards and views ----------
