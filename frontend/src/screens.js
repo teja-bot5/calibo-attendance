@@ -1,4 +1,4 @@
-// Built screens, keyed "role/navPath". Anything not listed renders its placeholder.
+// Built screens, keyed "role/navPath". Anything not listed renders Not found.
 // Lazy so each role only downloads its own screens.
 import { lazy } from "react";
 
