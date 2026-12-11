@@ -1,7 +1,6 @@
 import { Suspense, lazy, useEffect, useRef } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import AppShell from "./components/AppShell";
-import Placeholder from "./pages/Placeholder";
 import More from "./pages/More";
 import NotFound from "./pages/NotFound";
 import Login from "./pages/auth/Login";
@@ -65,14 +64,14 @@ function AccountRoute() {
   return <AppShell role={ROLE_PATH[user.role]} />;
 }
 
-const screen = (role, item, child = false) => {
+const screen = (role, item) => {
   const Screen = SCREENS[`${role}/${item.path}`];
   return Screen ? (
     <Suspense fallback={null}>
       <Screen role={role} />
     </Suspense>
   ) : (
-    <Placeholder title={item.label} empty={item.empty} live={item.live} child={child} />
+    <NotFound role={role} />
   );
 };
 
@@ -105,7 +104,7 @@ export default function App() {
               />
             ))}
             {HIDDEN[role].map((item) => (
-              <Route key={item.path} path={`${item.path}/*`} element={screen(role, item, true)} />
+              <Route key={item.path} path={`${item.path}/*`} element={screen(role, item)} />
             ))}
             <Route path="more" element={<More role={role} />} />
             <Route path="*" element={<NotFound role={role} />} />
