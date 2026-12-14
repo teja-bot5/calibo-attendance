@@ -6,7 +6,7 @@ A web app (installable on phones) that replaces paper registers and leave messag
 
 Built by **Tejavardhan Lanke**, B.Tech IT, Dhanekula Institute of Engineering and Technology.
 
-![Learner home and roll call](docs/screenshots/v2-learner-home-390.png)
+![Learner home and roll call](docs/screenshots/learner-home-390.png)
 
 ## Tech stack (as asked in the BRD)
 
@@ -78,7 +78,7 @@ npm run dev                     # http://localhost:5173
 
 ```powershell
 cd backend
-pytest -q        # 81 tests: % formula (BRD 90% example), half-day leave, leave lock, edit window, scope, reports, cron...
+pytest -q        # 90 tests: % formula (BRD 90% example), half-day leave, leave lock, edit window, scope, reports, cron...
 ```
 
 ## Project structure
@@ -98,13 +98,13 @@ backend/
 frontend/
   src/
     pages/      admin/ trainer/ learner/ shared/ auth/
-    components/ shared UI pieces
+    ui/         shared UI pieces (frame, tables, cards, sheets)
     lib/        API client, auth, dates, toasts
   public/       icons, manifest, service worker (installable, no offline mode)
 docs/
   diagrams/     use case, data flow, ER diagram
   postman/      API collection (71 requests)
-  screenshots/  every screen at phone and desktop size
+  screenshots/  every screen at 390, 768 and 1440 wide
 ```
 
 ## Documents

@@ -158,7 +158,7 @@ export function AuthFrame({ headline, title, sub, back, tall, children, docTitle
   );
 }
 
-const visuallyHidden = { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" };
+const visuallyHidden = { position: "absolute", width: "1px", height: "1px", m: "-1px", p: 0, border: 0, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" };
 
 /** A pill field: label above on desktop (hidden on phone, where the placeholder carries it). */
 export function AuthField({ label, error, end, showLabel, id: idProp, ...input }) {

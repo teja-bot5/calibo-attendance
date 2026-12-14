@@ -4,7 +4,8 @@ Rebuilding the frontend to the handoff in `design/` (DESIGN.md, png/, screens/).
 route guards and business rules stay as they were; only look and layout change.
 
 Work is split across two chats: this one did steps 1–4 and 6; the admin screens (step 5) run in a
-separate chat. Shared components live in `frontend/src/ui/` and are kept stable; ask before changing them.
+separate chat. Shared components live in `frontend/src/ui/` (the only component folder now) and are kept
+stable; ask before changing them.
 
 ## Done
 1. **Foundation** (cda871f): theme.js (only place for colours), fonts (Plus Jakarta Sans, Host Grotesk),
@@ -38,15 +39,28 @@ narrower date pill and count tiles; fixed.
 Checks: `pytest -q` 90 passed; `npm run build` clean. Each screen shot at 390×844 and 1440×900 and
 compared with design/png. Click-throughs with no console errors: learner apply leave → toast; trainer
 roll call → submit → conflict sheet; trainer request → Sent; notification → leave sheet; Excel export.
+(The final pass below re-ran these on the finished app.)
 
-## Next (other chat / final pass)
-5. Admin: today, batches, learners (+CSV, transfer, bulk), trainers (+temp password), holidays, attendance
-   (+correction reason, audit log), leaves & requests (LeavesDesk + LeaveRequest are shared and already
-   rebuilt), settings; admin phone = light companion; admin profile page (`admin/profile` in screens.js).
-   Click-through: admin correction with reason → audit entry.
-7. Cleanup once admin is done: delete `src/components/*` and `theme.legacy.js` (admin pages still import
-   them), old fonts; root DESIGN.md ← design/DESIGN.md + responsive rules; docs/screenshots (390 / 768 /
-   1440) replace the v2 set; re-run the width matrix if admin today / learners change again.
+5. **Admin** (separate chat, 612a484 … 3f13e7a): today, batches, learners, trainers, holidays, attendance,
+   leaves & requests, reports, rules & settings, profile.
+
+## Final pass
+- Removed the old look: all of `src/components/` (v2 components, HeroWash, PenTick, glass), `theme.legacy.js`
+  and the legacy groups in theme.js (`tokens`, `radius`, `layout`, `motion`, `icon`, palette
+  `status` / `sunken` / `accentInk`), `pages/trainer/FullListSheet.jsx`, `assets/logo-lockup-k.png`.
+  No Instrument Serif / Google Sans Flex left; every file in `src/assets` and `public/` is referenced.
+- Fixed: the screen-reader-only label style in `ui/Auth.jsx` used `width: 1` (MUI reads that as 100%),
+  which caused sideways scroll on change password at 768; now `1px`. The audit "before → after" link
+  on admin attendance gets a 44px touch area.
+- Width check (320, 360, 390, 430, 768, 820, 1024, 1280, 1440, 1920, 2560, 844×390) on admin today,
+  learners, attendance and reports: no horizontal scroll, nothing cut off.
+- `docs/screenshots`: every screen at 390×844, 768×1024 and 1440×900 (`<screen>-<width>.png`, 37 screens);
+  the v2 set is gone. The admin chat's `v5-admin-*` shots are kept.
+- Flows, no console errors: learner apply leave → toast; trainer roll call → submit → conflict sheet;
+  admin correction with reason → audit entry.
+- `pytest -q` 90 passed; `npm run build` clean (only Vite's chunk-size note).
+- Left for the admin pages (touch size only, nothing overflows): holidays "Name" input, leaves "All requests"
+  link, rules steppers (36px) and class-start inputs, batch weekday buttons (40px) at 768.
 
 ## Differences from the design (and why)
 - Batch names are long ("DIET Path-1 Batch-1"), where the design uses short codes ("B07 GenAI"); cards keep
