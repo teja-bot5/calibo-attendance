@@ -169,8 +169,8 @@ export function DarkActionCard({ headline, body, action, minHeight, compact, sx 
                 bgcolor: "skyBtn",
                 color: "ink",
                 boxShadow: "0 8px 20px rgba(191,224,255,.25)",
-                "&:hover": { bgcolor: "#D2E9FF" },
-                "&.Mui-disabled": { bgcolor: "#3A3A38", color: "railIcon" },
+                "&:hover": { bgcolor: "skyBtnHover" },
+                "&.Mui-disabled": { bgcolor: "darkDisabled", color: "railIcon" },
               }}
             >
               {action.label}

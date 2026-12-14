@@ -49,6 +49,15 @@ export const colors = {
   authField: "#E2E2DE",
   authMuted: "#6B6B68",
   placeholder: "#A3A39E",
+  authUnderline: "#C9C9C4",
+  inkHover: "#2A2A2A",
+  stoneHover: "#E9E9E6",
+  skyBtnHover: "#D2E9FF",
+  darkDisabled: "#3A3A38",
+  fieldHover: "#CFCFCB",
+  authGreen: "#138663", // under the fluid image while it loads
+  onImage: "rgba(255,255,255,.18)", // back circle on the green card
+  futureLabel: "#9AB6D3", // labels of days still to come on the bar chart
   scrim: "rgba(18,18,18,.32)",
 };
 
@@ -100,7 +109,7 @@ const theme = createTheme({
   shadows: Array(25).fill("none"),
   palette: {
     mode: "light",
-    primary: { main: colors.ink, dark: "#2A2A2A", contrastText: colors.paper },
+    primary: { main: colors.ink, dark: colors.inkHover, contrastText: colors.paper },
     secondary: { main: colors.chartLine },
     background: { default: colors.paper, paper: colors.paper },
     text: { primary: colors.ink, secondary: colors.muted, disabled: colors.awayText },
@@ -170,7 +179,7 @@ theme.components = {
       root: { borderRadius: radii.pill, height: 46, padding: "0 22px", fontWeight: 700, fontSize: 14, whiteSpace: "nowrap", minWidth: 0, ...press, ...focusRing },
       sizeLarge: { height: 54, padding: "0 28px", fontSize: 15 },
       sizeSmall: { height: 32, padding: "0 14px", fontSize: 12, fontWeight: 600, ...touchArea },
-      contained: { "&:hover": { backgroundColor: "#2A2A2A" }, "&.Mui-disabled": { backgroundColor: colors.stone, color: colors.awayText } },
+      contained: { "&:hover": { backgroundColor: colors.inkHover }, "&.Mui-disabled": { backgroundColor: colors.stone, color: colors.awayText } },
       outlined: { borderColor: colors.field, color: colors.ink, backgroundColor: colors.paper, "&:hover": { borderColor: colors.field, backgroundColor: colors.well } },
       text: { color: colors.ink, "&:hover": { backgroundColor: colors.well } },
     },
@@ -219,7 +228,7 @@ theme.components = {
         fontSize: 16, // 16px on phones: no zoom on focus
         "@media (min-width:600px)": { fontSize: 14 },
         "& fieldset": { borderColor: colors.field, top: 0, "& legend": { display: "none" } },
-        "&:hover fieldset": { borderColor: "#CFCFCB" },
+        "&:hover fieldset": { borderColor: colors.fieldHover },
         "&.Mui-focused fieldset": { borderColor: colors.ink, borderWidth: 1.5 },
         "&.Mui-error fieldset": { borderColor: colors.warnBorder },
       },

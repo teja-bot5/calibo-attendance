@@ -138,7 +138,7 @@ function BarChart({ points, height, showValues }) {
         return (
           <Box key={i} role="listitem" aria-label={`${p.tip || p.label}: ${p.future ? "still to come" : pct(p.value)}`} sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 1, minWidth: 0, justifyContent: "flex-end", height: "100%" }}>
             {showValues && (
-              <Typography component="span" sx={{ fontSize: 11, fontWeight: 700, color: p.future ? "#9AB6D3" : "ink", whiteSpace: "nowrap" }}>
+              <Typography component="span" sx={{ fontSize: 11, fontWeight: 700, color: p.future ? "futureLabel" : "ink", whiteSpace: "nowrap" }}>
                 {p.future || p.value == null ? "–" : `${Math.round(p.value)}%`}
               </Typography>
             )}
@@ -151,7 +151,7 @@ function BarChart({ points, height, showValues }) {
                 border: p.future || p.value == null ? `1.5px dashed ${t.colors.chartFill}` : 0,
               })}
             />
-            <Typography component="span" sx={{ fontSize: 11, color: p.future ? "#9AB6D3" : "muted2", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>
+            <Typography component="span" sx={{ fontSize: 11, color: p.future ? "futureLabel" : "muted2", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>
               {p.label}
             </Typography>
           </Box>
