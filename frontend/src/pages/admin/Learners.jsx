@@ -1,48 +1,43 @@
-// Admin · Learners. "Who is enrolled, in which batch, and are they active?"
-// A table on desktop (cards on phone), filters, add learner, CSV import with row errors,
-// bulk deactivate, and one learner's sheet: edit details, batch, reset password, deactivate.
+// Admin · Learners (V5ALearners). The learner table with checkboxes and the bulk bar (Transfer to batch /
+// Reset password / Deactivate), Import CSV with its result card (added, rejected rows + reasons,
+// download rejected rows), and the transfer card (history stays with the old batch). A row opens the
+// learner's sheet (details, move batch, reset password, deactivate). "This month" is each learner's %
+// from /api/reports/monthly (attendance_calc).
 import { useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
+import Checkbox from "@mui/material/Checkbox";
 import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { Plus, Upload } from "lucide-react";
-import PageHeader from "../../components/PageHeader";
-import EmptyState from "../../components/EmptyState";
-import Sheet from "../../components/Sheet";
-import Tag from "../../components/Tag";
-import HoldToConfirm from "../../components/HoldToConfirm";
-import DataTable, { CellStack } from "../../components/DataTable";
-import TempPasswordSheet from "../../components/TempPasswordSheet";
-import { BatchLabel } from "../../components/Chips";
-import { FormError } from "../../components/Fields";
-import { Async, LoadingRows } from "../../components/States";
-import { FilterBar, BatchSelect, Segmented } from "../../components/Pickers";
+import PageHeader from "../../ui/PageHeader";
+import DataTable from "../../ui/DataTable";
+import Sheet from "../../ui/Sheet";
+import { DropdownPill, Initials, Pill, SectionHead, StatusText } from "../../ui/bits";
+import { EmptyLine, EmptyState, ErrorState } from "../../ui/States";
+import { useMode } from "../../ui/useMode";
 import { useApi } from "../../lib/useApi";
 import { api } from "../../lib/api";
-import { useAction } from "../../lib/toast";
-import { todayIso } from "../../lib/dates";
+import { useAction, useToast } from "../../lib/toast";
+import { nice, todayIso } from "../../lib/dates";
+import { pct } from "../../lib/labels";
+import ConfirmSheet from "./_parts/ConfirmSheet";
+import TempPassword from "./_parts/TempPassword";
+import { plural } from "./_parts/bits";
 
-const STATUS_OPTIONS = [
-  { value: "ACTIVE", label: "Active" },
-  { value: "INACTIVE", label: "Inactive" },
-  { value: "ALL", label: "All" },
-];
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-
-/** A select of active batches. none: the label of the empty choice. */
-function BatchField({ batches, value, onChange, label, none, exclude, ...props }) {
+function BatchField({ batches, value, onChange, label, none, exclude }) {
   return (
-    <TextField select label={label} value={value} onChange={(e) => onChange(e.target.value)} slotProps={{ select: { displayEmpty: true } }} fullWidth {...props}>
+    <TextField select label={label} value={value} onChange={(e) => onChange(e.target.value)} slotProps={{ select: { displayEmpty: true } }} fullWidth>
       <MenuItem value="">{none}</MenuItem>
       {batches
         .filter((b) => b.status === "ACTIVE" && b.id !== exclude)
         .map((b) => (
           <MenuItem key={b.id} value={String(b.id)}>
-            <BatchLabel batchId={b.id} name={b.name} />
+            {b.name}
           </MenuItem>
         ))}
     </TextField>
@@ -50,60 +45,52 @@ function BatchField({ batches, value, onChange, label, none, exclude, ...props }
 }
 
 function AddLearnerSheet({ open, onClose, onCreated, batches }) {
-  const [name, setName] = useState("");
-  const [email, setEmail] = useState("");
-  const [mobile, setMobile] = useState("");
-  const [batchId, setBatchId] = useState("");
-  const [startDate, setStartDate] = useState(todayIso());
+  const [v, setV] = useState({ name: "", email: "", mobile: "", batch: "", start: todayIso() });
   const [errors, setErrors] = useState({});
   const { busy, run } = useAction();
-
   useEffect(() => {
-    if (!open) return;
-    setName(""); setEmail(""); setMobile(""); setBatchId(""); setStartDate(todayIso()); setErrors({});
+    if (open) {
+      setV({ name: "", email: "", mobile: "", batch: "", start: todayIso() });
+      setErrors({});
+    }
   }, [open]);
-
+  const set = (k) => (e) => setV({ ...v, [k]: e.target.value });
   const submit = async () => {
     const fe = {};
-    if (name.trim().length < 2) fe.name = "Enter the learner's full name.";
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) fe.email = "Enter an email address like name@college.edu.";
+    if (v.name.trim().length < 2) fe.name = "Enter the learner's full name.";
+    if (!EMAIL.test(v.email.trim())) fe.email = "Enter an email address like name@college.edu.";
     setErrors(fe);
     if (Object.keys(fe).length) return;
     const res = await run(
-      () => api("/api/learners", {
-        method: "POST",
-        body: {
-          full_name: name.trim(),
-          email: email.trim(),
-          mobile: mobile.trim() || null,
-          batch_id: batchId ? Number(batchId) : null,
-          start_date: startDate || undefined,
-        },
-      }),
+      () => api("/api/learners", { method: "POST", body: { full_name: v.name.trim(), email: v.email.trim(), mobile: v.mobile.trim() || null, batch_id: v.batch ? Number(v.batch) : null, start_date: v.start || undefined } }),
       "Learner added",
     );
     if (res.ok) onCreated(res.data);
   };
-
   return (
     <Sheet
       open={open}
       onClose={onClose}
       title="Add learner"
-      subline="They get a temporary password and choose their own when they first sign in."
+      sub="They get a temporary password and choose their own at first sign-in."
+      desk="side"
       actions={
         <>
-          <Button variant="contained" disabled={busy} onClick={submit}>{busy ? "Adding…" : "Add learner"}</Button>
-          <Button variant="outlined" onClick={onClose}>Cancel</Button>
+          <Button variant="outlined" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button disabled={busy} onClick={submit}>
+            {busy ? "Adding…" : "Add learner"}
+          </Button>
         </>
       }
     >
-      <Box component="form" noValidate onSubmit={(e) => { e.preventDefault(); submit(); }} sx={{ display: "flex", flexDirection: "column", gap: 5 }}>
-        <TextField label="Full name" value={name} onChange={(e) => setName(e.target.value)} error={Boolean(errors.name)} helperText={errors.name} autoComplete="off" fullWidth />
-        <TextField label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} error={Boolean(errors.email)} helperText={errors.email} autoComplete="off" fullWidth />
-        <TextField label="Mobile (optional)" type="tel" inputMode="tel" value={mobile} onChange={(e) => setMobile(e.target.value)} fullWidth />
-        <BatchField batches={batches} value={batchId} onChange={setBatchId} label="Batch (optional)" none="Not in a batch yet" />
-        {batchId && <TextField label="In the batch from" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} fullWidth />}
+      <Box component="form" noValidate onSubmit={(e) => { e.preventDefault(); submit(); }} sx={{ display: "flex", flexDirection: "column", gap: 4 }}>
+        <TextField label="Full name" value={v.name} onChange={set("name")} error={Boolean(errors.name)} helperText={errors.name} autoComplete="off" fullWidth />
+        <TextField label="Email" type="email" value={v.email} onChange={set("email")} error={Boolean(errors.email)} helperText={errors.email} autoComplete="off" fullWidth />
+        <TextField label="Mobile (optional)" type="tel" inputMode="tel" value={v.mobile} onChange={set("mobile")} fullWidth />
+        <BatchField batches={batches} value={v.batch} onChange={(batch) => setV({ ...v, batch })} label="Batch (optional)" none="Not in a batch yet" />
+        {v.batch && <TextField label="In the batch from" type="date" value={v.start} onChange={set("start")} fullWidth />}
         <button type="submit" hidden />
       </Box>
     </Sheet>
@@ -111,394 +98,549 @@ function AddLearnerSheet({ open, onClose, onCreated, batches }) {
 }
 
 function ImportSheet({ open, onClose, onDone, batches }) {
-  const [csvText, setCsvText] = useState("");
+  const [csv, setCsv] = useState("");
   const [fileName, setFileName] = useState("");
-  const [batchId, setBatchId] = useState("");
-  const [result, setResult] = useState(null);
+  const [batch, setBatch] = useState("");
   const [error, setError] = useState(null);
   const { busy, run } = useAction();
-
   useEffect(() => {
-    if (!open) return;
-    setCsvText(""); setFileName(""); setBatchId(""); setResult(null); setError(null);
+    if (open) {
+      setCsv("");
+      setFileName("");
+      setBatch("");
+      setError(null);
+    }
   }, [open]);
-
-  // A chosen file fills the text box, so what gets imported is always what's on screen.
-  const handleFile = async (e) => {
+  const pick = async (e) => {
     const f = e.target.files?.[0];
     if (!f) return;
     setFileName(f.name);
-    setCsvText(await f.text());
+    setCsv(await f.text());
   };
-
-  const importRows = async () => {
-    const lines = csvText.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const submit = async () => {
+    const lines = csv.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
     if (lines.length < 2) return setError("Add a header row (name, email, mobile) and at least one learner under it.");
     setError(null);
     const form = new FormData();
-    form.append("file", new Blob([csvText], { type: "text/csv" }), fileName || "learners.csv");
-    if (batchId) form.append("batch_id", batchId);
+    form.append("file", new Blob([csv], { type: "text/csv" }), fileName || "learners.csv");
+    if (batch) form.append("batch_id", batch);
     const res = await run(() => api("/api/learners/import", { method: "POST", form, quiet: true }));
-    if (res.ok) setResult(res.data);
+    if (res.ok) onDone({ ...res.data, fileName: fileName || "pasted rows", lines: csv.split(/\r?\n/), rows: lines.length - 1 });
     else setError(res.error?.message || "The file couldn't be imported. Check the columns and try again.");
   };
-
   return (
     <Sheet
       open={open}
-      onClose={result ? onDone : onClose}
-      title={result ? "Import finished" : "Import learners"}
-      subline={result ? undefined : "A CSV with the columns name, email, mobile and, optionally, batch."}
+      onClose={onClose}
+      title="Import learners"
+      sub="A CSV with the columns name, email, mobile and, if you like, batch."
+      desk="side"
       actions={
-        result ? (
-          <Button variant="contained" onClick={onDone}>Done</Button>
-        ) : (
-          <>
-            <Button variant="contained" disabled={busy || !csvText.trim()} onClick={importRows}>{busy ? "Importing…" : "Import"}</Button>
-            <Button variant="outlined" onClick={onClose}>Cancel</Button>
-          </>
-        )
+        <>
+          <Button variant="outlined" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button disabled={busy || !csv.trim()} onClick={submit}>
+            {busy ? "Importing…" : "Import"}
+          </Button>
+        </>
       }
     >
-      {result ? (
-        <Box sx={{ display: "flex", flexDirection: "column", gap: 4 }}>
-          <Typography variant="body1" sx={{ fontWeight: 500 }}>
-            {plural(result.created.length, "learner")} added{result.rejected.length ? `, ${result.rejected.length} skipped` : ""}.
+      <Box sx={{ display: "flex", flexDirection: "column", gap: 4 }}>
+        <Box>
+          <Pill component="label" icon={Upload} height={44}>
+            {fileName ? "Choose another file" : "Choose a CSV file"}
+            <input type="file" accept=".csv,text/csv" hidden onChange={pick} />
+          </Pill>
+          {fileName && <Typography sx={{ mt: 2, fontSize: 13, color: "muted2", overflowWrap: "anywhere" }}>{fileName}</Typography>}
+        </Box>
+        <TextField label="Or paste the rows" value={csv} onChange={(e) => setCsv(e.target.value)} multiline minRows={6} placeholder={"name, email, mobile\nPriya Sharma, priya@college.edu, 9848000001"} fullWidth />
+        <BatchField batches={batches} value={batch} onChange={setBatch} label="Batch for rows without one" none="Leave them out of a batch" />
+        {error && (
+          <Typography role="alert" sx={{ color: "warnText", fontSize: 13 }}>
+            {error}
           </Typography>
-          {result.rejected.length > 0 && (
-            <Box component="ul" sx={{ m: 0, p: 0, listStyle: "none", display: "flex", flexDirection: "column", gap: 2 }}>
-              {result.rejected.map((r) => (
-                <Box component="li" key={r.row} sx={(t) => ({ p: 3, borderRadius: `${t.radius.control}px`, bgcolor: t.tokens.status.absent.tint })}>
-                  <Typography variant="body2" sx={{ fontWeight: 500, color: "status.absent.ink" }}>
-                    Row {r.row}{r.email ? ` · ${r.email}` : ""}
-                  </Typography>
-                  <Typography variant="body2" color="text.primary">{r.reasons.join(". ")}</Typography>
-                </Box>
-              ))}
-            </Box>
-          )}
-          {result.created.length > 0 && (
-            <Typography variant="body2" color="text.secondary">
-              New learners sign in with a temporary password. Reset it from their sheet to show it.
-            </Typography>
-          )}
-        </Box>
-      ) : (
-        <Box sx={{ display: "flex", flexDirection: "column", gap: 5 }}>
-          <Box>
-            <Button component="label" variant="outlined" startIcon={<Upload size={18} strokeWidth={1.5} aria-hidden />}>
-              {fileName ? "Choose another file" : "Choose a CSV file"}
-              <input type="file" accept=".csv,text/csv" hidden onChange={handleFile} />
-            </Button>
-            {fileName && <Typography variant="body2" color="text.secondary" sx={{ mt: 2, overflowWrap: "anywhere" }}>{fileName}</Typography>}
-          </Box>
-          <TextField
-            label="Or paste the rows"
-            value={csvText}
-            onChange={(e) => setCsvText(e.target.value)}
-            multiline
-            minRows={6}
-            placeholder={"name, email, mobile\nPriya Sharma, priya@college.edu, 9848000001"}
-            fullWidth
-          />
-          <BatchField batches={batches} value={batchId} onChange={setBatchId} label="Batch for rows without one" none="Leave them out of a batch" />
-          <FormError>{error}</FormError>
-        </Box>
-      )}
+        )}
+      </Box>
     </Sheet>
   );
 }
 
-function Section({ title, children }) {
+/** Blue card: what the last import did (V5ALearners right column). */
+function ImportCard({ result, onPasswords, onImport }) {
+  if (!result) {
+    return (
+      <Box sx={(t) => ({ bgcolor: "blue", borderRadius: `${t.radii.card}px`, p: 5.5 })}>
+        <Typography variant="caption" component="p" sx={{ color: "muted2" }}>
+          Import
+        </Typography>
+        <Typography sx={{ fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em", mt: 0.5 }}>Add a whole batch at once</Typography>
+        <Typography sx={{ fontSize: 13, color: "muted2", mt: 1, textWrap: "pretty" }}>
+          A CSV with name, email, mobile and batch. Good rows are added; rows with a problem come back with the reason, so you can fix them and upload again.
+        </Typography>
+        <Button onClick={onImport} fullWidth sx={{ mt: 5 }}>
+          Import CSV
+        </Button>
+      </Box>
+    );
+  }
+  const added = result.created.length;
+  const bad = result.rejected.length;
+  const total = added + bad || 1;
+  const download = () => {
+    const header = result.lines[0];
+    const body = result.rejected.map((r) => result.lines[r.row - 1]).filter((l) => l != null);
+    const blob = new Blob([[header, ...body].join("\n")], { type: "text/csv" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = `rejected_${result.fileName.replace(/\.csv$/i, "")}.csv`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
   return (
-    <Box component="section" sx={(t) => ({ pt: 6, mt: 6, borderTop: `1px solid ${t.palette.divider}` })}>
-      <Typography variant="h3" component="h3" sx={{ mb: 4 }}>{title}</Typography>
-      {children}
+    <Box sx={(t) => ({ bgcolor: "blue", borderRadius: `${t.radii.card}px`, p: 5.5 })}>
+      <Typography variant="caption" component="p" sx={{ color: "muted2", overflowWrap: "anywhere" }}>
+        Import · {result.fileName}
+      </Typography>
+      <Typography sx={{ fontSize: { xs: 24, lg: 28 }, fontWeight: 800, letterSpacing: "-0.02em" }}>{added} added</Typography>
+      <Typography sx={{ fontSize: 13, color: "muted2" }}>
+        {plural(result.rows, "row")}
+        {bad ? ` · ${bad} rejected, fix and re-upload` : " · all in"}
+      </Typography>
+      <Box aria-hidden sx={{ display: "flex", gap: 1, mt: 4, height: 8 }}>
+        {added > 0 && <Box sx={{ flex: added / total, bgcolor: "chartLine", borderRadius: 999 }} />}
+        {bad > 0 && <Box sx={{ flex: Math.max(bad / total, 0.04), bgcolor: "warnBorder", borderRadius: 999 }} />}
+      </Box>
+      {bad > 0 && (
+        <Box sx={{ mt: 4 }}>
+          {result.rejected.map((r) => (
+            <Box key={r.row} sx={(t) => ({ display: "flex", gap: 3, py: 2.5, borderTop: `1px solid ${t.colors.blueLine}` })}>
+              <Box sx={{ flex: 1, minWidth: 0 }}>
+                <Typography sx={{ fontSize: 13, fontWeight: 700 }}>Row {r.row}</Typography>
+                <Typography sx={{ fontSize: 12, color: "muted2", overflowWrap: "anywhere" }}>{r.email || result.lines[r.row - 1] || ""}</Typography>
+              </Box>
+              <Typography sx={{ fontSize: 13, fontWeight: 600, color: "warnText", textAlign: "right", maxWidth: "55%" }}>{r.reasons.join(". ")}</Typography>
+            </Box>
+          ))}
+        </Box>
+      )}
+      <Box sx={{ display: "flex", flexDirection: "column", gap: 2, mt: 5 }}>
+        {bad > 0 && <Button onClick={download}>Download rejected rows</Button>}
+        {added > 0 && (
+          <Button variant={bad ? "outlined" : "contained"} onClick={onPasswords} sx={bad ? { bgcolor: "transparent", borderColor: "ink" } : undefined}>
+            Temporary passwords
+          </Button>
+        )}
+      </Box>
     </Box>
   );
 }
 
-function LearnerSheet({ learner, batches, onClose, onChanged, onTempPassword }) {
-  const [name, setName] = useState(learner.full_name);
-  const [email, setEmail] = useState(learner.email);
-  const [mobile, setMobile] = useState(learner.mobile || "");
-  const [deactivating, setDeactivating] = useState(false);
-  const [toBatch, setToBatch] = useState("");
-  const [fromDate, setFromDate] = useState(todayIso());
+/** Butter card: the last transfer (history stays with the old batch). */
+function TransferCard({ t }) {
+  return (
+    <Box sx={(th) => ({ bgcolor: "butter", borderRadius: `${th.radii.card}px`, p: 5.5 })}>
+      <Typography variant="caption" component="p" sx={{ color: "muted2" }}>
+        Transfer · {t.who}
+      </Typography>
+      <Typography sx={{ fontSize: 20, fontWeight: 800, letterSpacing: "-0.02em", mt: 0.5, overflowWrap: "anywhere" }}>
+        {t.from || "No batch"} → {t.to}
+      </Typography>
+      <Typography sx={{ fontSize: 13, color: "muted2", mt: 0.5 }}>
+        From {nice(t.date)}. {t.from ? `The ${t.from} history stays as it is.` : "Earlier days don't count for them."}
+      </Typography>
+    </Box>
+  );
+}
+
+function TransferSheet({ learners, batches, onClose, onDone }) {
+  const [to, setTo] = useState("");
+  const [from, setFrom] = useState(todayIso());
   const { busy, run } = useAction();
-
-  const dirty = name.trim() !== learner.full_name || email.trim() !== learner.email || (mobile.trim() || "") !== (learner.mobile || "");
-
-  const save = async () => {
-    const res = await run(() => api(`/api/learners/${learner.learner_id}`, {
-      method: "PATCH",
-      body: { full_name: name.trim(), email: email.trim(), mobile: mobile.trim() || null },
-    }), "Details saved");
-    if (res.ok) onChanged();
+  useEffect(() => {
+    setTo("");
+    setFrom(todayIso());
+  }, [learners]);
+  const exclude = learners?.length === 1 ? learners[0].batch_id : undefined;
+  const submit = async () => {
+    const res = await run(async () => {
+      for (const l of learners) {
+        if (l.batch_id === Number(to)) continue;
+        if (l.batch_id) await api(`/api/learners/${l.learner_id}/transfer`, { method: "POST", body: { to_batch_id: Number(to), effective_date: from } });
+        else await api(`/api/learners/${l.learner_id}/assign`, { method: "POST", body: { batch_id: Number(to), start_date: from } });
+      }
+    }, learners.length === 1 ? "Moved to the new batch" : `${plural(learners.length, "learner")} moved`);
+    if (res.ok) {
+      const froms = [...new Set(learners.map((l) => l.batch_name || ""))];
+      onDone({ who: learners.length === 1 ? learners[0].full_name : plural(learners.length, "learner"), from: froms.length === 1 ? froms[0] : "Several batches", to: batches.find((b) => b.id === Number(to))?.name, date: from });
+    }
   };
-
-  const resetPwd = async () => {
-    const res = await run(() => api(`/api/users/${learner.user_id}/reset-password`, { method: "POST" }));
-    if (res.ok) onTempPassword(res.data);
-  };
-
-  const toggleActive = async () => {
-    const path = learner.is_active ? "deactivate" : "activate";
-    const res = await run(() => api(`/api/learners/${learner.learner_id}/${path}`, { method: "POST" }), learner.is_active ? "Learner deactivated" : "Learner reactivated");
-    if (res.ok) { setDeactivating(false); onChanged(); }
-  };
-
-  const moveBatch = async () => {
-    const res = learner.batch_id
-      ? await run(() => api(`/api/learners/${learner.learner_id}/transfer`, {
-          method: "POST",
-          body: { to_batch_id: Number(toBatch), effective_date: fromDate },
-        }), "Moved to the new batch")
-      : await run(() => api(`/api/learners/${learner.learner_id}/assign`, {
-          method: "POST",
-          body: { batch_id: Number(toBatch), start_date: fromDate },
-        }), "Added to the batch");
-    if (res.ok) { setToBatch(""); onChanged(); }
-  };
-
   return (
     <Sheet
-      open
+      open={Boolean(learners?.length)}
       onClose={onClose}
-      title={learner.full_name}
-      subline={`${learner.learner_code}${learner.is_active ? "" : " · Inactive"}`}
+      title={learners?.length === 1 ? `Move ${learners[0].full_name}` : `Move ${plural(learners?.length || 0, "learner")}`}
+      sub="Their attendance so far stays with the old batch."
+      width={460}
       actions={
-        <Button variant="contained" disabled={busy || !dirty} onClick={save}>{busy ? "Saving…" : "Save details"}</Button>
+        <>
+          <Button variant="outlined" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button disabled={busy || !to} onClick={submit}>
+            {busy ? "Moving…" : "Move"}
+          </Button>
+        </>
       }
     >
-      <Box sx={{ display: "flex", flexDirection: "column", gap: 5 }}>
-        <TextField label="Full name" value={name} onChange={(e) => setName(e.target.value)} fullWidth />
-        <TextField label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} fullWidth />
-        <TextField label="Mobile" type="tel" inputMode="tel" value={mobile} onChange={(e) => setMobile(e.target.value)} fullWidth />
+      <Box sx={{ display: "flex", flexDirection: "column", gap: 4 }}>
+        <BatchField batches={batches} value={to} onChange={setTo} label="To batch" none="Choose a batch" exclude={exclude} />
+        <TextField label="First day in the new batch" type="date" value={from} onChange={(e) => setFrom(e.target.value)} fullWidth />
       </Box>
-
-      <Section title="Batch">
-        <Typography variant="body1" sx={{ mb: 4 }}>
-          {learner.batch_name ? <BatchLabel batchId={learner.batch_id} name={learner.batch_name} /> : "Not in a batch yet"}
-        </Typography>
-        {learner.is_active && (
-          <Box sx={{ display: "flex", flexDirection: "column", gap: 4 }}>
-            <BatchField
-              batches={batches}
-              value={toBatch}
-              onChange={setToBatch}
-              label={learner.batch_id ? "Move to" : "Add to"}
-              none="Choose a batch"
-              exclude={learner.batch_id}
-            />
-            {toBatch && <TextField label="From" type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} fullWidth />}
-            <Button variant="outlined" disabled={!toBatch || busy} onClick={moveBatch} sx={{ alignSelf: "flex-start" }}>
-              {learner.batch_id ? "Move learner" : "Add to batch"}
-            </Button>
-          </Box>
-        )}
-      </Section>
-
-      <Section title="Account">
-        {learner.is_active ? (
-          <Box sx={{ display: "flex", flexDirection: "column", gap: 4, alignItems: "flex-start" }}>
-            <Button variant="outlined" disabled={busy} onClick={resetPwd}>Reset password</Button>
-            {deactivating ? (
-              <Box sx={{ alignSelf: "stretch", display: "flex", flexDirection: "column", gap: 3 }}>
-                <Typography variant="body2" color="text.secondary">
-                  They can't sign in and drop off roll call from today. Their past attendance stays.
-                </Typography>
-                <HoldToConfirm
-                  label="Hold to deactivate"
-                  tapLabel="Deactivate learner"
-                  confirmTitle={`Deactivate ${learner.full_name}?`}
-                  confirmBody="They can't sign in and won't be on roll call. You can reactivate them later."
-                  confirmLabel="Deactivate"
-                  onConfirm={toggleActive}
-                />
-              </Box>
-            ) : (
-              <Button onClick={() => setDeactivating(true)} sx={{ color: "status.absent.ink", ml: -4 }}>Deactivate learner</Button>
-            )}
-          </Box>
-        ) : (
-          <Button variant="outlined" disabled={busy} onClick={toggleActive}>Reactivate learner</Button>
-        )}
-      </Section>
     </Sheet>
   );
 }
 
-function BulkSheet({ open, count, onClose, onConfirm }) {
+function LearnerSheet({ learner, onClose, onChanged, onPassword, onMove }) {
+  const [v, setV] = useState({ name: learner?.full_name || "", email: learner?.email || "", mobile: learner?.mobile || "" });
+  const [deactivating, setDeactivating] = useState(false);
+  const { busy, run } = useAction();
+  useEffect(() => {
+    if (learner) setV({ name: learner.full_name, email: learner.email, mobile: learner.mobile || "" });
+  }, [learner]);
+  if (!learner) return null;
+  const dirty = v.name.trim() !== learner.full_name || v.email.trim() !== learner.email || v.mobile.trim() !== (learner.mobile || "");
+  const save = async () => {
+    const res = await run(() => api(`/api/learners/${learner.learner_id}`, { method: "PATCH", body: { full_name: v.name.trim(), email: v.email.trim(), mobile: v.mobile.trim() || null } }), "Details saved");
+    if (res.ok) onChanged();
+  };
+  const reset = async () => {
+    const res = await run(() => api(`/api/users/${learner.user_id}/reset-password`, { method: "POST" }));
+    if (res.ok) onPassword([res.data]);
+  };
+  const toggle = async () => {
+    const path = learner.is_active ? "deactivate" : "activate";
+    const res = await run(() => api(`/api/learners/${learner.learner_id}/${path}`, { method: "POST" }), learner.is_active ? "Learner deactivated" : "Learner reactivated");
+    if (res.ok) {
+      setDeactivating(false);
+      onChanged();
+    }
+  };
+  const set = (k) => (e) => setV({ ...v, [k]: e.target.value });
   return (
-    <Sheet open={open} onClose={onClose} title={`Deactivate ${plural(count, "learner")}?`} subline="They can't sign in and drop off roll call. Past attendance stays.">
-      <HoldToConfirm
-        label={`Hold to deactivate ${count}`}
-        tapLabel={`Deactivate ${count}`}
-        confirmTitle={`Deactivate ${plural(count, "learner")}?`}
-        confirmBody="You can reactivate them one by one later."
+    <>
+      <Sheet
+        open={!deactivating}
+        onClose={onClose}
+        title={learner.full_name}
+        sub={`${learner.learner_code} · ${learner.batch_name || "not in a batch"}${learner.is_active ? "" : " · inactive"}`}
+        desk="side"
+        actions={
+          <>
+            <Button variant="outlined" onClick={onClose}>
+              Close
+            </Button>
+            <Button disabled={busy || !dirty} onClick={save}>
+              {busy ? "Saving…" : "Save details"}
+            </Button>
+          </>
+        }
+      >
+        <Box sx={{ display: "flex", flexDirection: "column", gap: 4 }}>
+          <TextField label="Full name" value={v.name} onChange={set("name")} fullWidth />
+          <TextField label="Email" type="email" value={v.email} onChange={set("email")} fullWidth />
+          <TextField label="Mobile" type="tel" inputMode="tel" value={v.mobile} onChange={set("mobile")} fullWidth />
+        </Box>
+        <Box sx={(t) => ({ mt: 6, pt: 5, borderTop: `1px solid ${t.colors.line}`, display: "flex", gap: 2, flexWrap: "wrap" })}>
+          {learner.is_active ? (
+            <>
+              <Pill onClick={() => onMove([learner])}>{learner.batch_id ? "Transfer to batch" : "Add to a batch"}</Pill>
+              <Pill disabled={busy} onClick={reset}>
+                Reset password
+              </Pill>
+              <Pill onClick={() => setDeactivating(true)} sx={{ color: "warnText" }}>
+                Deactivate
+              </Pill>
+            </>
+          ) : (
+            <Pill dark disabled={busy} onClick={toggle}>
+              Reactivate learner
+            </Pill>
+          )}
+        </Box>
+      </Sheet>
+      <ConfirmSheet
+        open={deactivating}
+        onClose={() => setDeactivating(false)}
+        title={`Deactivate ${learner.full_name}?`}
+        body="They can't sign in and drop off roll call from today. Their past attendance stays, and you can reactivate them later."
         confirmLabel="Deactivate"
-        onConfirm={onConfirm}
+        busy={busy}
+        onConfirm={toggle}
       />
-    </Sheet>
+    </>
   );
 }
 
 export default function AdminLearners() {
+  const mode = useMode();
+  const toast = useToast();
   const [params, setParams] = useSearchParams();
   const status = params.get("status") || "ACTIVE";
   const batch = params.get("batch") || "";
   const [q, setQ] = useState("");
-  const [addOpen, setAddOpen] = useState(false);
-  const [csvOpen, setCsvOpen] = useState(false);
-  const [bulkOpen, setBulkOpen] = useState(false);
-  const [selectedId, setSelectedId] = useState(null);
-  const [selectedIds, setSelectedIds] = useState(new Set());
-  const [temp, setTemp] = useState(null);
+  const [picked, setPicked] = useState(new Set());
+  const [open, setOpen] = useState(null);
+  const [adding, setAdding] = useState(false);
+  const [importing, setImporting] = useState(false);
+  const [imported, setImported] = useState(null);
+  const [moving, setMoving] = useState(null);
+  const [moved, setMoved] = useState(null);
+  const [passwords, setPasswords] = useState(null);
+  const [bulkOff, setBulkOff] = useState(false);
+  const { busy, run } = useAction();
 
-  const list = useApi("/api/learners", {
-    batch_id: batch || undefined,
-    active: status === "ALL" ? undefined : status === "ACTIVE",
-    q: q.trim() || undefined,
-  });
+  const list = useApi("/api/learners", { batch_id: batch || undefined, active: status === "ALL" ? undefined : status === "ACTIVE", q: q.trim() || undefined });
   const batches = useApi("/api/batches");
-  const { run: runBulk } = useAction();
-
+  const active = useMemo(() => (batches.data || []).filter((b) => b.status === "ACTIVE" && (!batch || String(b.id) === batch)), [batches.data, batch]);
+  const [month, setMonth] = useState({});
   useEffect(() => {
-    document.title = "Learners · Calibo Attendance";
-  }, []);
-
-  const setParam = (key, value, fallback) => {
-    const next = new URLSearchParams(params);
-    if (!value || value === fallback) next.delete(key);
-    else next.set(key, value);
-    setParams(next, { replace: true });
-  };
+    let live = true;
+    Promise.all(active.map((b) => api("/api/reports/monthly", { params: { batch_id: b.id } }).catch(() => null))).then((reps) => {
+      if (!live) return;
+      const m = {};
+      reps.filter(Boolean).forEach((r) => r.learners.forEach((l) => (m[`${r.batch.id}:${l.learner_id}`] = l.summary.percentage)));
+      setMonth(m);
+    });
+    return () => {
+      live = false;
+    };
+  }, [active]);
 
   const rows = useMemo(() => list.data || [], [list.data]);
-  const selected = rows.find((r) => r.learner_id === selectedId) || null;
-  const filtered = Boolean(q.trim() || batch);
-
-  const toggle = (id) => setSelectedIds((prev) => {
-    const next = new Set(prev);
-    if (next.has(id)) next.delete(id);
-    else next.add(id);
-    return next;
-  });
-  const toggleAll = () => setSelectedIds((prev) => (rows.every((r) => prev.has(r.learner_id)) ? new Set() : new Set(rows.map((r) => r.learner_id))));
-
-  const bulkDeactivate = async () => {
-    const n = selectedIds.size;
-    const res = await runBulk(() => api("/api/learners/bulk-deactivate", {
-      method: "POST",
-      body: { learner_ids: [...selectedIds] },
-    }), `${plural(n, "learner")} deactivated`);
-    if (res.ok) { setBulkOpen(false); setSelectedIds(new Set()); list.reload(); }
+  const chosen = rows.filter((r) => picked.has(r.learner_id));
+  const selectable = status !== "INACTIVE";
+  const setParam = (k, v, fallback) => {
+    const next = new URLSearchParams(params);
+    if (!v || v === fallback) next.delete(k);
+    else next.set(k, v);
+    setParams(next, { replace: true });
+    setPicked(new Set());
+  };
+  const toggle = (id) =>
+    setPicked((p) => {
+      const n = new Set(p);
+      n.has(id) ? n.delete(id) : n.add(id);
+      return n;
+    });
+  const allOn = rows.length > 0 && rows.every((r) => picked.has(r.learner_id));
+  const refresh = () => {
+    list.reload();
+    batches.reload();
   };
 
-  const countLine = list.data
-    ? `${plural(rows.length, status === "ACTIVE" ? "active learner" : status === "INACTIVE" ? "inactive learner" : "learner")}${filtered ? " in this view" : ""}`
-    : " ";
+  const bulkReset = async () => {
+    const res = await run(async () => {
+      const out = [];
+      for (const l of chosen) out.push(await api(`/api/users/${l.user_id}/reset-password`, { method: "POST" }));
+      return out;
+    });
+    if (res.ok) setPasswords(res.data);
+  };
+  const bulkDeactivate = async () => {
+    const n = chosen.length;
+    const res = await run(() => api("/api/learners/bulk-deactivate", { method: "POST", body: { learner_ids: chosen.map((l) => l.learner_id) } }), `${plural(n, "learner")} deactivated`);
+    if (res.ok) {
+      setBulkOff(false);
+      setPicked(new Set());
+      list.reload();
+    }
+  };
 
-  const columns = [
-    { key: "name", label: "Learner", render: (l) => <CellStack primary={l.full_name} secondary={l.learner_code} /> },
-    { key: "email", label: "Email", render: (l) => <Box component="span" sx={{ overflowWrap: "anywhere" }}>{l.email}</Box> },
-    { key: "mobile", label: "Mobile", nowrap: true, render: (l) => l.mobile || <Box component="span" sx={{ color: "text.secondary" }}>–</Box> },
-    { key: "batch", label: "Batch", render: (l) => (l.batch_name ? <BatchLabel batchId={l.batch_id} name={l.batch_name} /> : <Box component="span" sx={{ color: "text.secondary" }}>Not in a batch</Box>) },
-    ...(status === "ALL" ? [{ key: "status", label: "Status", render: (l) => (l.is_active ? "Active" : <Tag label="Inactive" />) }] : []),
-  ];
+  const noun = status === "ACTIVE" ? "learner" : status === "INACTIVE" ? "inactive learner" : "learner";
+  const batchOptions = [{ value: "", label: "All batches" }, ...(batches.data || []).filter((b) => b.status !== "INACTIVE").map((b) => ({ value: String(b.id), label: b.name }))];
 
-  return (
-    <>
-      <PageHeader
-        title="Learners"
-        subline={countLine}
-        actions={
-          <>
-            <Button variant="outlined" startIcon={<Upload size={18} strokeWidth={1.5} aria-hidden />} onClick={() => setCsvOpen(true)}>Import CSV</Button>
-            <Button variant="contained" startIcon={<Plus size={18} strokeWidth={1.5} aria-hidden />} onClick={() => setAddOpen(true)}>Add learner</Button>
-          </>
-        }
-      />
-      <FilterBar
-        sheet={
-          <BatchSelect batches={batches.data || []} value={batch} onChange={(v) => setParam("batch", v)} allLabel="All batches" sx={{ minWidth: 240 }} />
-        }
-        sheetCount={batch ? 1 : 0}
-      >
-        <Segmented label="Status" value={status} onChange={(v) => { setSelectedIds(new Set()); setParam("status", v, "ACTIVE"); }} options={STATUS_OPTIONS} />
-        <TextField
-          label="Search"
-          type="search"
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          placeholder="Name, code or email"
-          sx={{ flex: { xs: "1 1 160px", lg: "0 1 280px" } }}
+  const table = (
+    <Box component="section" aria-labelledby="lr-h" sx={{ minWidth: 0 }}>
+      <SectionHead title={list.data ? plural(rows.length, noun) : "Learners"} id="lr-h">
+        <DropdownPill label="Batch" value={batch} onChange={(v) => setParam("batch", v)} options={batchOptions} />
+        <DropdownPill
+          label="Status"
+          value={status}
+          onChange={(v) => setParam("status", v, "ACTIVE")}
+          options={[
+            { value: "ACTIVE", label: "Active" },
+            { value: "INACTIVE", label: "Inactive" },
+            { value: "ALL", label: "All" },
+          ]}
         />
-      </FilterBar>
+        {mode !== "phone" && (
+          <Pill icon={Upload} onClick={() => setImporting(true)}>
+            Import CSV
+          </Pill>
+        )}
+        <Pill dark icon={Plus} onClick={() => setAdding(true)}>
+          Add learner
+        </Pill>
+      </SectionHead>
 
-      {selectedIds.size > 0 && (
-        <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", gap: 3, mb: 4 }}>
-          <Typography variant="body1" sx={{ fontWeight: 500, fontVariantNumeric: "tabular-nums" }}>{selectedIds.size} selected</Typography>
-          <Button variant="outlined" onClick={() => setBulkOpen(true)} sx={{ color: "status.absent.ink" }}>Deactivate</Button>
-          <Button onClick={() => setSelectedIds(new Set())}>Clear</Button>
+      {chosen.length > 0 && (
+        <Box role="region" aria-label="Bulk actions" sx={(t) => ({ bgcolor: "stone", borderRadius: `${t.radii.banner}px`, px: 4, py: 2.5, mb: 3, display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap" })}>
+          <Typography sx={{ fontSize: 13, fontWeight: 700, flex: "1 1 auto" }}>{chosen.length} selected</Typography>
+          <Pill height={32} disabled={busy} onClick={() => setMoving(chosen)} sx={{ fontSize: 12 }}>
+            Transfer to batch
+          </Pill>
+          <Pill height={32} disabled={busy} onClick={bulkReset} sx={{ fontSize: 12 }}>
+            Reset password
+          </Pill>
+          <Pill dark height={32} disabled={busy} onClick={() => setBulkOff(true)} sx={{ fontSize: 12 }}>
+            Deactivate
+          </Pill>
+          <Pill height={32} onClick={() => setPicked(new Set())} sx={{ fontSize: 12, bgcolor: "transparent", border: 0 }}>
+            Clear
+          </Pill>
         </Box>
       )}
 
-      <Async state={list} loading={<LoadingRows rows={8} height={56} label="Loading learners" />}>
-        {() =>
-          rows.length ? (
-            <DataTable
-              label="Learners"
-              columns={columns}
-              rows={rows}
-              rowKey={(l) => l.learner_id}
-              onRowClick={(l) => setSelectedId(l.learner_id)}
-              selection={status !== "INACTIVE" ? { selected: selectedIds, onToggle: toggle, onToggleAll: toggleAll, label: (l) => l.full_name } : undefined}
-              card={(l) => ({
-                primary: l.full_name,
-                secondary: (
-                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, display: "flex", flexWrap: "wrap", columnGap: 2 }}>
-                    <span>{l.learner_code}</span>
-                    {l.batch_name ? <BatchLabel batchId={l.batch_id} name={l.batch_name} /> : <span>Not in a batch</span>}
-                  </Typography>
-                ),
-                end: status === "ALL" && !l.is_active ? <Tag label="Inactive" /> : undefined,
-              })}
-            />
-          ) : filtered ? (
-            <EmptyState action={{ label: "Clear search and filters", onClick: () => { setQ(""); setParam("batch", ""); } }}>
-              No learners match {q.trim() ? `“${q.trim()}”` : "this batch"}. Check the spelling, or look in all batches.
-            </EmptyState>
-          ) : status === "INACTIVE" ? (
-            <EmptyState>Learners you deactivate will appear here, with a way to bring them back.</EmptyState>
-          ) : (
-            <EmptyState action={{ label: "Add learner", onClick: () => setAddOpen(true) }}>
-              Learners will appear here with their batch and contact details. Add them one by one or import a CSV.
-            </EmptyState>
-          )
-        }
-      </Async>
-
-      <AddLearnerSheet
-        open={addOpen}
-        onClose={() => setAddOpen(false)}
-        batches={batches.data || []}
-        onCreated={(data) => { setAddOpen(false); list.reload(); if (data?.temp_password) setTemp({ ...data.learner, temp_password: data.temp_password }); }}
-      />
-      <ImportSheet open={csvOpen} onClose={() => setCsvOpen(false)} batches={batches.data || []} onDone={() => { setCsvOpen(false); list.reload(); }} />
-      {selected && (
-        <LearnerSheet
-          key={`${selected.learner_id}-${selected.batch_id}-${selected.is_active}`}
-          learner={selected}
-          batches={batches.data || []}
-          onClose={() => setSelectedId(null)}
-          onChanged={() => list.reload()}
-          onTempPassword={setTemp}
+      {list.error ? (
+        <ErrorState error={list.error} onRetry={list.reload} />
+      ) : (
+        <DataTable
+          label="Learners"
+          loading={list.loading && !list.data}
+          rows={rows}
+          rowKey={(l) => l.learner_id}
+          onRowClick={(l) => setOpen(l)}
+          leadLabel={
+            selectable && rows.length ? (
+              <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 1, ml: -2.5 }}>
+                <Checkbox size="small" checked={allOn} indeterminate={!allOn && chosen.length > 0} onChange={() => setPicked(allOn ? new Set() : new Set(rows.map((r) => r.learner_id)))} inputProps={{ "aria-label": "Select all" }} />
+                Learner
+              </Box>
+            ) : (
+              "Learner"
+            )
+          }
+          leadWidth="2fr"
+          lead={(l) => ({
+            node: (
+              <>
+                {selectable && (
+                  <Box onClick={(e) => e.stopPropagation()} sx={{ ml: -2.5, mr: -1.5 }}>
+                    <Checkbox size="small" checked={picked.has(l.learner_id)} onChange={() => toggle(l.learner_id)} inputProps={{ "aria-label": `Select ${l.full_name}` }} />
+                  </Box>
+                )}
+                <Initials name={l.full_name} size={34} />
+              </>
+            ),
+            title: l.full_name,
+            muted: !l.is_active,
+            sub: mode === "phone" ? `${l.batch_name || "Not in a batch"}` : l.email,
+          })}
+          trail="month"
+          columns={[
+            { key: "batch", label: "Batch", width: "1.1fr", render: (l) => l.batch_name || <StatusText tone="away" sx={{ fontWeight: 500 }}>Not in a batch</StatusText> },
+            { key: "status", label: "Status", width: "0.7fr", hide: "hybrid", render: (l) => <StatusText tone={l.is_active ? "here" : "away"}>{l.is_active ? "Active" : "Inactive"}</StatusText> },
+            { key: "month", label: "This month", width: "0.7fr", render: (l) => <Box component="span" sx={{ fontWeight: 700 }}>{pct(l.batch_id ? month[`${l.batch_id}:${l.learner_id}`] ?? null : null)}</Box> },
+          ]}
+          empty={
+            q.trim() || batch ? (
+              <EmptyState title="No learners match" action={{ label: "Clear search and batch", onClick: () => { setQ(""); setParam("batch", ""); } }}>
+                Check the spelling, or look in all batches.
+              </EmptyState>
+            ) : status === "INACTIVE" ? (
+              <EmptyLine>Learners you deactivate show here, with a way to bring them back.</EmptyLine>
+            ) : (
+              <EmptyState title="No learners yet" action={{ label: "Add learner", onClick: () => setAdding(true) }}>
+                Add them one by one or import a CSV.
+              </EmptyState>
+            )
+          }
         />
       )}
-      <BulkSheet open={bulkOpen} count={selectedIds.size} onClose={() => setBulkOpen(false)} onConfirm={bulkDeactivate} />
-      <TempPasswordSheet info={temp} who="learner" onClose={() => setTemp(null)} />
+    </Box>
+  );
+
+  const side = (
+    <Box sx={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+      <ImportCard result={imported} onImport={() => setImporting(true)} onPasswords={() => setPasswords(imported.created.map((c) => ({ full_name: c.full_name, email: c.email, temp_password: c.temp_password })))} />
+      {moved && <TransferCard t={moved} />}
+    </Box>
+  );
+
+  return (
+    <>
+      <PageHeader title="Learners" search={{ value: q, onChange: setQ, placeholder: "Name, code or email", label: "Search learners" }} />
+      {mode === "phone" ? (
+        <Box sx={{ display: "flex", flexDirection: "column", gap: 5 }}>
+          {(imported || moved) && side}
+          {table}
+        </Box>
+      ) : (
+        <Box sx={{ display: "grid", gap: 7, alignItems: "start", gridTemplateColumns: "minmax(0, 1fr)", "@container (min-width: 1000px)": { gridTemplateColumns: "minmax(0, 1fr) minmax(340px, 0.55fr)" } }}>
+          {table}
+          {side}
+        </Box>
+      )}
+
+      <AddLearnerSheet
+        open={adding}
+        onClose={() => setAdding(false)}
+        batches={batches.data || []}
+        onCreated={(d) => {
+          setAdding(false);
+          refresh();
+          if (d?.temp_password) setPasswords([{ ...d.learner, temp_password: d.temp_password }]);
+        }}
+      />
+      <ImportSheet
+        open={importing}
+        onClose={() => setImporting(false)}
+        batches={batches.data || []}
+        onDone={(r) => {
+          setImporting(false);
+          setImported(r);
+          refresh();
+          if (mode === "phone") toast(`${r.created.length} added${r.rejected.length ? `, ${r.rejected.length} rejected` : ""}`);
+        }}
+      />
+      <LearnerSheet
+        learner={open}
+        onClose={() => setOpen(null)}
+        onChanged={() => {
+          setOpen(null);
+          refresh();
+        }}
+        onPassword={(p) => {
+          setOpen(null);
+          setPasswords(p);
+        }}
+        onMove={(ls) => {
+          setOpen(null);
+          setMoving(ls);
+        }}
+      />
+      <TransferSheet
+        learners={moving}
+        batches={batches.data || []}
+        onClose={() => setMoving(null)}
+        onDone={(t) => {
+          setMoving(null);
+          setMoved(t);
+          setPicked(new Set());
+          refresh();
+        }}
+      />
+      <ConfirmSheet
+        open={bulkOff}
+        onClose={() => setBulkOff(false)}
+        title={`Deactivate ${plural(chosen.length, "learner")}?`}
+        body="They can't sign in and drop off roll call. Past attendance stays; you can reactivate them one by one later."
+        confirmLabel="Deactivate"
+        busy={busy}
+        onConfirm={bulkDeactivate}
+      />
+      <TempPassword people={passwords} title={passwords?.length === 1 ? "Password reset" : undefined} onClose={() => setPasswords(null)} />
     </>
   );
 }
