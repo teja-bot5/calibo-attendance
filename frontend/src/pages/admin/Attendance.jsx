@@ -25,6 +25,7 @@ import { api } from "../../lib/api";
 import { useAction } from "../../lib/toast";
 import { dayIst, monthLabel, nice, serverTime, shiftMonth, thisMonth, timeIst, todayIso, whenIst } from "../../lib/dates";
 import { pct } from "../../lib/labels";
+import { touchArea } from "../../theme";
 import { plural } from "./_parts/bits";
 
 const WORD = { PRESENT: "Present", LATE: "Late", ABSENT: "Absent", ON_LEAVE: "On leave" };
@@ -237,7 +238,7 @@ function ByDay({ batch, batchObj, date, onAudit }) {
   const side = (
     <Box component="section" aria-labelledby="aud-h" sx={{ minWidth: 0 }}>
       <SectionHead title="Audit log" id="aud-h">
-        <ButtonBase onClick={onAudit} sx={{ fontSize: 13, color: "muted", borderRadius: 999, px: 1, minHeight: 32 }}>
+        <ButtonBase onClick={onAudit} sx={{ ...touchArea, fontSize: 13, color: "muted", borderRadius: 999, px: 1, minHeight: 32 }}>
           before → after
         </ButtonBase>
       </SectionHead>

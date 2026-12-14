@@ -8,7 +8,6 @@ import pj700 from "./assets/fonts/pj700.woff2";
 import pj800 from "./assets/fonts/pj800.woff2";
 import hg400 from "./assets/fonts/hg400.woff2";
 import hg500 from "./assets/fonts/hg500.woff2";
-import * as legacy from "./theme.legacy";
 
 export const colors = {
   sky: "#E5F1FD", // page backdrop behind the frame
@@ -120,10 +119,6 @@ const theme = createTheme({
     info: { main: colors.chartLine },
     action: { hover: "rgba(18,18,18,.04)", selected: "rgba(18,18,18,.06)", disabled: colors.awayText, disabledBackground: colors.stone },
     ...colors,
-    // legacy (v2) palette groups, removed with theme.legacy.js
-    status: legacy.tokens.status,
-    sunken: legacy.tokens.sunken,
-    accentInk: legacy.tokens.accentInk,
   },
   typography: {
     fontFamily: FONT,
@@ -151,13 +146,6 @@ const theme = createTheme({
 theme.colors = colors;
 theme.radii = radii;
 theme.frame = frame;
-// legacy (v2) groups, removed with theme.legacy.js
-theme.tokens = legacy.tokens;
-theme.radius = legacy.radius;
-theme.layout = legacy.layout;
-theme.motion = legacy.motion;
-theme.icon = legacy.icon;
-theme.serif = legacy.SERIF;
 
 theme.components = {
   MuiCssBaseline: {
