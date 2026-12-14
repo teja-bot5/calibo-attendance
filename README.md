@@ -1,66 +1,125 @@
-# Calibo AI Academy · Attendance & Leave
+# Calibo AI Academy · Attendance & Leave Tracking
 
-A role-based web app (Admin, Trainer, Learner) that replaces attendance registers and leave messages for Calibo AI Academy.
+A web app (installable on phones) that replaces paper registers and leave messages at Calibo AI Academy. Admins run the academy, trainers take roll call, and learners see their attendance and ask for leave.
 
-**Stack:** React (Vite) + Tailwind · FastAPI + SQLAlchemy · PostgreSQL (Neon) · JWT + RBAC
-**Hosting (free):** Vercel (frontend) · Render (API) · Neon (database)
+**Live:** _add the Vercel link here_ · **API docs:** _add the Render link here_ `/docs`
 
-## Run it locally (5 minutes)
+Built by **Tejavardhan Lanke**, B.Tech IT, Dhanekula Institute of Engineering and Technology.
 
-```bash
-# 1. API — uses SQLite automatically, no database setup needed
+![Learner home and roll call](docs/screenshots/v2-learner-home-390.png)
+
+## Tech stack (as asked in the BRD)
+
+| BRD requirement | Used here |
+|---|---|
+| Frontend: React.js, HTML5, CSS3, JavaScript | React 19 + Vite, JavaScript |
+| UI library: Bootstrap or Material UI | Material UI v7 with a custom theme |
+| Backend: Spring Boot or Python Flask/FastAPI | Python FastAPI, SQLAlchemy 2, Alembic migrations |
+| Database: MySQL or PostgreSQL | PostgreSQL (Neon). SQLite is used only for local runs and tests |
+| Security: JWT + role-based access | JWT tokens, bcrypt passwords, role and scope checks on every endpoint |
+| Tools: VS Code, Postman, Git/GitHub, DB GUI | VS Code, Postman collection in `docs/postman`, GitHub, pgAdmin (PostgreSQL's equivalent of MySQL Workbench) |
+| Hosting | Vercel (frontend), Render (API), Neon (database), cron-job.org (11:00 check) |
+
+## What each role can do
+
+**Admin:** today's view (unmarked batches, waiting leave, requests) · batches with multiple trainers and per-batch class weekdays · trainers and learners (CSV import, transfer with history, deactivate) · holidays and extra class days · correct any attendance with a reason (audit-logged) · approve, reject or revoke leave · handle requests · daily, monthly, individual and batch-wise reports with Excel/CSV export · rules.
+
+**Trainer:** today's roll calls · roll call (Present / Late / Absent; approved leave is locked as On leave) · edit inside the edit window, then ask the admin · history by month · their batches · leave decisions (if allowed) · reports for their batches.
+
+**Learner:** today's class and whether they're marked · overall % and this month's days · calendar · apply for full- or half-day leave (shows how many class days it covers) · cancel a waiting request · notifications · profile.
+
+**Everyone:** sign in, forgot password by email link (single use, 30 minutes) or admin reset, change password, notifications. Each person only sees their own scope.
+
+**Automatic:** at 11:00 IST on class days, trainers and the admin are notified once about batches still not marked.
+
+## Business rules
+
+| Rule | Decision |
+|---|---|
+| Attendance % | (Present + Late) ÷ (Present + Late + Absent). One function: `backend/app/services/attendance_calc.py` |
+| Approved leave, holidays, unmarked days | Not counted against the learner |
+| Half-day leave | Doesn't change the day's mark |
+| Pending leave | Doesn't count until it's decided |
+| Approved-leave days | Locked. Only an admin revoking the leave can change them |
+| Edits | Trainers edit inside the window; after that, an admin corrects with a reason. Every change is in the audit log |
+| Who approves leave | Server setting `LEAVE_APPROVERS` (trainer, admin or both). If a batch has no trainer, admins can always decide |
+| One mark per day | One row per learner, batch and date, enforced by the database |
+| Batch transfer | From a chosen date; old days stay with the old batch |
+| Minimum attendance | The app never shows a minimum line or how many classes can be skipped |
+
+## Run it locally
+
+Needs Python 3.12+ and Node 20.19+.
+
+```powershell
+# 1. API (SQLite, no database setup)
 cd backend
-python -m venv .venv && source .venv/bin/activate     # Windows: .venv\Scripts\activate
+python -m venv .venv
+.venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-python seed.py --reset          # demo data: 4 batches, 3 trainers, 36 learners, ~2 months of attendance
-uvicorn app.main:app --reload   # http://localhost:8000/docs  ← live API documentation
+python seed.py --reset          # demo data: 4 batches, 3 trainers, 36 learners, ~2 months
+uvicorn app.main:app --reload   # http://localhost:8000/docs
 
 # 2. Frontend (new terminal)
 cd frontend
 npm install
-cp .env.example .env
 npm run dev                     # http://localhost:5173
 ```
 
-Demo logins (password for all: `Calibo@123`)
+### Demo logins (password `Calibo@123`)
 
-| Role | Login |
+| Role | Email |
 |---|---|
 | Admin | admin@calibo.demo |
-| Trainer | ravi.trainer@calibo.demo (2 batches) · anita.trainer@calibo.demo · kiran.trainer@calibo.demo |
-| Learner | priya@calibo.demo (has approved + pending leave) |
+| Trainer | ravi.trainer@calibo.demo (2 batches), anita.trainer@calibo.demo, kiran.trainer@calibo.demo |
+| Learner | priya@calibo.demo (has approved and waiting leave) |
 
-Tests: `cd backend && pytest` (19 tests, including the BRD's 90% example and every access rule).
+### Tests
 
-## What's built vs. what's next
+```powershell
+cd backend
+pytest -q        # 81 tests: % formula (BRD 90% example), half-day leave, leave lock, edit window, scope, reports, cron...
+```
 
-| Area | Status |
-|---|---|
-| Database schema (all 13 BRD tables), migrations, demo seed | ✅ |
-| Login, change password, JWT, role + scope checks | ✅ |
-| Attendance rules: unique per day, eligibility, correction window, audit log, % calculation | ✅ tested |
-| Leave workflow: apply, cancel, approve/reject, revoke, auto On Leave, notifications | ✅ tested |
-| Screens: Login, Mark attendance, Leave requests, Learner home, My leaves, Change password, Notifications | ✅ |
-| Admin management (batches, trainers, learners, transfer, holidays) | ⏳ spec in `backend/app/routers/todo_admin.py` |
-| Dashboards + reports + CSV/Excel | ⏳ spec in `backend/app/routers/todo_reports.py` |
-| Learner calendar, settings screen, audit-log view | ⏳ see `ROADMAP.md` |
+## Project structure
 
-## Business rules: decisions made
+```
+backend/
+  app/
+    core/       config, JWT, role/scope checks
+    models/     database tables
+    schemas/    request and response shapes
+    routers/    API endpoints
+    services/   business rules (attendance %, leave, calendar, reports, notifications)
+  alembic/      database migrations
+  tests/        pytest suite
+  seed.py       demo data
+  create_admin.py
+frontend/
+  src/
+    pages/      admin/ trainer/ learner/ shared/ auth/
+    components/ shared UI pieces
+    lib/        API client, auth, dates, toasts
+  public/       icons, manifest, service worker (installable, no offline mode)
+docs/
+  diagrams/     use case, data flow, ER diagram
+  postman/      API collection (71 requests)
+  screenshots/  every screen at phone and desktop size
+```
 
-These are places where the BRD was open. Confirm them with the mentor; each one is a single place in the code.
+## Documents
 
-1. **Half-day leave** doesn't change the day's status. The trainer marks the other half as usual and the leave is kept for history. (`services/attendance_calc.py`)
-2. **Pending leave days** are left out of the percentage until the leave is decided. The trainer can still mark the day, and approval later turns it into On Leave. This is logged in the audit log.
-3. **Unmarked days** don't count as Absent. A trainer forgetting to mark shouldn't hurt a learner's percentage.
-4. **Approved-leave days** can't be overwritten by anyone. To correct one, the "authorized correction process" is an admin *revoking* the leave, which clears those days and logs the change.
-5. **Learner's batch** lives only in `learner_batches` (with start and end dates), not as a column on `learners`. This gives transfers with full history and one active batch, enforced by the database.
-6. **Configurable by admin** (`app_settings`): trainer leave approval on/off, trainer edit window (3 days), how far back leave can be applied for (2 days), working weekdays (Mon–Sat).
+- [Use case diagram](docs/diagrams/use-case.md)
+- [Data flow diagrams](docs/diagrams/dfd.md)
+- [ER diagram and database rules](docs/diagrams/er-diagram.md)
+- [Product brief](PRODUCT.md) · [Design system](DESIGN.md)
+- API: Swagger at `/docs` on the API, plus `docs/postman/calibo.postman_collection.json`
+- Screenshots: `docs/screenshots/`
 
 ## Deploy (free)
 
-1. **Neon** (neon.tech): create a project, then copy the connection string.
-2. **Seed or create the admin.** From your laptop: `DATABASE_URL="<neon url>" alembic upgrade head`, then either `python seed.py` (demo) or `python create_admin.py you@calibo... "Your Name"` (real use).
-3. **Render** (render.com): New, then Blueprint, then pick this repo (it reads `render.yaml`). Set `DATABASE_URL` and `CORS_ORIGINS` (your Vercel URL).
-4. **Vercel** (vercel.com): import the repo with root directory `frontend`, and set `VITE_API_URL` to the Render URL.
-
-Render's free tier sleeps after about 15 idle minutes, so the first request after that takes around 30–60 seconds. That's fine for a demo. For daily use by Calibo, either ping `/api/health` from a free uptime monitor during academy hours or move to the $7/month plan.
+1. **Neon** (neon.tech): create a project and copy the connection string.
+2. **Database:** from `backend`, with `DATABASE_URL` set to the Neon string, run `alembic upgrade head`, then `python seed.py` for demo data.
+3. **Render** (render.com): New → Blueprint → this repo (reads `render.yaml`). Fill `DATABASE_URL`, `CORS_ORIGINS` and `APP_URL` (the Vercel URL), `ADMIN_EMAIL`, `ADMIN_PASSWORD`. Render generates `JWT_SECRET` and `CRON_SECRET`.
+4. **Vercel** (vercel.com): import the repo, root directory `frontend`, set `VITE_API_URL` to the Render URL.
+5. **cron-job.org:** `POST <api>/api/cron/unmarked-check` at 11:05 IST with header `X-Cron-Secret`, plus a `GET <api>/api/health` every 10 minutes so the free API stays awake.
