@@ -16,6 +16,7 @@ from app.schemas.admin import (
     TrainerAssignIn,
 )
 from app.services import batch_service as svc
+from app.services import cron_service
 from app.services.calendar import schedules_for
 
 router = APIRouter(prefix="/api/batches", tags=["batches"])
@@ -51,6 +52,13 @@ def update_batch(batch_id: int, body: BatchUpdate, _: User = Depends(admin_only)
 def set_status(batch_id: int, body: BatchStatusIn, _: User = Depends(admin_only), db: Session = Depends(get_db)):
     """ACTIVE | COMPLETED | INACTIVE. Trainers can't mark a batch that isn't active."""
     return svc.batch_out(db, svc.set_batch_status(db, svc.get_batch(db, batch_id), body.status))
+
+
+@router.post("/{batch_id}/nudge")
+def nudge(batch_id: int, _: User = Depends(admin_only), db: Session = Depends(get_db)):
+    """Admin: remind the batch's trainers that today's roll call isn't done (once a day per trainer).
+    409 when there's nothing to nudge: batch not active, no class today, or everyone is marked."""
+    return cron_service.nudge_batch(db, svc.get_batch(db, batch_id))
 
 
 @router.post("/{batch_id}/trainers", response_model=BatchDetail)
