@@ -78,7 +78,7 @@ npm run dev                     # http://localhost:5173
 
 ```powershell
 cd backend
-pytest -q        # 90 tests: % formula (BRD 90% example), half-day leave, leave lock, edit window, scope, reports, cron...
+pytest -q        # 94 tests: % formula (BRD 90% example), half-day leave, leave lock, edit window, scope, reports, cron...
 ```
 
 ## Project structure

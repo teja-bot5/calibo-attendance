@@ -1,74 +1,206 @@
-# Design (v2)
+# Calibo AI Academy · Attendance & Leave · Design system
 
-## Direction
-- **Character:** steady, exact, a little warm. It speaks like a person.
-- **World:** a training room: the attendance register, a teacher's pen tick, a punch card.
-- **Calm by default.** Near-white ground, ink text, ink pill buttons. Colour comes from three places only: status, batch identity and one yellow accent.
-- **One hero per screen, at most.** A soft blurred batch-colour wash with one glass card over it. Everything else is flat.
-- **Signature:** a hand-drawn pen tick (SVG, 2px round stroke, slight overshoot) means "present" everywhere. No wall of green "Present" pills.
-- Inspo (`docs/inspo/`) is for principles only: serif headlines that talk, ink pills, small dark chips, a floating glass nav, avatar stacks. Never its layouts, images or content.
+The design the app is built to. The code follows it in `frontend/src/theme.js` (tokens) and `frontend/src/ui/` (components). Screenshots of every screen are in `docs/screenshots/`.
 
-## Voice in headlines
-Page headlines are in the display serif and say the situation the way a colleague would:
-"Morning, Priya." · "Who's missing today?" · "3 leaves need you." · "All clear today."
-Sentence case, a full stop, no exclamation marks. The subline under it is one line of plain current state.
+---
 
-## Heroes (the only rich visuals)
-| Screen | Hero |
+## 1. Direction in one line
+
+Layout inspired by the Coinview dashboard: a pale sky backdrop, a dark rounded frame with an icon rail, one big white panel, a pale-blue hero card with a chart, pastel cards that mean something, a clean table and one dark action card. On phone the same pieces stack, with a dark pill tab bar at the bottom.
+
+Two exceptions are kept from earlier rounds because they were approved:
+- **Sign in, forgot password, set password:** a big green fluid-gradient card on top with a white form below (Host Grotesk font). This is the only place the gradient is a whole surface.
+- **Profile:** the "Olivia" card. It has a green gradient banner (146px on phone), an avatar overlapping the banner, a role pill, a stats row and a "Contact" bar with an arrow circle.
+
+## 2. Hard rules (do not break)
+
+- Attendance % = (Present + Late) ÷ (Present + Late + Absent). Approved leave, holidays, pending-leave days and unmarked days are excluded.
+- **Never** show a minimum-attendance line, a "you can skip X classes" counter, a danger meter, or red "at risk" text. Every % is the same ink colour (71% looks exactly like 100%).
+- Learners see **"Away"**. Trainers and admins see **"Absent"**.
+- Never use purple gradients, blobs, emoji icons, glass on cards, or 4 identical KPI cards.
+- Roll call: everyone starts as **Present**. The trainer only taps the exceptions. Learners on approved leave are **locked** ("On leave" tag with a lock).
+- The trainer edit window is 3 days (a setting). After that, the trainer sends a correction request and the admin fixes it with a required reason, and the fix goes to the audit log.
+- Numbers must agree across screens (see section 8).
+
+## 3. Tokens
+
+### Colour
+| Token | Hex | Use |
+|---|---|---|
+| sky | #E5F1FD | page backdrop behind the frame (desktop), phone frame backdrop |
+| skyLine | #CFE3F8 | thin diagonal lines on the backdrop |
+| paper | #FFFFFF | main panel, phone screen |
+| ink | #121212 | text, primary buttons, filled "P" |
+| ink2 | #1E1E1E | rail/frame, dark action card, phone tab bar |
+| muted | #7C7C78 | labels, table headers |
+| muted2 | #55554F | secondary text on pastel cards |
+| line | #EDEDEA / #F2F2F0 | card borders, row dividers |
+| stone | #F2F2F0 | circle buttons, absent fill, segmented background |
+| blue | #E2EFFC | hero card (chart card), summary cards, day detail |
+| blueLine | #C9DDF3 | dividers inside blue cards |
+| chart | #5DA9F2 line / #B8DBFD fill & bars | charts |
+| mint | #D6EDDA | Present / here / done |
+| butter | #F5F0D8 | Late / waiting / logo tile |
+| lavender | #E5DEF0 | Leave |
+| skyBtn | #BFE0FF | the one button on a dark card |
+| green text | #2E9E5B | status text "Here", "Approved", "Done 9:45", "Active" |
+| amber text | #C27A12 | "Late · 9:41", "Waiting", "Not marked" |
+| grey text | #8A8A86 | "Away", "Locked", "Closed" |
+| late mark | #D98A1C | half-filled circle |
+| leave mark | #7B6FD0 | crescent |
+| warning | #E8693B border, #FFF6F1 fill, #B4532A text | holiday-affects-marked-days, CSV rejected rows, notification dot |
+
+### Type
+- UI: **Plus Jakarta Sans** 400/500/600/700/800 (fonts in `assets/`).
+- Sign-in family screens: **Host Grotesk** 400/500.
+
+| Role | Size / weight | Letter spacing |
+|---|---|---|
+| Page title (desktop) | 34–36 / 800 | -0.02em |
+| Page title (phone) | 28 / 800 | -0.02em |
+| Section title | 22–24 desktop, 19 phone / 700 | -0.02em |
+| Hero number | 30 desktop, 26 phone / 700 | -0.02em |
+| Card number | 22 / 700 + word 600 ("2 days", "1 late") | |
+| Body / table cell | 14 / 500 (names 600) | |
+| Label / sublabel | 12–13 / 400 muted | |
+
+### Shape
+- Desktop frame: outer 24px inset, radius 40, dark #1E1E1E, padding 14. The rail is 108px wide. The panel is white with radius 30 and padding 36–48.
+- Cards: radius 24 (desktop), 22 (phone). Pastel cards have padding 18.
+- Pills: radius 999. Dropdown pill height 36, border 1px #E3E3E0, 13/500 text. Primary pill = ink background, white text.
+- Circle buttons: 44 (desktop), 40 (phone), stone background.
+- Icon square (table rows): 36–40, radius 10, ink background, white 2px-stroke line icon.
+- Primary buttons: 52–56 high (full-width on phone), 42–48 in cards/modals.
+- Phone tab bar: 72 high pill, ink2, 16px from the edges, 24px from the bottom. The active tab is a 52px butter circle with an ink icon.
+
+### Icons
+Thin line icons, 24 viewBox, stroke 1.8–2, round caps (any Lucide icon is fine: layout-grid, calendar, leaf, user, users, layers, check, inbox, bar-chart, settings, search, bell, log-out, lock, chevron-down). No emoji.
+
+### Status marks (`PhaseMark` component)
+| Status | Mark |
 |---|---|
-| Learner Home | **Attendance card** (glass, over the batch wash): this month's class days as punch holes: present = punched hole + tick, late = half-punched, absent = red pen circle, on leave = small blue stamp, no class = blank, not marked yet = faint dotted ring, still to come = a faint dot; today has the yellow ring. The % (whole course, said in the sentence under it) sits on the card in the serif, with "Approved leave and holidays aren't counted" and the key inside the card. Earlier months sit behind it as a stack; swipe (or the arrows) to go back. |
-| Trainer Roll call | None while marking (speed first). The sign bar floats over the register as a glass pill that matches the phone nav (same fill, blur, edge, inset); on desktop it is sticky under the register. After signing, one line slides up: "Signed by Ravi · 9:41". |
-| Admin Today | None in glass. Batch circles (completion rings in batch colours) and the month chart carry the screen, flat. Before the 11:00 IST unmarked check, unmarked batches are status (neutral badge), not "needs you". |
-| Login | Desktop: a split, an inset panel with the batch-colour wash and one serif line ("Every class, accounted for.") on the left, the form on the right. Phone: the wash panel on top, the form below. Other auth screens stay plain. |
-| Reports | The report's batch wash with one glass card: the % in the serif, the "attended of counted" sentence and four counts. Batch-wise (no single batch) uses the same card flat. Daily has no % and stays a flat strip. |
+| Present | filled ink circle |
+| Late | amber ring with the left half filled |
+| Absent/Away | short grey horizontal line |
+| Leave | lavender crescent |
+| Waiting / to come | dotted grey ring |
+| Declined | grey × |
 
-## Tokens (theme.js is the only source)
-- **Neutrals:** bg `#F7F7F4`, surface `#FFFFFF`, sunken `#EDEDE8`, hairline `rgba(20,20,19,.08)`, text `#141413`, text-2 `#52524D`, text-3 `#6B6B66` (≥4.5:1 on bg and white).
-- **Ink:** `#141413` (hover `#2E2E2B`), white text on it. Primary buttons, active nav pill, selected segment, metadata chips.
-- **Accent:** Calibo yellow `#FFC412`, dark text on it. Only: today's ring, count badges that wait on you, the hold-to-sign fill, the unread badge. Accent ink for text on light: `#8A6200`.
-- **Status** (tinted, never saturated fills with white text): present `#1E7B34` / `#E3F2E7`; late `#B54708` / `#FEF0E6`; absent `#B42318` / `#FBE4E1`; on leave `#1A56C4` / `#E6EEFC`; no class `#6B6B66` / `#EDEDE8`.
-- **Batch identity** (six, fixed by batch id, repeating after six; each ink ≥4.5:1 on white and bg): violet `#6B46D9`, teal `#0B7A75`, magenta `#B02E76`, sky `#0A6FA8`, olive `#5F7310`, slate `#4F5D75`. Each has a light wash colour for the blurred hero. Used for a batch's dot, ring and wash, and always beside the batch's name: colour never carries meaning alone.
-- **Type:**
-  - **Instrument Serif** (self-hosted woff2, 400) for page headlines (h1: 36/40 phone, 48/52 desktop) and the one hero number (64 phone, 88 desktop). Nothing else.
-  - **Google Sans Flex** (self-hosted woff2) for all UI. Sizes 12 / 13 / 15 / 17 / 22 / 28 / 40. Weights 400, 500, 600. Tabular numerals wherever numbers align. No monospace.
-- **Space:** 4px grid. Row height 56 (phone) / 48 (desktop). Card padding 20. Page edge 16 phone / 32 desktop. Gap inside a group < gap between groups.
-- **Radius:** controls (inputs) 12, cards 20, sheets 28; pills 999 for buttons, chips, segments, nav and avatars.
-- **Elevation:** none on resting cards (hairline or tone step). Soft shadow only on floating things (menu, sheet, toast, nav, the glass hero).
-- **Icons:** lucide, 18px (20 in the phone nav), 1.5 stroke, colour of their text role.
+The marks are SVGs in `frontend/src/ui/`.
 
-## Glass
-- Three uses only: the phone's floating nav, the roll-call sign bar (it floats like the nav), and the one hero card. Fill `rgba(255,255,255,.58)`, `backdrop-filter: blur(28px) saturate(160%)`, a white 1px edge, a soft long shadow.
-- Never on lists, tables, forms or sheets. Without backdrop-filter support it falls back to a near-opaque white card.
+## 4. Components
 
-## Components
-- **Primary button:** ink pill, white label, 52px, flat. Press scale 0.98 (120ms). One per screen.
-- **Secondary:** white pill with a hairline ring, or a text button.
-- **Hold to sign:** the ink pill; holding fills it left to right in yellow with the label in ink.
-- **Navigation:** phone: floating glass pill 12px above the bottom edge, every item icon over label, active = ink pill. Desktop: sidebar on the ground, same pills, active = ink pill.
-- **Chips:** small ink chips for metadata ("8 learners", a batch with its dot). Status chips are tints with a 6px dot, shown only when they differ from the screen's filter.
-- **Segmented pills** (2–4 choices): sunken pill track, selected = ink pill.
-- **Count badge** beside a section title (neutral) or on a row that waits on you (yellow).
-- **Avatar stacks** for groups of people (initials, no photos), with the names written beside them.
-- **Batch circle:** a completion ring in the batch colour around marked / expected; a tick when complete; a dashed grey ring on a day with no class.
-- **Roll call chip:** name pill, white with a hairline ring; once = late tint, twice = absent tint. Everyone starts present; exceptions only.
-- **Tables** (`DataTable`): from 1024px a real table, hairline rows, no zebra, no header band, sticky header, numbers right-aligned, a row opens its record in a side sheet. Below 1024px the same rows are cards. Selection adds checkboxes and a bar of bulk actions.
-- **Filters** (`FilterBar`): the main filter (segments, search) stays inline; secondary filters move into a "Filters · n" sheet on phone.
-- **Sheets:** every detail, form and confirm is a `Sheet`: a bottom sheet on phone, a side panel on desktop, actions pinned (primary last on desktop, first-from-the-bottom on phone), Cancel beside the primary.
-- **Tags:** `waiting` (yellow) for what waits on someone (pending leave, open request); `leave` for approved leave; neutral for decided, rejected, cancelled and resolved.
-- **Charts:** real axes with labels (0–100% on the y axis, dates on the x axis), hairline gridlines. Bars are thin (6px phone, 10px from 600px) with rounded tops in a light neutral; only the selected day (by default the latest marked day) is in ink. Today's date label is bold; no yellow in the chart.
-- **Empty states:** one sentence that says what will appear here and the one action.
+1. **AppFrame (desktop):** the backdrop with diagonal lines, then the dark frame, then the rail (logo tile in butter with the black mark, nav icons, a 3px white indicator on the left of the active icon, log-out at the bottom), then the white panel.
+   - **Header row:** page title and optional dropdown pills, then (right) search and bell circle buttons and an avatar pill (initials circle + name + chevron).
+2. **HeroCard (blue):** label, big number, one-line explanation, then a chart (an area line with a dark tooltip pill such as "Nov · 93%", or bars with % on top). Range tabs 1W/1M/3M/6M/ALL along the bottom. ⋮ at the top-right.
+3. **PastelCard ("asset" card):**
+   - Number + word on top, sublabel under it.
+   - A 44px white rounded square with a PhaseMark bottom-left, a tiny note bottom-right, and ⋮ at the top-right.
+   - Colour = meaning (mint/butter/lavender/stone). On phone, cards are 148px wide in a horizontal scroll.
+4. **DataTable:** a light header row (12px muted), 52–58px rows, a thin divider, and the first column as icon square or initials avatar + name + sublabel. Status is coloured **text** (not chips). Row actions are small pills (Approve dark / Decline outline / Revoke / Reset password).
+5. **DarkActionCard:**
+   - Bold white headline with one word inside a straight outlined pill (no tilt) ("Need a (day) off?", "Roll call for (B09)…").
+   - Thin line-art rectangles in the corner, one sky button, and a lighter "shadow card" strip under it.
+   - Use it only for a real next action.
+6. **Segmented P/L/A:** an outlined pill with 3 slots. Selected: P = ink with white text, L = butter, A = stone. Desktop rows can use the word version (Here/Late/Away).
+7. **LockedTag:** a lavender pill with a lock icon, "On leave".
+8. **SubmitBar (phone):** a white card with 24 radius, a soft shadow and a 1px border, pinned above the bottom. A white gradient fades the list under it. Left: counts ("26 P · 2 L · 1 A · 1 leave") + a small line. Right: a dark pill (Submit / Save; greyed when there are no changes).
+9. **Banner:** a rounded 18px strip (blue = info/countdown, stone = locked) with a white icon square, title, subline and optional chip.
+10. **BottomSheet / Modal:** white, radius 28–30, a grabber, 0.25–0.35 ink scrim. Examples: Conflict ("Ravi saved a newer version", with a diff list and Review changes / Keep mine), Correct attendance (required reason), Temporary password (shown once + Copy), Install.
+11. **Toast:** an ink2 rounded bar with a mint check circle, a message and a sky "Undo".
+12. **States:**
+    - **Loading:** skeleton blocks in the same shapes (blue hero, pastel cards at 60% opacity, rows).
+    - **Empty:** a friendly title, one line of text and one primary action.
+    - **Error:** an outlined card with a retry icon, title, reassurance, Try again + Last saved view, and an error code line.
+13. **ProfileCard (Olivia):** described in section 1.
 
-## Layout
-- Content is capped at 1200px and sits left of centre: the leftover width splits one third left, two thirds right, the same on every screen.
-- Page padding 16 phone / 24 tablet / 32 desktop. With the phone nav showing, every page ends with `layout.clearNav` (nav height + gap + safe-area inset + 16px) so nothing sits under the nav; toasts sit above it.
-- Phone: one column, 44px tap targets, 16px inputs. From 1024px: two columns where a list has a summary or a side list, tables instead of cards, the sidebar instead of the bottom nav; controls drop to 40/36px.
+## 5. Breakpoints (fluid, every width from 320 to 2560 works)
+- **< 600 (every phone):** stacked sections, horizontal-scroll pastel cards, dark pill tab bar (4 tabs per role), bottom sheets. 360 and below: 136px pastel cards and short labels.
+- **600–1023 (tablets in portrait, split-screen laptops):** hybrid. A slim 72px icon rail on the left (no dark frame), white page, content in 2 columns where it fits, tables full width below. Sheets become centred modals; no bottom tab bar.
+- **1024–1599 (tablets in landscape, laptops):** the full AppFrame (backdrop, dark frame, 108px rail, white panel).
+- **1600 and wider:** the same frame, content up to 1760px and centred; columns grow, no new elements.
+- Tables become cards below 600 and drop low-priority columns at 600–1023. Long names wrap or truncate. Phone landscape stays usable. Touch targets are at least 44px; phone inputs are 16px.
 
-## MUI theme mapping
-`palette.background.default=bg`, `paper=surface`, `primary.main=ink` + `contrastText=#FFF`, `divider=hairline`. `shape.borderRadius=12`. `typography.fontFamily='"Google Sans Flex", system-ui'`, `h1` and `hero` in Instrument Serif, `button.textTransform='none'`, `button.fontWeight=600`. Overrides: `MuiButton` pills, no elevation; `MuiPaper` elevation 0 + hairline; `MuiTabs` → segmented pills; `MuiChip` `status` and `meta` variants; `MuiListItemButton` → nav pills; ripple off everywhere, a 0.97 press scale instead. No raised buttons, no uppercase, no floating labels on dense forms, no FAB.
+## 6. Navigation per role
 
-## Motion (Emil rules)
-- State only. 150–250ms, ease-out `cubic-bezier(0.23,1,0.32,1)`. Press 120ms. Nothing animates on page load. Nothing on keyboard actions.
-- Allowed: button press, nav pill and segment change, status change cross-fade, sheet/drawer open (300ms, `cubic-bezier(0.32,0.72,0,1)`), the month card stack moving to another month (drag follows the finger), the sign confirmation, the learner % count-up once per day. `prefers-reduced-motion` → none.
+| Role | Phone tabs | Desktop rail |
+|---|---|---|
+| Learner | Overview · Calendar · Leave · Profile | Overview, Calendar, Leave, Profile |
+| Trainer | Overview · Roll call/History · Approvals (✓) · Profile | Overview, Roll call, Approvals, Reports, Profile |
+| Admin | Today · Calendar · Leaves · Profile (phone is a light companion) | Today, Batches, Learners, Trainers, Holidays & class days, Attendance, Leaves & requests, Requests, Reports, Rules & settings |
 
-## Never
-Fake photos or illustrations of people, neon glow, gradients on buttons, glass anywhere but the nav and one hero, blur on lists or tables, block shadows, emoji, eyebrow labels, uppercase tracked labels, 8-tile KPI grids, letter-code tallies ("6P 1L"), monospace numbers, a 75% line or any target or "classes you can miss", coloured zeros, two primary buttons on one screen, the serif in UI text, a modal where a sheet or inline works.
+## 7. Screen map (route → what's on it)
+
+**Everyone**
+- `/login`: email/username, password with Show, Forgot password link, one "Sign in" pill with the arrow circle inside.
+- `/forgot`: send a reset link (works once, expires in 30 min), plus an "Ask the admin" link.
+- `/forgot/sent`: resend countdown.
+- `/set-password`: first sign-in with a temporary password; rule checklist.
+- Install: Add to Home Screen sheet (PWA). App icon: butter tile with the black mark.
+
+**Learner**
+- `/learner`: attendance hero (%, "7 of 8 class days", chart), This week cards (Here / Late / Leave), Your classes table, "Need a day off?" card.
+- `/learner/calendar`: month grid where each day is filled with its status colour (+ mark), legend, selected-day card (status, class, batch, time, trainer).
+- `/learner/leave`: summary cards (approved / waiting / declined), days-taken card, requests table (+ cancel while waiting), Apply action.
+- `/learner/leave/new`: date range (From → To + day strip), "covers N class days", Full / First half / Second half, reason, optional document link, "Goes to Priya R. and the admin", Send request → toast.
+- `/learner/profile`: Olivia card, leave history, contact, change password, sign out.
+- States: loading, empty (first class not yet), error, no leave yet (+ toast).
+
+**Trainer**
+- `/trainer`: attendance hero for my batches, my batches today (done / due / tomorrow), leave requests table with Approve/Decline, "Roll call for B09 at 2:00" dark card.
+- `/trainer/roll-call`: batch + date pickers, counts, Mark all present, P/L/A rows, locked leave rows, SubmitBar (desktop: summary card with Submit and the edit-window note).
+  - submitted, with countdown banner ("Edits close Sun 13 Dec, 9:30 · 2d 23h").
+  - conflict sheet.
+  - window closed, controls disabled, "Ask admin".
+- `/trainer/history`: per day, P·L·A, who marked it and when, Editable / Locked / Ask admin.
+- `/trainer/batches/:id`: batch % and learners with %.
+- `/trainer/leaves(/:id)`: details, past leave, a **note** to the learner, Approve / Reject.
+- `/trainer/requests`: ask the admin to fix a day (learner, from → to, reason); sent list.
+- `/notifications`: includes the 11:00 "roll call still not done" reminder.
+- `/trainer/reports`: Daily / Monthly / Learner / Batch-wise, CSV + Excel, batch table, by-learner table with the last-8-days strip.
+- `/trainer/profile`: Olivia card, change password, notifications, reports, sign out.
+
+**Admin**
+- `/admin`: day-by-day academy strip (no KPI row), Needs you (not marked / leave waiting / requests), today's batches table, 11:00 reminder card with Nudge.
+- `/admin/batches`: table incl. a closed (read-only) batch, detail panel (trainers assign/remove, class days with "effective from", previous schedule, Edit / Close).
+- `/admin/learners`: bulk select bar (Transfer / Reset password / Deactivate), CSV import result (added, rejected rows + reasons, download rejected), transfer card (keeps history).
+- `/admin/trainers`: table + "temporary password shown once" modal.
+- `/admin/holidays`: month calendar (holiday for all or one batch, extra class day), Add a day form, warning "This affects 2 marked days".
+- `/admin/attendance`: By day / By learner / By month / Audit log; correction modal with a required reason; audit entries before → after.
+- `/admin/leaves`: Waiting / Approved / Rejected / Revoked / Cancelled; Approve / Reject / Revoke; requests column (corrections, password reset).
+- `/admin/reports`: Daily / Monthly / Learner / Batch-wise, CSV + Excel.
+- `/admin/settings`: edit window stepper, late grace hint, class start per batch, who approves leave (server setting, read-only), reset any password.
+
+## 8. Sample data used in the design mockups
+
+The app itself shows real data from the API (and `backend/seed.py` for the demo). These numbers only kept the mockups consistent.
+
+- Today = **Thu 10 Dec 2026**. December class days so far for B07: 1, 2, 3, 4, 7, 8, 9, 10 (8 days). Fri 25 = Christmas (all batches), Thu 31 = Year end (B04 only), Sat 19 = extra class for B07.
+- **Learner** Sravani Gutta (SG), GenAI · B07: 88% (7 of 8). Late Thu 10 at 9:41 (marked by Priya), Away Wed 9, leave Fri 11 approved, ½-day request Fri 18 waiting.
+- **Trainers:**
+  - Priya Rao: B07, B09, B11, 82 learners.
+  - Ravi Kumar: B07 co-trainer, B12.
+  - Sneha Reddy: B04.
+- **Admin:** Anitha S.
+- **Batch totals for December:**
+
+| Batch | P | L | A | Leave | % |
+|---|---|---|---|---|---|
+| B07 | 196 | 18 | 21 | 5 | 91% |
+| B09 | 180 | 19 | 24 | 1 | 89% |
+| B11 | 84 | 4 | 6 | 2 | 94% |
+
+  Overall: 91% for Priya's batches; the academy is 90%.
+
+## 9. Motion (keep it small)
+- Buttons scale to 0.97 on press.
+- Sheets slide up 240ms ease-out.
+- Toasts slide up and auto-hide after 4 s.
+- The hero number counts up once on first load.
+- Respect prefers-reduced-motion.
+
+## 10. Where it lives in the code
+- `frontend/src/theme.js`: MUI theme with these tokens, plus `attendancePct`, `statusLabel` and `statusFill`.
+- `frontend/src/ui/`: AppFrame, PhaseMark, PastelCard, HeroCard, DataTable, DarkActionCard, segmented P/L/A, sheets, toasts and states.
+- `frontend/src/assets/`: fonts (Plus Jakarta Sans, Host Grotesk), the sign-in gradient and the logo.
+- `docs/screenshots/`: every screen at 390, 768 and 1440 wide.
