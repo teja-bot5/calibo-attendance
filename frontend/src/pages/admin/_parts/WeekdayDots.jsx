@@ -25,6 +25,8 @@ export default function WeekdayDots({ value = [], onChange, disabled, size = 38 
           border: `1px solid ${on ? t.colors.ink : t.colors.line}`,
           flex: "none",
           "@media (pointer: coarse)": { width: Math.max(size, 40), height: Math.max(size, 40) },
+          // Tablet widths have room for seven 44px targets in a row; phones keep 40 so they fit at 320.
+          "@media (min-width: 600px) and (max-width: 1023.98px)": { width: Math.max(size, 44), height: Math.max(size, 44) },
           "&:focus-visible": { outline: `2px solid ${t.colors.ink}`, outlineOffset: 2 },
           "&.Mui-disabled": { opacity: 0.6 },
         });

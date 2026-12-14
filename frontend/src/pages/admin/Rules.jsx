@@ -29,6 +29,13 @@ const RULES = [
   { key: "past_leave_days_allowed", title: "Backdated leave", help: "How many days back a learner can apply for leave. 0 means today on.", unit: (n) => (n === 1 ? "day" : "days"), max: 60 },
   { key: "late_grace_minutes", title: "Late grace time", help: "A hint only: rows show “late” after this. Trainers still decide.", unit: "min", max: 120 },
 ];
+// LEAVE_APPROVERS (read-only) in words, with what it means for the admin (leave_service.assert_can_decide).
+const APPROVERS = { trainer: "Trainers", admin: "Admins", both: "Trainers and admins" };
+const APPROVER_NOTE = {
+  trainer: "The batch's trainers decide. You decide only when a batch has no active trainer; you can always revoke.",
+  admin: "Only admins decide. Trainers see each request and your decision.",
+  both: "A batch's trainers and any admin can decide. You can also revoke an approved leave.",
+};
 const addMinutes = (hhmm, m) => {
   const [h, mm] = hhmm.split(":").map(Number);
   const t = (h * 60 + mm + Number(m || 0)) % 1440;
@@ -145,7 +152,7 @@ export default function AdminRules() {
 
   const save = async () => {
     if (rulesDirty) {
-      const res = await run(() => api("/api/settings", { method: "PUT", body: { values: Object.fromEntries(Object.entries(values).map(([k, v]) => [k, String(v)])) } }), null);
+      const res = await run(() => api("/api/settings", { method: "PUT", body: { values: Object.fromEntries(RULES.map((r) => [r.key, String(values[r.key])])) } }), null);
       if (!res.ok) return;
       settings.reload();
     }
@@ -209,7 +216,7 @@ export default function AdminRules() {
                           value={times[b.id] || b.class_start_time}
                           onChange={(e) => e.target.value && setTimes((t) => ({ ...t, [b.id]: e.target.value }))}
                           inputProps={{ "aria-label": `Class start for ${b.name}`, step: 300 }}
-                          sx={(t) => ({ height: 36, px: 3, borderRadius: 999, border: `1px solid ${times[b.id] && times[b.id] !== b.class_start_time ? t.colors.ink : t.colors.field}`, fontSize: 14, fontWeight: 600, width: { xs: 112, sm: 132 } })}
+                          sx={(t) => ({ height: { xs: 44, lg: 36 }, px: 3, borderRadius: 999, border: `1px solid ${times[b.id] && times[b.id] !== b.class_start_time ? t.colors.ink : t.colors.field}`, fontSize: 14, fontWeight: 600, width: { xs: 112, sm: 132 } })}
                         />
                       ) : (
                         clockLabel(b.class_start_time)
@@ -229,7 +236,9 @@ export default function AdminRules() {
 
           <Box sx={{ display: "grid", gap: { xs: 3, lg: 5 }, gridTemplateColumns: "minmax(0, 1fr)", "@container (min-width: 700px)": { gridTemplateColumns: "repeat(2, minmax(0, 1fr))" } }}>
             <Panel sx={{ p: { xs: 4, lg: 5 } }}>
-              <CardHead title="Who approves leave" help="Set on the server (LEAVE_APPROVERS: trainers, admins or both), not on this screen. Whoever runs the server can change it." />
+              <CardHead title="Who approves leave" help="Set on the server (LEAVE_APPROVERS), not on this screen. Whoever runs the server can change it." />
+              <Typography sx={{ fontSize: 15, fontWeight: 700 }}>{APPROVERS[settings.data?.leave_approvers] || "Not reported by the server"}</Typography>
+              {APPROVER_NOTE[settings.data?.leave_approvers] && <Typography sx={{ fontSize: 13, color: "muted2", mt: 1, textWrap: "pretty" }}>{APPROVER_NOTE[settings.data.leave_approvers]}</Typography>}
             </Panel>
             <ResetPassword />
           </Box>

@@ -3,6 +3,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
+from app.core.config import get_settings
 from app.core.deps import get_current_user, require_roles
 from app.db import get_db
 from app.models import AppSetting, Notification, Role, User
@@ -52,10 +53,16 @@ def read_all(user: User = Depends(get_current_user), db: Session = Depends(get_d
     db.commit()
 
 
+def _settings_out(db: Session) -> dict[str, str]:
+    """The editable rules plus `leave_approvers`, read-only: it is server config (LEAVE_APPROVERS),
+    shown on the Rules screen but never written through PUT /settings."""
+    return get_raw(db) | {"leave_approvers": get_settings().leave_approvers}
+
+
 @router.get("/settings")
 def read_settings(_: User = Depends(get_current_user), db: Session = Depends(get_db)):
     """Everyone can read the rules (the UI shows e.g. 'you can edit until 7 Dec'); only admin can change."""
-    return get_raw(db)
+    return _settings_out(db)
 
 
 class SettingsIn(BaseModel):
@@ -79,4 +86,4 @@ def write_settings(body: SettingsIn, admin: User = Depends(require_roles(Role.AD
         else:
             row.value, row.updated_by = value, admin.id
     db.commit()
-    return get_raw(db)
+    return _settings_out(db)
