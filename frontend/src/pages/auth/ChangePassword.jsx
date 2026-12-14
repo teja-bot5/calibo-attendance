@@ -1,20 +1,22 @@
 // Change password. Two ways in:
-//  - from the account menu (inside the app shell, with a way back), and
-//  - forced after signing in with a temporary password (no shell: nothing else works until it's set).
-import { useEffect, useState } from "react";
+//  - from the profile / account menu (inside the app frame, with a way back), and
+//  - forced after signing in with a temporary password (the green sign-in look: nothing else works until it's set).
+import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import AuthLayout from "../../components/AuthLayout";
-import PageHeader from "../../components/PageHeader";
-import { FormError, FormStack, PasswordField } from "../../components/Fields";
+import { AuthError, AuthFrame, AuthLink, AuthLinks, AuthPassword, GoButton, RuleList } from "../../ui/Auth";
+import PageHeader from "../../ui/PageHeader";
+import { Panel } from "../../ui/Cards";
+import { useFrame } from "../../ui/AppFrame";
 import { api } from "../../lib/api";
 import { homeFor, useAuth } from "../../lib/auth";
 import { useToast } from "../../lib/toast";
 import { checkNewPassword } from "./passwordRules";
+import { MatchNote } from "./ResetPassword";
 
-function PasswordForm({ forced }) {
-  const { user, setUser, logout } = useAuth();
+function usePasswordForm(forced) {
+  const { user, setUser } = useAuth();
   const navigate = useNavigate();
   const toast = useToast();
   const [current, setCurrent] = useState("");
@@ -24,7 +26,8 @@ function PasswordForm({ forced }) {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
 
-  const submit = async () => {
+  const submit = async (e) => {
+    e.preventDefault();
     const fe = checkNewPassword(pw, confirm);
     if (!current) fe.current = forced ? "Enter the temporary password you signed in with." : "Enter your current password.";
     else if (!fe.pw && current === pw) fe.pw = "Choose a password different from the current one.";
@@ -37,83 +40,90 @@ function PasswordForm({ forced }) {
       setUser({ ...user, must_change_password: false });
       toast("Password changed");
       navigate(homeFor(user), { replace: true });
-    } catch (e) {
-      if (e.status === 400 && /current/i.test(e.message)) setFieldErrors({ current: "That isn't your current password." });
-      else setError(e.message);
+    } catch (err) {
+      if (err.status === 400 && /current/i.test(err.message)) setFieldErrors({ current: "That isn't your current password." });
+      else setError(err.message);
       setBusy(false);
     }
   };
 
+  const rules = [
+    { label: "At least 8 characters", ok: pw.length >= 8 && new TextEncoder().encode(pw).length <= 72 },
+    { label: forced ? "Not the temporary password" : "Not your current password", ok: Boolean(pw) && pw !== current },
+    { label: "Both passwords match", ok: Boolean(pw) && pw === confirm },
+  ];
+  return { current, setCurrent, pw, setPw, confirm, setConfirm, fieldErrors, error, busy, submit, rules };
+}
+
+function Fields({ f, forced }) {
   return (
-    <FormStack onSubmit={submit} sx={{ maxWidth: 400 }}>
-      <PasswordField
+    <>
+      <AuthPassword
         label={forced ? "Temporary password" : "Current password"}
-        value={current}
-        onChange={(e) => setCurrent(e.target.value)}
+        value={f.current}
+        onChange={(e) => f.setCurrent(e.target.value)}
         autoComplete="current-password"
         autoFocus
-        error={Boolean(fieldErrors.current)}
-        helperText={fieldErrors.current}
+        error={f.fieldErrors.current}
+        showLabel={!forced}
       />
-      <PasswordField
-        label="New password"
-        value={pw}
-        onChange={(e) => setPw(e.target.value)}
-        autoComplete="new-password"
-        error={Boolean(fieldErrors.pw)}
-        helperText={fieldErrors.pw || "At least 8 characters."}
-      />
-      <PasswordField
+      <AuthPassword label="New password" value={f.pw} onChange={(e) => f.setPw(e.target.value)} autoComplete="new-password" error={f.fieldErrors.pw} showLabel={!forced} />
+      <AuthPassword
         label="Type it again"
-        value={confirm}
-        onChange={(e) => setConfirm(e.target.value)}
+        value={f.confirm}
+        onChange={(e) => f.setConfirm(e.target.value)}
         autoComplete="new-password"
-        error={Boolean(fieldErrors.confirm)}
-        helperText={fieldErrors.confirm}
+        error={f.fieldErrors.confirm}
+        showLabel={!forced}
+        note={f.confirm && f.confirm === f.pw ? <MatchNote /> : undefined}
       />
-      <FormError>{error}</FormError>
-      <Box sx={{ display: "flex", flexDirection: { xs: "column", sm: "row" }, gap: 2 }}>
-        <Button type="submit" variant="contained" disabled={busy} sx={{ flex: { xs: "none", sm: 1 } }}>
-          {busy ? "Saving…" : forced ? "Set password and continue" : "Change password"}
-        </Button>
-        {forced ? (
-          <Button onClick={() => logout()} sx={{ minHeight: 48 }}>
-            Sign out
-          </Button>
-        ) : (
-          <Button onClick={() => navigate(-1)} sx={{ minHeight: 48 }}>
-            Cancel
-          </Button>
-        )}
+      <RuleList rules={f.rules} />
+      <AuthError>{f.error}</AuthError>
+    </>
+  );
+}
+
+function Forced() {
+  const { logout } = useAuth();
+  const f = usePasswordForm(true);
+  return (
+    <AuthFrame headline={"Set a new\npassword"} title="Set a new password" docTitle="Set your password" sub="First sign-in with a temporary password. Choose your own to continue.">
+      <Box component="form" noValidate onSubmit={f.submit}>
+        <Fields f={f} forced />
+        <GoButton busy={f.busy}>{f.busy ? "Saving…" : "Save and continue"}</GoButton>
       </Box>
-    </FormStack>
+      <AuthLinks>
+        <AuthLink onClick={() => logout()}>Sign out</AuthLink>
+      </AuthLinks>
+    </AuthFrame>
+  );
+}
+
+function InApp() {
+  const { role } = useFrame();
+  const navigate = useNavigate();
+  const f = usePasswordForm(false);
+  return (
+    <>
+      <PageHeader title="Change password" back={`/${role}/profile`} />
+      <Panel sx={{ maxWidth: 520, fontFamily: "inherit" }}>
+        <Box component="form" noValidate onSubmit={f.submit}>
+          <Fields f={f} />
+          <Box sx={{ display: "flex", gap: 2, flexWrap: "wrap" }}>
+            <Button type="submit" disabled={f.busy} sx={{ flex: 1, minWidth: 180 }}>
+              {f.busy ? "Saving…" : "Change password"}
+            </Button>
+            <Button variant="outlined" onClick={() => navigate(-1)}>
+              Cancel
+            </Button>
+          </Box>
+        </Box>
+      </Panel>
+    </>
   );
 }
 
 export default function ChangePassword() {
   const { user } = useAuth();
-  const forced = Boolean(user?.must_change_password);
-
-  useEffect(() => {
-    if (!forced) document.title = "Change password · Calibo Attendance";
-  }, [forced]);
-
-  if (forced) {
-    return (
-      <AuthLayout
-        title="Set your own password"
-        docTitle="Set your password"
-        subline={`Hi ${user.full_name.split(" ")[0]}. You signed in with a temporary password. Choose your own to carry on.`}
-      >
-        <PasswordForm forced />
-      </AuthLayout>
-    );
-  }
-
-  return (
-    <>
-      <PageHeader title="Change password" subline={user?.email} />
-      <PasswordForm />
-    </>
-  );
+  return user?.must_change_password ? <Forced /> : <InApp />;
 }

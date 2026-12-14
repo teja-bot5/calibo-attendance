@@ -1,14 +1,9 @@
 // Sign in with email or username + password. Role decides where you land; a temporary password
-// sends you to "Set your password" first.
+// sends you to "Set a new password" first.
 import { useState } from "react";
-import { Link as RouterLink, Navigate, useLocation, useNavigate } from "react-router-dom";
+import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import Box from "@mui/material/Box";
-import Button from "@mui/material/Button";
-import Link from "@mui/material/Link";
-import TextField from "@mui/material/TextField";
-import Typography from "@mui/material/Typography";
-import AuthLayout from "../../components/AuthLayout";
-import { FormError, FormStack, PasswordField } from "../../components/Fields";
+import { AuthError, AuthField, AuthFrame, AuthLink, AuthLinks, AuthPassword, GoButton } from "../../ui/Auth";
 import { homeFor, useAuth } from "../../lib/auth";
 
 export default function Login() {
@@ -23,7 +18,8 @@ export default function Login() {
 
   if (user) return <Navigate to={user.must_change_password ? "/account/password" : state?.from || homeFor(user)} replace />;
 
-  const submit = async () => {
+  const submit = async (e) => {
+    e.preventDefault();
     const fe = {};
     if (loginId.trim().length < 3) fe.login = "Enter your email or username.";
     if (!password) fe.password = "Enter your password.";
@@ -34,48 +30,42 @@ export default function Login() {
     try {
       const u = await login(loginId.trim(), password);
       navigate(u.must_change_password ? "/account/password" : state?.from || homeFor(u), { replace: true });
-    } catch (e) {
-      setError(e.status === 401 ? "That email/username and password don't match. Check both and try again." : e.message);
+    } catch (err) {
+      setError(err.status === 401 ? "That email/username and password don't match. Check both and try again." : err.message);
       setBusy(false);
     }
   };
 
   return (
-    <AuthLayout title="Sign in" hero="Every class, accounted for." subline={notice || "Use the email or username the academy gave you."}>
-      <FormStack onSubmit={submit}>
-        <TextField
+    <AuthFrame
+      tall
+      phoneSub={Boolean(notice)}
+      headline={"Every class day.\nIn one place."}
+      title="Welcome back"
+      docTitle="Sign in"
+      sub={notice || "Use the email or username the academy gave you."}
+      topLink={{ label: "Need help?", to: "/forgot-password?admin=1" }}
+    >
+      <Box component="form" noValidate onSubmit={submit}>
+        <AuthField
           label="Email or username"
           value={loginId}
           onChange={(e) => setLoginId(e.target.value)}
           autoComplete="username"
           autoCapitalize="none"
           spellCheck={false}
-          fullWidth
           autoFocus
-          error={Boolean(fieldErrors.login)}
-          helperText={fieldErrors.login}
+          error={fieldErrors.login}
         />
-        <Box>
-          <PasswordField
-            label="Password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            autoComplete="current-password"
-            error={Boolean(fieldErrors.password)}
-            helperText={fieldErrors.password}
-          />
-          <Link component={RouterLink} to="/forgot-password" variant="body2" sx={{ display: "inline-flex", alignItems: "center", minHeight: 44, mt: 1, color: "text.secondary" }}>
-            Forgot password?
-          </Link>
-        </Box>
-        <FormError>{error}</FormError>
-        <Button type="submit" variant="contained" disabled={busy} fullWidth>
+        <AuthPassword value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" error={fieldErrors.password} />
+        <AuthError>{error}</AuthError>
+        <GoButton busy={busy} sx={{ mt: 0.5 }}>
           {busy ? "Signing in…" : "Sign in"}
-        </Button>
-      </FormStack>
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 8 }}>
-        No account yet? The academy admin creates it and sends you a temporary password.
-      </Typography>
-    </AuthLayout>
+        </GoButton>
+      </Box>
+      <AuthLinks>
+        <AuthLink to="/forgot-password">Forgot password?</AuthLink>
+      </AuthLinks>
+    </AuthFrame>
   );
 }

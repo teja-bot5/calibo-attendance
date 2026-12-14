@@ -1,0 +1,335 @@
+// The sign-in family (DESIGN.md §1 exception): a big green fluid-gradient card with a white form, in
+// Host Grotesk. Phone/tablet portrait: the card on top, the form under it. Desktop and phone landscape:
+// the card on the left, the form centred on the right.
+import { useEffect, useId, useState } from "react";
+import { Link as RouterLink, useNavigate } from "react-router-dom";
+import Box from "@mui/material/Box";
+import ButtonBase from "@mui/material/ButtonBase";
+import InputBase from "@mui/material/InputBase";
+import Typography from "@mui/material/Typography";
+import { ArrowRight, Check, ChevronLeft } from "lucide-react";
+import fluidDesk from "../assets/fluid-desk.jpg";
+import fluidPhone from "../assets/fluid-phone.jpg";
+import logoW from "../assets/logo-lockup-w.png";
+import { AUTH_FONT } from "../theme";
+import { Icon } from "./bits";
+
+// Split (card left, form right) from 1024px, and on any landscape screen 600px+ wide.
+const BRAND_LINE = "Every class day.\nIn one place.";
+const SPLIT = "@media (min-width:1024px), (min-width:600px) and (orientation: landscape)";
+
+/**
+ * headline: the words on the green card ("Every class day.\nIn one place.").
+ * title/sub: the form's heading (shown beside the card when split; the card carries it on phone when `titleOnCard`).
+ * back: a path → a translucent back circle on the card.
+ */
+export function AuthFrame({ headline, title, sub, back, tall, children, docTitle, topLink, phoneSub = true }) {
+  const navigate = useNavigate();
+  useEffect(() => {
+    document.title = `${docTitle || title || "Sign in"} · Calibo Attendance`;
+  }, [docTitle, title]);
+
+  return (
+    <Box
+      sx={{
+        fontFamily: AUTH_FONT,
+        bgcolor: "authGround",
+        minHeight: "100dvh",
+        color: "ink",
+        display: "flow-root",
+        overflowX: "clip",
+        "& *": { fontFamily: "inherit" },
+        [SPLIT]: { display: "grid", gridTemplateColumns: "minmax(300px, 48.6%) minmax(0, 1fr)", gap: 0 },
+      }}
+    >
+      <Box
+        component="section"
+        aria-label="Calibo AI Academy"
+        sx={{
+          position: "relative",
+          overflow: "hidden",
+          color: "paper",
+          bgcolor: "authGreen",
+          backgroundImage: `url(${fluidPhone})`,
+          backgroundPosition: "50% 0",
+          backgroundSize: "cover",
+          mx: "10px",
+          mt: "max(10px, env(safe-area-inset-top))",
+          borderRadius: "36px 36px 32px 32px",
+          height: tall ? "clamp(300px, 63dvh, 530px)" : "clamp(240px, 40dvh, 330px)",
+          "@media (min-width:600px) and (orientation: portrait)": { maxWidth: 680, mx: "auto", mt: 5, width: "calc(100% - 48px)" },
+          [SPLIT]: {
+            backgroundImage: `url(${fluidDesk})`,
+            backgroundPosition: "30% 10%",
+            position: "sticky",
+            top: 20,
+            m: "20px",
+            mr: 0,
+            height: "calc(100dvh - 40px)",
+            minHeight: 340,
+            borderRadius: "32px",
+            maxWidth: "none",
+            width: "auto",
+          },
+        }}
+      >
+        {back && (
+          <ButtonBase
+            onClick={() => (back === true ? navigate(-1) : navigate(back))}
+            aria-label="Back"
+            sx={{ position: "absolute", left: 18, top: { xs: 52, sm: 24 }, width: 40, height: 40, borderRadius: "50%", bgcolor: "onImage", color: "paper", "@media (pointer: coarse)": { width: 44, height: 44 }, [SPLIT]: { left: 40, top: 36 } }}
+          >
+            <Icon as={ChevronLeft} size={20} />
+          </ButtonBase>
+        )}
+        <Box
+          component="img"
+          src={logoW}
+          alt="Calibo AI Academy"
+          sx={{
+            position: "absolute",
+            height: 26,
+            top: { xs: 60, sm: 32 },
+            ...(back ? { right: 22 } : { left: 22 }),
+            [SPLIT]: { top: 44, left: 48, right: "auto" },
+          }}
+        />
+        <Typography
+          component="p"
+          aria-hidden={Boolean(title)}
+          sx={{
+            position: "absolute",
+            left: 22,
+            right: 20,
+            bottom: 28,
+            fontWeight: 500,
+            fontSize: "clamp(34px, 10.8vw, 42px)",
+            lineHeight: 1,
+            letterSpacing: "-0.045em",
+            whiteSpace: "pre-line",
+            textWrap: "balance",
+            [SPLIT]: { left: 48, bottom: 48, right: 40, fontSize: "clamp(40px, 4.7vw, 88px)", lineHeight: 0.98, letterSpacing: "-0.05em" },
+          }}
+        >
+          <Box component="span" sx={{ [SPLIT]: { display: "none" } }}>{headline}</Box>
+          <Box component="span" sx={{ display: "none", [SPLIT]: { display: "inline" } }}>{BRAND_LINE}</Box>
+        </Typography>
+      </Box>
+
+      <Box sx={{ position: "relative", [SPLIT]: { display: "grid", placeItems: "center", py: 10, px: 6, minHeight: "100dvh", minWidth: 0 } }}>
+        {topLink && (
+          <Box sx={{ display: "none", "@media (min-width:1024px) and (min-height:600px)": { display: "block", position: "absolute", right: 56, top: 40 } }}>
+            <AuthLink to={topLink.to} plain>
+              {topLink.label}
+            </AuthLink>
+          </Box>
+        )}
+        <Box
+          component="main"
+          sx={{
+            px: 6,
+            pt: 5.5,
+            pb: "calc(32px + env(safe-area-inset-bottom))",
+            maxWidth: 520,
+            mx: "auto",
+            [SPLIT]: { p: 0, width: "100%", maxWidth: 400, mx: 0 },
+          }}
+        >
+          {title && (
+            <Box sx={{ display: "none", [SPLIT]: { display: "block", mb: 8 } }}>
+              <Typography component="h1" sx={{ fontWeight: 400, fontSize: "clamp(32px, 2.9vw, 42px)", letterSpacing: "-0.035em", lineHeight: 1.1 }}>
+                {title}
+              </Typography>
+              {sub && <Typography sx={{ mt: 2.5, fontSize: 15, color: "authMuted", textWrap: "pretty" }}>{sub}</Typography>}
+            </Box>
+          )}
+          {title && (
+            <Box sx={{ [SPLIT]: { display: "none" } }}>
+              <Typography component="h1" sx={visuallyHidden}>
+                {title}
+              </Typography>
+              {sub && phoneSub && <Typography sx={{ fontSize: 15, color: "authMuted", mb: 5, mx: 1, lineHeight: 1.45, textWrap: "pretty" }}>{sub}</Typography>}
+            </Box>
+          )}
+          {children}
+        </Box>
+      </Box>
+    </Box>
+  );
+}
+
+const visuallyHidden = { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" };
+
+/** A pill field: label above on desktop (hidden on phone, where the placeholder carries it). */
+export function AuthField({ label, error, end, showLabel, id: idProp, ...input }) {
+  const auto = useId();
+  const id = idProp || auto;
+  const errId = `${id}-err`;
+  return (
+    <Box sx={{ mb: 4 }}>
+      <Box component="label" htmlFor={id} sx={showLabel ? { display: "block", fontSize: 13, color: "authMuted", mb: 2, ml: 1.5 } : { ...visuallyHidden, [SPLIT]: { position: "static", width: "auto", height: "auto", clip: "auto", display: "block", fontSize: 13, color: "authMuted", mb: 2, ml: 1.5 } }}>
+        {label}
+      </Box>
+      <Box
+        sx={(t) => ({
+          height: 54,
+          borderRadius: 999,
+          bgcolor: "paper",
+          border: `1px solid ${error ? t.colors.warnBorder : t.colors.authField}`,
+          display: "flex",
+          alignItems: "center",
+          pl: 5.5,
+          pr: end ? 1.5 : 5.5,
+          "&:focus-within": { borderColor: error ? t.colors.warnBorder : t.colors.ink, boxShadow: `0 0 0 1px ${error ? t.colors.warnBorder : t.colors.ink}` },
+        })}
+      >
+        <InputBase
+          id={id}
+          fullWidth
+          {...input}
+          inputProps={{ "aria-invalid": Boolean(error) || undefined, "aria-describedby": error ? errId : undefined, ...input.inputProps }}
+          placeholder={input.placeholder ?? label}
+          sx={(t) => ({ alignSelf: "stretch", fontSize: 16, "@media (min-width:600px)": { fontSize: 15 }, "& input": { height: "100%", py: 0 }, "& input::placeholder": { color: t.colors.placeholder, opacity: 1 } })}
+        />
+        {end}
+      </Box>
+      {error && (
+        <Typography id={errId} sx={{ fontSize: 13, color: "warnText", mt: 1.5, ml: 1.5 }}>
+          {error}
+        </Typography>
+      )}
+    </Box>
+  );
+}
+
+export function AuthPassword({ label = "Password", note, ...rest }) {
+  const [show, setShow] = useState(false);
+  return (
+    <AuthField
+      label={label}
+      type={show ? "text" : "password"}
+      {...rest}
+      end={
+        note ?? (
+          <ButtonBase
+            type="button"
+            onClick={() => setShow((s) => !s)}
+            aria-pressed={show}
+            aria-label={show ? "Hide password" : "Show password"}
+            sx={{ height: 44, px: 3.5, borderRadius: 999, fontSize: 13, color: "awayText", flex: "none" }}
+          >
+            {show ? "Hide" : "Show"}
+          </ButtonBase>
+        )
+      }
+    />
+  );
+}
+
+/** The "go" pill: ink, 58 high, a white circle with an arrow inside on the left. */
+export function GoButton({ children, busy, type = "submit", onClick, href, sx }) {
+  return (
+    <ButtonBase
+      type={href ? undefined : type}
+      onClick={onClick}
+      disabled={busy}
+      {...(href ? { component: "a", href } : {})}
+      sx={[
+        (t) => ({
+          position: "relative",
+          width: "100%",
+          height: 58,
+          borderRadius: 999,
+          bgcolor: "ink",
+          color: "paper",
+          fontSize: 16,
+          fontWeight: 500,
+          px: 16,
+          "&.Mui-disabled": { opacity: 0.7, color: "paper" },
+          "&:focus-visible": { outline: `2px solid ${t.colors.ink}`, outlineOffset: 3 },
+          "@media (prefers-reduced-motion: no-preference)": { transition: "transform 120ms", "&:active": { transform: "scale(.98)" } },
+        }),
+        ...(Array.isArray(sx) ? sx : [sx]),
+      ]}
+    >
+      <Box component="i" aria-hidden sx={{ position: "absolute", left: 6, top: 6, width: 46, height: 46, borderRadius: "50%", bgcolor: "paper", color: "ink", display: "grid", placeItems: "center" }}>
+        <Icon as={ArrowRight} size={20} />
+      </Box>
+      {children}
+    </ButtonBase>
+  );
+}
+
+/** Underlined grey link, centred ("Forgot password?"). */
+export function AuthLink({ to, onClick, children, plain }) {
+  return (
+    <ButtonBase
+      {...(to ? { component: RouterLink, to } : { onClick, type: "button" })}
+      sx={(t) => ({
+        fontSize: plain ? 15 : 14,
+        color: "authMuted",
+        minHeight: 44,
+        px: 1,
+        textDecoration: plain ? "none" : "underline",
+        textUnderlineOffset: "4px",
+        textDecorationColor: t.colors.authUnderline,
+        "&:hover": { color: "ink" },
+        "&:focus-visible": { outline: `2px solid ${t.colors.ink}`, borderRadius: 2 },
+      })}
+    >
+      {children}
+    </ButtonBase>
+  );
+}
+
+export function AuthLinks({ children }) {
+  return <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", mt: 3, fontSize: 14, color: "authMuted", textAlign: "center" }}>{children}</Box>;
+}
+
+export function AuthError({ children }) {
+  if (!children) return null;
+  return (
+    <Typography role="alert" sx={{ fontSize: 14, color: "warnText", mb: 4, mx: 1.5, textWrap: "pretty" }}>
+      {children}
+    </Typography>
+  );
+}
+
+/** A white rounded note (Check your email): icon tile + title + sub. */
+export function AuthNote({ icon, title, sub }) {
+  return (
+    <Box sx={{ bgcolor: "paper", borderRadius: "24px", p: 5, display: "flex", gap: 3.5, alignItems: "center", mb: 4 }}>
+      <Box aria-hidden sx={{ width: 44, height: 44, borderRadius: "12px", bgcolor: "mint", display: "grid", placeItems: "center", flex: "none" }}>
+        <Icon as={icon} size={18} />
+      </Box>
+      <Box sx={{ minWidth: 0 }}>
+        <Typography sx={{ fontSize: 15, fontWeight: 500, overflowWrap: "anywhere" }}>{title}</Typography>
+        {sub && <Typography sx={{ fontSize: 13, color: "authMuted", mt: 0.5 }}>{sub}</Typography>}
+      </Box>
+    </Box>
+  );
+}
+
+/** The rule checklist under a new password: ink tick when met, grey ring when not. */
+export function RuleList({ rules }) {
+  return (
+    <Box component="ul" aria-label="Password rules" sx={{ listStyle: "none", p: 0, m: 0, mx: 1.5, mt: -1, mb: 5 }}>
+      {rules.map((r) => (
+        <Box component="li" key={r.label} sx={{ display: "flex", gap: 2.5, alignItems: "center", fontSize: 14, color: r.ok ? "ink" : "awayText", mt: 2 }}>
+          <Box
+            aria-hidden
+            sx={(t) => ({ width: 20, height: 20, borderRadius: "50%", bgcolor: r.ok ? "ink" : "transparent", border: r.ok ? 0 : `1.5px solid ${t.colors.field}`, color: "paper", display: "grid", placeItems: "center", flex: "none" })}
+          >
+            {r.ok && <Check size={12} strokeWidth={2.6} />}
+          </Box>
+          {r.label}
+          <Box component="span" sx={visuallyHidden}>
+            {r.ok ? " (done)" : " (not yet)"}
+          </Box>
+        </Box>
+      ))}
+    </Box>
+  );
+}
+
+export { visuallyHidden };

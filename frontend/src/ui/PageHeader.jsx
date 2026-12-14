@@ -55,7 +55,7 @@ function AccountMenu({ role, compact }) {
           fontWeight: 600,
           flex: "none",
           "@media (pointer: coarse)": { minHeight: 44, minWidth: 44 },
-          "&:hover": { bgcolor: compact ? "transparent" : "#E9E9E6" },
+          "&:hover": { bgcolor: compact ? "transparent" : "stoneHover" },
           "&:focus-visible": { outline: `2px solid ${t.colors.ink}`, outlineOffset: 2 },
         })}
       >

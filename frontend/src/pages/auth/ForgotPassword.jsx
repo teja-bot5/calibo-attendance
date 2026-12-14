@@ -1,31 +1,57 @@
-// Forgot password: a single-use reset link by email. If the person can't open their email,
-// they ask the admin instead (it lands in the admin's Requests with an optional note).
-import { useState } from "react";
-import { Link as RouterLink } from "react-router-dom";
+// Forgot password: a single-use reset link by email (then "Check your email" with a resend countdown).
+// If the person can't open their email, they ask the admin instead (it lands in the admin's Requests).
+import { useEffect, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import Box from "@mui/material/Box";
-import Button from "@mui/material/Button";
-import Link from "@mui/material/Link";
-import TextField from "@mui/material/TextField";
-import Typography from "@mui/material/Typography";
-import AuthLayout from "../../components/AuthLayout";
-import { FormError, FormStack } from "../../components/Fields";
+import { Mail } from "lucide-react";
+import { AuthError, AuthField, AuthFrame, AuthLink, AuthLinks, AuthNote, GoButton } from "../../ui/Auth";
 import { api } from "../../lib/api";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const RESEND_AFTER = 60;
 
-function Sent({ message, onBack }) {
+/** "sravani.gutta@mail.com" → "s•••••@mail.com" */
+const mask = (email) => {
+  const [user, domain] = email.split("@");
+  return `${user.slice(0, 1)}•••••@${domain}`;
+};
+
+function CheckMail({ email, onResend }) {
+  const [left, setLeft] = useState(RESEND_AFTER);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    if (left <= 0) return undefined;
+    const id = setTimeout(() => setLeft((n) => n - 1), 1000);
+    return () => clearTimeout(id);
+  }, [left]);
+  const resend = async () => {
+    setBusy(true);
+    const ok = await onResend();
+    setBusy(false);
+    if (ok) setLeft(RESEND_AFTER);
+  };
   return (
-    <Box sx={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-start" }}>
-      <Typography role="status" variant="body1" sx={{ textWrap: "pretty" }}>
-        {message}
-      </Typography>
-      <Box sx={{ display: "flex", gap: 2, flexWrap: "wrap" }}>
-        <Button variant="outlined" component={RouterLink} to="/login">
-          Back to sign in
-        </Button>
-        {onBack && <Button onClick={onBack}>Use a different email</Button>}
-      </Box>
-    </Box>
+    <AuthFrame back="/login" headline={"Check your\nemail"} title="Check your email" sub={null}>
+      <div role="status">
+        <AuthNote icon={Mail} title={`Link sent to ${mask(email)}`} sub="If it's on an account · expires in 30 minutes · works once" />
+      </div>
+      <GoButton type="button" href="mailto:">
+        Open mail app
+      </GoButton>
+      <AuthLinks>
+        <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 1, flexWrap: "wrap", justifyContent: "center" }}>
+          Didn't get it?
+          {left > 0 ? (
+            <Box component="span" aria-live="polite" sx={{ textDecoration: "underline", textUnderlineOffset: "4px", textDecorationColor: "authUnderline", minHeight: 44, display: "inline-flex", alignItems: "center" }}>
+              Resend in {Math.floor(left / 60)}:{String(left % 60).padStart(2, "0")}
+            </Box>
+          ) : (
+            <AuthLink onClick={resend}>{busy ? "Sending…" : "Resend link"}</AuthLink>
+          )}
+        </Box>
+        <AuthLink to="/login">Back to sign in</AuthLink>
+      </AuthLinks>
+    </AuthFrame>
   );
 }
 
@@ -36,53 +62,41 @@ function ByEmail({ onSwitch }) {
   const [sent, setSent] = useState(null);
   const [busy, setBusy] = useState(false);
 
-  if (sent) return <Sent message={sent} onBack={() => setSent(null)} />;
+  const send = async (to) => {
+    try {
+      await api("/api/auth/forgot-password", { method: "POST", body: { email: to }, quiet: true });
+      return true;
+    } catch (e) {
+      setError(e.message);
+      return false;
+    }
+  };
 
-  const submit = async () => {
+  if (sent) return <CheckMail email={sent} onResend={() => send(sent)} />;
+
+  const submit = async (e) => {
+    e.preventDefault();
     setError(null);
     if (!EMAIL.test(email.trim())) return setFieldError("Enter the email address on your account.");
     setFieldError(null);
     setBusy(true);
-    try {
-      const res = await api("/api/auth/forgot-password", { method: "POST", body: { email: email.trim() }, quiet: true });
-      setSent(res.message);
-    } catch (e) {
-      setError(e.message);
-    } finally {
-      setBusy(false);
-    }
+    if (await send(email.trim())) setSent(email.trim());
+    setBusy(false);
   };
 
   return (
-    <>
-      <FormStack onSubmit={submit}>
-        <TextField
-          label="Email"
-          type="email"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-          autoComplete="email"
-          autoCapitalize="none"
-          spellCheck={false}
-          fullWidth
-          autoFocus
-          error={Boolean(fieldError)}
-          helperText={fieldError}
-        />
-        <FormError>{error}</FormError>
-        <Button type="submit" variant="contained" disabled={busy} fullWidth>
-          {busy ? "Sending…" : "Send reset link"}
-        </Button>
-      </FormStack>
-      <Box sx={{ mt: 8, display: "flex", flexDirection: "column", alignItems: "flex-start", gap: 1 }}>
-        <Link component="button" type="button" variant="body2" onClick={onSwitch} sx={{ display: "inline-flex", alignItems: "center", minHeight: 44, textAlign: "left", color: "text.secondary" }}>
-          Can't open your email? Ask the admin to reset it
-        </Link>
-        <Link component={RouterLink} to="/login" variant="body2" sx={{ display: "inline-flex", alignItems: "center", minHeight: 44, textAlign: "left", color: "text.secondary" }}>
-          Back to sign in
-        </Link>
+    <AuthFrame back="/login" headline={"Forgot your\npassword?"} title="Forgot your password?" sub="Enter your email. We'll send a link that works once and expires in 30 minutes.">
+      <Box component="form" noValidate onSubmit={submit}>
+        <AuthField label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" autoCapitalize="none" spellCheck={false} autoFocus error={fieldError} />
+        <AuthError>{error}</AuthError>
+        <GoButton busy={busy}>{busy ? "Sending…" : "Send reset link"}</GoButton>
       </Box>
-    </>
+      <AuthLinks>
+        <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 1, flexWrap: "wrap", justifyContent: "center" }}>
+          Can't reach your email? <AuthLink onClick={onSwitch}>Ask the admin</AuthLink>
+        </Box>
+      </AuthLinks>
+    </AuthFrame>
   );
 }
 
@@ -94,78 +108,52 @@ function ByAdmin({ onSwitch }) {
   const [sent, setSent] = useState(null);
   const [busy, setBusy] = useState(false);
 
-  if (sent) return <Sent message={`${sent} They will share a temporary password with you.`} />;
-
-  const submit = async () => {
+  const submit = async (e) => {
+    e.preventDefault();
     setError(null);
     if (login.trim().length < 3) return setFieldError("Enter your email or username.");
     setFieldError(null);
     setBusy(true);
     try {
-      const res = await api("/api/auth/request-admin-reset", {
-        method: "POST",
-        body: { login: login.trim(), note: note.trim() || null },
-        quiet: true,
-      });
+      const res = await api("/api/auth/request-admin-reset", { method: "POST", body: { login: login.trim(), note: note.trim() || null }, quiet: true });
       setSent(res.message);
-    } catch (e) {
-      setError(e.message);
+    } catch (err) {
+      setError(err.message);
     } finally {
       setBusy(false);
     }
   };
 
+  if (sent) {
+    return (
+      <AuthFrame back="/login" headline={"Request\nsent"} title="Request sent" sub={null}>
+        <div role="status">
+          <AuthNote icon={Mail} title="The admin has your request" sub={`${sent} They will share a temporary password with you.`} />
+        </div>
+        <AuthLinks>
+          <AuthLink to="/login">Back to sign in</AuthLink>
+        </AuthLinks>
+      </AuthFrame>
+    );
+  }
+
   return (
-    <>
-      <FormStack onSubmit={submit}>
-        <TextField
-          label="Email or username"
-          value={login}
-          onChange={(e) => setLogin(e.target.value)}
-          autoComplete="username"
-          autoCapitalize="none"
-          spellCheck={false}
-          fullWidth
-          autoFocus
-          error={Boolean(fieldError)}
-          helperText={fieldError}
-        />
-        <TextField
-          label="Note for the admin (optional)"
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          placeholder="For example: I lost access to my college email"
-          multiline
-          minRows={2}
-          fullWidth
-          slotProps={{ htmlInput: { maxLength: 500 } }}
-        />
-        <FormError>{error}</FormError>
-        <Button type="submit" variant="contained" disabled={busy} fullWidth>
-          {busy ? "Sending…" : "Ask the admin"}
-        </Button>
-      </FormStack>
-      <Box sx={{ mt: 8 }}>
-        <Link component="button" type="button" variant="body2" onClick={onSwitch} sx={{ display: "inline-flex", alignItems: "center", minHeight: 44, textAlign: "left", color: "text.secondary" }}>
-          Use an email reset link instead
-        </Link>
+    <AuthFrame back="/login" headline={"Ask the\nadmin"} title="Ask the admin" sub="The admin gets your request and gives you a temporary password.">
+      <Box component="form" noValidate onSubmit={submit}>
+        <AuthField label="Email or username" value={login} onChange={(e) => setLogin(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus error={fieldError} />
+        <AuthField label="Note for the admin (optional)" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note for the admin (optional)" inputProps={{ maxLength: 500 }} />
+        <AuthError>{error}</AuthError>
+        <GoButton busy={busy}>{busy ? "Sending…" : "Ask the admin"}</GoButton>
       </Box>
-    </>
+      <AuthLinks>
+        <AuthLink onClick={onSwitch}>Use an email reset link instead</AuthLink>
+      </AuthLinks>
+    </AuthFrame>
   );
 }
 
 export default function ForgotPassword() {
-  const [viaAdmin, setViaAdmin] = useState(false);
-  return (
-    <AuthLayout
-      title="Reset your password"
-      subline={
-        viaAdmin
-          ? "The admin gets your request and gives you a temporary password."
-          : "We'll email you a link to set a new password. It works once."
-      }
-    >
-      {viaAdmin ? <ByAdmin onSwitch={() => setViaAdmin(false)} /> : <ByEmail onSwitch={() => setViaAdmin(true)} />}
-    </AuthLayout>
-  );
+  const [params] = useSearchParams();
+  const [viaAdmin, setViaAdmin] = useState(params.get("admin") === "1");
+  return viaAdmin ? <ByAdmin onSwitch={() => setViaAdmin(false)} /> : <ByEmail onSwitch={() => setViaAdmin(true)} />;
 }

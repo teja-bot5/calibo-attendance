@@ -1,13 +1,10 @@
 // Reset password from the email link (/reset-password?token=…). The link is checked first, so an
 // expired link says so before anyone types a new password.
 import { useEffect, useState } from "react";
-import { Link as RouterLink, useSearchParams } from "react-router-dom";
+import { useSearchParams } from "react-router-dom";
 import Box from "@mui/material/Box";
-import Button from "@mui/material/Button";
-import Typography from "@mui/material/Typography";
-import AuthLayout from "../../components/AuthLayout";
-import { FormError, FormStack, PasswordField } from "../../components/Fields";
-import { LoadingBlock } from "../../components/States";
+import Skeleton from "@mui/material/Skeleton";
+import { AuthError, AuthFrame, AuthLink, AuthLinks, AuthPassword, GoButton, RuleList } from "../../ui/Auth";
 import { api } from "../../lib/api";
 import { checkNewPassword } from "./passwordRules";
 
@@ -33,7 +30,8 @@ export default function ResetPassword() {
       });
   }, [token]);
 
-  const submit = async () => {
+  const submit = async (e) => {
+    e.preventDefault();
     const fe = checkNewPassword(pw, confirm);
     setFieldErrors(fe);
     setError(null);
@@ -42,9 +40,9 @@ export default function ResetPassword() {
     try {
       await api("/api/auth/reset-password", { method: "POST", body: { token, new_password: pw }, quiet: true });
       setDone(true);
-    } catch (e) {
-      if (e.status === 400 || e.status === 422) setLink("bad");
-      setError(e.message);
+    } catch (err) {
+      if (err.status === 400 || err.status === 422) setLink("bad");
+      setError(err.message);
     } finally {
       setBusy(false);
     }
@@ -52,74 +50,77 @@ export default function ResetPassword() {
 
   if (done) {
     return (
-      <AuthLayout title="Password changed" subline="Sign in with your new password.">
-        <Button variant="contained" component={RouterLink} to="/login" fullWidth>
+      <AuthFrame headline={"Password\nchanged"} title="Password changed" sub="Sign in with your new password.">
+        <GoButton type="button" href="/login">
           Sign in
-        </Button>
-      </AuthLayout>
+        </GoButton>
+      </AuthFrame>
     );
   }
 
   if (link === "checking") {
     return (
-      <AuthLayout title="Set a new password" subline="Checking your link…">
-        <LoadingBlock height={120} label="Checking your link" />
-      </AuthLayout>
+      <AuthFrame headline={"Set a new\npassword"} title="Set a new password" sub="Checking your link…">
+        <Box role="status" aria-label="Checking your link">
+          <Skeleton variant="rounded" height={54} sx={{ borderRadius: 999, bgcolor: "paper", mb: 4 }} />
+          <Skeleton variant="rounded" height={58} sx={{ borderRadius: 999, bgcolor: "paper" }} />
+        </Box>
+      </AuthFrame>
     );
   }
 
   if (link !== "ok") {
     return (
-      <AuthLayout
+      <AuthFrame
+        back="/login"
+        headline={"Link\nexpired"}
         title="This link doesn't work any more"
         docTitle="Reset link expired"
-        subline={
+        sub={
           linkError ||
-          (link === "missing"
-            ? "The link is incomplete. Open it again from the email, or ask for a new one."
-            : "Reset links work once and expire after 30 minutes. Ask for a new one.")
+          (link === "missing" ? "The link is incomplete. Open it again from the email, or ask for a new one." : "Reset links work once and expire after 30 minutes. Ask for a new one.")
         }
       >
-        <Box sx={{ display: "flex", flexDirection: "column", gap: 2 }}>
-          <Button variant="contained" component={RouterLink} to="/forgot-password" fullWidth>
-            Send a new link
-          </Button>
-          <Button component={RouterLink} to="/login" fullWidth>
-            Back to sign in
-          </Button>
-        </Box>
-      </AuthLayout>
+        <GoButton type="button" href="/forgot-password">
+          Send a new link
+        </GoButton>
+        <AuthLinks>
+          <AuthLink to="/login">Back to sign in</AuthLink>
+        </AuthLinks>
+      </AuthFrame>
     );
   }
 
+  const long = pw.length >= 8 && new TextEncoder().encode(pw).length <= 72;
   return (
-    <AuthLayout title="Set a new password" subline="At least 8 characters. After this, the link stops working.">
-      <FormStack onSubmit={submit}>
-        <PasswordField
-          label="New password"
-          value={pw}
-          onChange={(e) => setPw(e.target.value)}
-          autoComplete="new-password"
-          autoFocus
-          error={Boolean(fieldErrors.pw)}
-          helperText={fieldErrors.pw}
-        />
-        <PasswordField
+    <AuthFrame headline={"Set a new\npassword"} title="Set a new password" sub="After this, the link stops working. Any other reset links we sent you stop working too.">
+      <Box component="form" noValidate onSubmit={submit}>
+        <AuthPassword label="New password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" autoFocus error={fieldErrors.pw} />
+        <AuthPassword
           label="Type it again"
           value={confirm}
           onChange={(e) => setConfirm(e.target.value)}
           autoComplete="new-password"
-          error={Boolean(fieldErrors.confirm)}
-          helperText={fieldErrors.confirm}
+          error={fieldErrors.confirm}
+          note={confirm && confirm === pw ? <MatchNote /> : undefined}
         />
-        <FormError>{error}</FormError>
-        <Button type="submit" variant="contained" disabled={busy} fullWidth>
-          {busy ? "Saving…" : "Set new password"}
-        </Button>
-      </FormStack>
-      <Typography variant="body2" color="text.secondary" sx={{ mt: 8 }}>
-        Any other reset links we sent you stop working too.
-      </Typography>
-    </AuthLayout>
+        <RuleList
+          rules={[
+            { label: "At least 8 characters", ok: long },
+            { label: "Both passwords match", ok: Boolean(pw) && pw === confirm },
+          ]}
+        />
+        <AuthError>{error}</AuthError>
+        <GoButton busy={busy}>{busy ? "Saving…" : "Save new password"}</GoButton>
+      </Box>
+    </AuthFrame>
+  );
+}
+
+export function MatchNote() {
+  return (
+    <Box component="span" sx={{ fontSize: 13, color: "awayText", px: 3.5, flex: "none" }}>
+      Matches
+    </Box>
   );
 }
