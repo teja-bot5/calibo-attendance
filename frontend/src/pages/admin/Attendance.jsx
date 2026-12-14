@@ -1,532 +1,497 @@
-// Admin · Attendance. "What is the register for this batch, and what changed?"
-// Four views: By day (mark/correct with reason), By learner (month totals), By month (mark grid,
-// no letter codes), and Audit log.
+// Admin · Attendance (V5AAttendance). Batch + date pills, then By day / By learner / By month / Audit log.
+//   By day: the register. Unmarked learners can be marked straight away (Save marks); changing a saved
+//           mark opens "Correct attendance" with a required reason, which goes to the audit log.
+//           Approved leave is locked (revoke the leave to change it). The latest audit entries sit right.
+//   By learner / By month: /api/reports/monthly (attendance_calc). Audit log: /api/attendance/audit.
 import { useEffect, useMemo, useState } from "react";
 import { Link as RouterLink, useSearchParams } from "react-router-dom";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import ButtonBase from "@mui/material/ButtonBase";
-import Link from "@mui/material/Link";
-import Table from "@mui/material/Table";
-import TableBody from "@mui/material/TableBody";
-import TableCell from "@mui/material/TableCell";
-import TableHead from "@mui/material/TableHead";
-import TableRow from "@mui/material/TableRow";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { Lock } from "lucide-react";
-import PageHeader from "../../components/PageHeader";
-import EmptyState from "../../components/EmptyState";
-import StatusChip from "../../components/StatusChip";
-import PenTick from "../../components/PenTick";
-import { CardLegend, Hole } from "../../components/AttendanceCard";
-import DataTable, { CellStack } from "../../components/DataTable";
-import { BatchLabel } from "../../components/Chips";
-import { Async, LoadingRows } from "../../components/States";
-import { ListCard } from "../../components/ListCard";
-import { BatchSelect, FilterBar, MonthStepper, Segmented } from "../../components/Pickers";
+import { ArrowRight } from "lucide-react";
+import PageHeader from "../../ui/PageHeader";
+import DataTable from "../../ui/DataTable";
+import Sheet from "../../ui/Sheet";
+import PhaseMark from "../../ui/PhaseMark";
+import { LockedTag } from "../../ui/Cards";
+import { Segmented, SegTabs } from "../../ui/Controls";
+import { DatePill, DropdownPill, Icon, Initials, Pill, SectionHead, StatusText, Tag } from "../../ui/bits";
+import { EmptyLine, EmptyState, ErrorState, TableSkeleton } from "../../ui/States";
+import { useMode } from "../../ui/useMode";
 import { useApi } from "../../lib/useApi";
 import { api } from "../../lib/api";
 import { useAction } from "../../lib/toast";
-import { monthLabel, nice, thisMonth, todayIso, whenIst } from "../../lib/dates";
-import { countsText, pct } from "../../lib/labels";
+import { dayIst, monthLabel, nice, serverTime, shiftMonth, thisMonth, timeIst, todayIso, whenIst } from "../../lib/dates";
+import { pct } from "../../lib/labels";
+import { plural } from "./_parts/bits";
 
-const STATUS_OPTS = [
-  { key: "PRESENT", tone: "present", label: "Present" },
-  { key: "LATE", tone: "late", label: "Late" },
-  { key: "ABSENT", tone: "absent", label: "Absent" },
-];
+const WORD = { PRESENT: "Present", LATE: "Late", ABSENT: "Absent", ON_LEAVE: "On leave" };
+const DAY_MARK = { Present: "present", Late: "late", Absent: "absent", "On leave": "leave", "Not marked yet": "waiting", "Leave pending": "waiting" };
 
-const MARK_WORD = { PRESENT: "Present", LATE: "Late", ABSENT: "Absent", ON_LEAVE: "On leave" };
-
-// One learner's mark: three labelled segments on a sunken pill track. The chosen one takes its
-// status tint (present also shows the pen tick). Words, never letter codes.
-function MarkPicker({ learnerName, value, onChange }) {
-  return (
-    <Box
-      role="radiogroup"
-      aria-label={`Mark for ${learnerName}`}
-      sx={(t) => ({ display: "inline-flex", p: "3px", gap: "2px", borderRadius: `${t.radius.round}px`, bgcolor: t.tokens.sunken, maxWidth: "100%" })}
-    >
-      {STATUS_OPTS.map((opt) => {
-        const active = value === opt.key;
-        return (
-          <ButtonBase
-            key={opt.key}
-            role="radio"
-            aria-checked={active}
-            onClick={() => onChange(opt.key)}
-            sx={(t) => {
-              const s = t.palette.status[opt.tone];
-              return {
-                flex: 1,
-                minHeight: { xs: 44, lg: 34 },
-                px: { xs: 3, lg: 3.5 },
-                gap: 1,
-                borderRadius: `${t.radius.round}px`,
-                ...t.typography.subtitle2,
-                whiteSpace: "nowrap",
-                bgcolor: active ? s.tint : "transparent",
-                color: active ? s.ink : t.tokens.text2,
-                boxShadow: active ? `inset 0 0 0 1px ${s.ink}` : "none",
-                transition: `background-color ${t.motion.fast}ms ${t.motion.ease}, color ${t.motion.fast}ms ${t.motion.ease}`,
-                "@media (hover: hover)": { "&:hover": { color: active ? s.ink : t.tokens.text } },
-                "&.Mui-focusVisible": { outlineOffset: 1 },
-              };
-            }}
-          >
-            {opt.key === "PRESENT" && active && <PenTick size={14} color="currentColor" />}
-            {opt.label}
-          </ButtonBase>
-        );
-      })}
-    </Box>
-  );
-}
-
-function SummaryLine({ label, value }) {
-  return (
-    <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 3 }}>
-      <Typography variant="body1" color="text.secondary">
-        {label}
-      </Typography>
-      <Typography variant="body1" sx={{ fontWeight: 500, fontVariantNumeric: "tabular-nums" }}>
-        {value}
-      </Typography>
-    </Box>
-  );
-}
-
-function DayRegister({ batch, date, batchObj }) {
-  const state = useApi(batch ? "/api/attendance/roster" : null, { batch_id: batch, date });
-  const [draft, setDraft] = useState({});
+/** "Correct attendance": old → new (P/L/A) and a required reason. */
+function CorrectSheet({ fix, batchName, date, onClose, onSaved }) {
+  const [to, setTo] = useState(null);
   const [reason, setReason] = useState("");
-  const [reasonErr, setReasonErr] = useState(null);
   const { busy, run } = useAction();
-
   useEffect(() => {
-    if (!state.data?.rows) return;
-    const next = {};
-    for (const r of state.data.rows) {
-      if (!r.approved_leave_id && r.status && r.status !== "ON_LEAVE") next[r.learner_id] = r.status;
+    if (fix) {
+      setTo(fix.to);
+      setReason("");
     }
-    setDraft(next);
-    setReason("");
-    setReasonErr(null);
-  }, [state.data]);
-
-  const rows = state.data?.rows || [];
-  const editable = rows.filter((r) => !r.approved_leave_id);
-  const unmarked = editable.filter((r) => !draft[r.learner_id]);
-  const changedExisting = editable.some((r) => r.status && draft[r.learner_id] && draft[r.learner_id] !== r.status);
-  const closedBatch = batchObj && batchObj.status !== "ACTIVE";
-  const needsReason = changedExisting || closedBatch;
-  const count = (k) => editable.filter((r) => draft[r.learner_id] === k).length;
-
-  const markRestPresent = () => {
-    setDraft((prev) => {
-      const next = { ...prev };
-      for (const r of editable) {
-        if (!next[r.learner_id]) next[r.learner_id] = "PRESENT";
-      }
-      return next;
-    });
-  };
-
+  }, [fix]);
+  if (!fix) return null;
+  const ok = reason.trim().length >= 3 && to && to !== fix.row.status;
   const save = async () => {
-    const entries = editable
-      .filter((r) => draft[r.learner_id])
-      .map((r) => ({ learner_id: r.learner_id, status: draft[r.learner_id] }));
-    if (!entries.length) return setReasonErr("Mark at least one learner before saving.");
-    if (needsReason && reason.trim().length < 2) {
-      return setReasonErr("Say why you're changing it. The reason goes into the audit log.");
-    }
-    setReasonErr(null);
     const res = await run(
-      () =>
-        api("/api/attendance/mark", {
-          method: "POST",
-          body: { batch_id: Number(batch), date, entries, reason: reason.trim() || null },
-        }),
-      "Register saved",
+      () => api("/api/attendance/mark", { method: "POST", body: { batch_id: fix.batchId, date, entries: [{ learner_id: fix.row.learner_id, status: to }], reason: reason.trim() } }),
+      `${fix.row.full_name}: ${WORD[fix.row.status]} → ${WORD[to]}`,
     );
-    if (res.ok) state.reload();
+    if (res.ok) onSaved();
   };
-
   return (
-    <Async state={state} loading={<LoadingRows rows={8} height={56} label="Loading the register" />}>
-      {(roster) => {
-        if (roster.is_future || !roster.is_working_day) {
-          return (
-            <EmptyState>
-              {roster.is_future
-                ? "This day hasn't happened yet. Its register opens on the day."
-                : "This isn't a class day for this batch, so there's no register. Pick another day."}
-            </EmptyState>
-          );
-        }
-        if (!roster.rows.length) {
-          return (
-            <EmptyState action={{ label: "Add learners", component: RouterLink, to: `/admin/learners?batch=${batch}` }}>
-              No active learners were in this batch on {nice(date)}. Learners you add to it will appear here.
-            </EmptyState>
-          );
-        }
-        return (
-          <Box
-            sx={{
-              display: "grid",
-              gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 1fr) 320px" },
-              columnGap: 8,
-              rowGap: 5,
-              alignItems: "start",
-            }}
-          >
-            <ListCard aria-label={`Register for ${nice(date)}`}>
-              {roster.rows.map((r) => (
-                <Box
-                  component="li"
-                  key={r.learner_id}
-                  sx={{
-                    display: "flex",
-                    flexWrap: "wrap",
-                    alignItems: "center",
-                    columnGap: 4,
-                    rowGap: 2,
-                    px: 4,
-                    py: { xs: 3, lg: 2 },
-                    minHeight: { xs: 56, lg: 48 },
-                  }}
-                >
-                  <Box sx={{ flex: "1 1 160px", minWidth: 0 }}>
-                    <Typography variant="body1" sx={{ fontWeight: 500, overflowWrap: "anywhere" }}>
-                      {r.full_name}
-                    </Typography>
-                    <Typography variant="body2" color="text.secondary">
-                      {[r.learner_code, r.half_day_leave && "Half-day leave", r.pending_leave_id && !r.approved_leave_id && "Leave waiting"]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </Typography>
-                  </Box>
-                  {r.approved_leave_id ? (
-                    <Box sx={{ display: "flex", alignItems: "center", gap: 2, color: "text.secondary" }}>
-                      <Lock size={16} strokeWidth={1.5} aria-hidden />
-                      <StatusChip status="ON_LEAVE" size="small" />
-                      <Link component={RouterLink} to="/admin/leaves?view=decided" variant="body2" color="text.secondary" sx={{ minHeight: 44, display: "inline-flex", alignItems: "center" }}>
-                        Revoke leave to change
-                      </Link>
-                    </Box>
-                  ) : (
-                    <Box sx={{ flex: { xs: "1 1 100%", sm: "0 0 auto" } }}>
-                      <MarkPicker
-                        learnerName={r.full_name}
-                        value={draft[r.learner_id] || ""}
-                        onChange={(v) => setDraft((prev) => ({ ...prev, [r.learner_id]: v }))}
-                      />
-                    </Box>
-                  )}
-                </Box>
-              ))}
-            </ListCard>
-
-            <Box
-              sx={(t) => ({
-                bgcolor: "background.paper",
-                border: `1px solid ${t.palette.divider}`,
-                borderRadius: `${t.radius.card}px`,
-                p: 5,
-                display: "flex",
-                flexDirection: "column",
-                gap: 4,
-                [t.breakpoints.up("lg")]: { position: "sticky", top: 24 },
-              })}
-            >
-              <Box>
-                <Typography variant="h3" component="h2">
-                  {nice(date)}
-                </Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                  {roster.already_submitted ? "Submitted" : "Not submitted yet"} · late after {roster.late_after}
-                </Typography>
-              </Box>
-              <Box sx={{ display: "flex", flexDirection: "column", gap: 1 }}>
-                <SummaryLine label="Present" value={count("PRESENT")} />
-                <SummaryLine label="Late" value={count("LATE")} />
-                <SummaryLine label="Absent" value={count("ABSENT")} />
-                {rows.length > editable.length && <SummaryLine label="On approved leave" value={rows.length - editable.length} />}
-                {unmarked.length > 0 && <SummaryLine label="Not marked" value={unmarked.length} />}
-              </Box>
-              {unmarked.length > 0 && (
-                <Button variant="outlined" onClick={markRestPresent}>
-                  Mark the other {unmarked.length} present
-                </Button>
-              )}
-              <TextField
-                label={needsReason ? "Why the change" : "Note (optional)"}
-                value={reason}
-                onChange={(e) => {
-                  setReason(e.target.value);
-                  setReasonErr(null);
-                }}
-                multiline
-                minRows={2}
-                fullWidth
-                error={Boolean(reasonErr)}
-                helperText={reasonErr || (needsReason ? "Needed when you change a saved mark or a closed batch. It goes into the audit log." : undefined)}
-                slotProps={{ htmlInput: { maxLength: 500 } }}
-              />
-              <Button variant="contained" onClick={save} disabled={busy} fullWidth>
-                {busy ? "Saving…" : "Save register"}
-              </Button>
-            </Box>
-          </Box>
-        );
-      }}
-    </Async>
-  );
-}
-
-function ByLearner({ batch, month }) {
-  const state = useApi(batch ? "/api/reports/monthly" : null, { batch_id: batch, month });
-  return (
-    <Async state={state} loading={<LoadingRows rows={8} height={56} label="Loading the month" />}>
-      {(rep) =>
-        !rep.learners.length ? (
-          <EmptyState>Learners in this batch will appear here with their month's totals.</EmptyState>
-        ) : (
-          <DataTable
-            label={`Attendance by learner, ${monthLabel(month)}`}
-            rows={rep.learners}
-            rowKey={(l) => l.learner_id}
-            columns={[
-              { key: "name", label: "Learner", render: (l) => <CellStack primary={l.full_name} secondary={l.learner_code} /> },
-              { key: "present", label: "Present", align: "right", render: (l) => l.summary.present },
-              { key: "late", label: "Late", align: "right", render: (l) => l.summary.late },
-              { key: "absent", label: "Absent", align: "right", render: (l) => l.summary.absent },
-              { key: "leave", label: "On leave", align: "right", render: (l) => l.summary.on_leave },
-              { key: "pct", label: "Attendance", align: "right", render: (l) => <Box component="span" sx={{ fontWeight: 600 }}>{pct(l.summary.percentage)}</Box> },
-            ]}
-            card={(l) => ({
-              primary: l.full_name,
-              secondary: countsText({ ...l.summary, on_leave: l.summary.on_leave }),
-              end: (
-                <Typography variant="subtitle1" component="span" sx={{ fontVariantNumeric: "tabular-nums" }}>
-                  {pct(l.summary.percentage)}
-                </Typography>
-              ),
-            })}
-          />
-        )
-      }
-    </Async>
-  );
-}
-
-const CELL_KIND = {
-  Present: "present",
-  Late: "late",
-  Absent: "absent",
-  "On leave": "leave",
-  "Not marked yet": "open",
-  "Leave pending": "open",
-};
-
-function ByMonthGrid({ batch, month, onPickDate }) {
-  const state = useApi(batch ? "/api/reports/monthly" : null, { batch_id: batch, month });
-  return (
-    <Async state={state} loading={<LoadingRows rows={6} />}>
-      {(rep) => {
-        if (!rep.class_days.length) return <EmptyState>Class days up to today will appear here as a grid, one column per day. This month has none yet.</EmptyState>;
-        if (!rep.learners.length) return <EmptyState>Learners in this batch will appear here, one row each.</EmptyState>;
-        return (
+    <Sheet open onClose={onClose} title="Correct attendance" width={460} actions={<Button disabled={busy || !ok} onClick={save}>{busy ? "Saving…" : "Save correction"}</Button>}>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 3 }}>
+        <Initials name={fix.row.full_name} size={40} />
+        <Box sx={{ minWidth: 0 }}>
+          <Typography sx={{ fontSize: 15, fontWeight: 700 }}>{fix.row.full_name}</Typography>
+          <Typography variant="caption" component="p">
+            {batchName} · {nice(date)}
+          </Typography>
+        </Box>
+      </Box>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 2.5, mt: 4.5 }}>
+        <Typography sx={{ fontSize: 14, color: "muted" }}>{WORD[fix.row.status]}</Typography>
+        <Icon as={ArrowRight} size={16} color="currentColor" />
+        <Segmented words value={to} onChange={setTo} name={fix.row.full_name} />
+      </Box>
+      <TextField
+        label={
           <>
-          <Box
-            sx={(t) => ({
-              bgcolor: "background.paper",
-              border: `1px solid ${t.palette.divider}`,
-              borderRadius: `${t.radius.card}px`,
-              overflowX: "auto",
-            })}
-          >
-            <Table size="small">
-              <TableHead>
-                <TableRow>
-                  <TableCell sx={{ position: "sticky", left: 0, bgcolor: "background.paper", zIndex: 1, minWidth: 150 }}>
-                    Learner
-                  </TableCell>
-                  {rep.class_days.map((d) => (
-                    <TableCell key={d} align="center" sx={{ px: 1.5, minWidth: 34 }}>
-                      <ButtonBase
-                        onClick={() => onPickDate(d)}
-                        aria-label={`Open register for ${nice(d)}`}
-                        sx={(t) => ({ minWidth: 28, minHeight: 28, borderRadius: `${t.radius.round}px`, fontVariantNumeric: "tabular-nums", ...t.typography.caption, "&:hover": { bgcolor: "action.hover" } })}
-                      >
-                        {Number(d.slice(8))}
-                      </ButtonBase>
-                    </TableCell>
-                  ))}
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {rep.learners.map((l) => (
-                  <TableRow key={l.learner_id}>
-                    <TableCell sx={{ position: "sticky", left: 0, bgcolor: "background.paper", zIndex: 1, fontWeight: 500, whiteSpace: "nowrap" }}>
-                      {l.full_name}
-                    </TableCell>
-                    {rep.class_days.map((d) => {
-                      const label = l.days[d];
-                      const kind = CELL_KIND[label];
-                      return (
-                        <TableCell key={d} align="center" sx={{ px: 1 }}>
-                          <ButtonBase
-                            onClick={() => onPickDate(d)}
-                            aria-label={`${l.full_name}, ${nice(d)}: ${label}`}
-                            sx={{ width: 32, height: 32, borderRadius: "50%", display: "inline-grid", placeItems: "center" }}
-                          >
-                            {kind ? <Hole kind={kind} size={18} /> : <Typography variant="caption" color="text.secondary">–</Typography>}
-                          </ButtonBase>
-                        </TableCell>
-                      );
-                    })}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </Box>
-          <Box sx={{ mt: 4 }}>
-            <CardLegend />
-          </Box>
+            Reason <Box component="span" sx={{ color: "warnText" }}>*</Box>
           </>
-        );
-      }}
-    </Async>
+        }
+        value={reason}
+        onChange={(e) => setReason(e.target.value)}
+        placeholder="e.g. Trainer request: came at 10:05, marked absent by mistake"
+        multiline
+        minRows={3}
+        fullWidth
+        slotProps={{ htmlInput: { maxLength: 500, "aria-required": true } }}
+        helperText="Saved to the audit log with your name and the time."
+        sx={{ mt: 5, "& .MuiInputLabel-root": { color: "ink", fontWeight: 700, fontSize: 14 } }}
+      />
+    </Sheet>
   );
 }
 
-function AuditTab({ batch }) {
-  const state = useApi("/api/attendance/audit", { batch_id: batch || undefined });
-  const change = (a) =>
-    a.old_status ? `${MARK_WORD[a.old_status] || a.old_status} → ${MARK_WORD[a.new_status] || "Cleared"}` : `Marked ${(MARK_WORD[a.new_status] || "").toLowerCase()}`;
+/** One audit entry as a card: learner · day, old → new, "reason" · by who, when. */
+function AuditCard({ a }) {
   return (
-    <Async state={state} loading={<LoadingRows rows={6} height={64} label="Loading the audit log" />}>
-      {(rows) =>
-        !rows.length ? (
-          <EmptyState>Every change to a saved mark will appear here: who changed it, when, and why.</EmptyState>
+    <Box sx={(t) => ({ border: `1px solid ${t.colors.line}`, borderRadius: "18px", px: 4, py: 3.5 })}>
+      <Box sx={{ display: "flex", justifyContent: "space-between", gap: 2 }}>
+        <Typography sx={{ fontSize: 13, fontWeight: 700, minWidth: 0 }} noWrap>
+          {a.learner_name} · {nice(a.date)}
+        </Typography>
+        <Typography sx={{ fontSize: 12, color: "muted", flex: "none" }}>{whenIst(a.changed_at)}</Typography>
+      </Box>
+      <Typography sx={{ fontSize: 13, fontWeight: 600, mt: 0.5 }}>
+        {a.old_status ? (
+          <>
+            <Box component="span" sx={{ color: "muted", textDecoration: "line-through", fontWeight: 500 }}>
+              {WORD[a.old_status]}
+            </Box>{" "}
+            → {WORD[a.new_status] || "Cleared"}
+          </>
         ) : (
-          <DataTable
-            label="Audit log"
-            rows={rows}
-            rowKey={(a) => a.id}
-            columns={[
-              { key: "when", label: "When", nowrap: true, render: (a) => whenIst(a.changed_at) },
-              { key: "who", label: "Learner and day", render: (a) => <CellStack primary={a.learner_name} secondary={nice(a.date)} /> },
-              { key: "batch", label: "Batch", render: (a) => <BatchLabel batchId={a.batch_id} name={a.batch_name} /> },
-              { key: "change", label: "Change", nowrap: true, render: change },
-              { key: "reason", label: "Reason", render: (a) => (a.reason ? `“${a.reason}”` : <Box component="span" sx={{ color: "text.secondary" }}>–</Box>) },
-              { key: "by", label: "By", render: (a) => a.changed_by_name || "System" },
-            ]}
-            card={(a) => ({
-              primary: `${a.learner_name} · ${nice(a.date)}`,
-              secondary: (
-                <>
-                  <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-                    {change(a)} · {a.changed_by_name || "System"} · {whenIst(a.changed_at)}
-                  </Typography>
-                  {a.reason && (
-                    <Typography variant="body2" color="text.secondary" sx={{ textWrap: "pretty" }}>
-                      “{a.reason}”
-                    </Typography>
-                  )}
-                </>
+          `Marked ${(WORD[a.new_status] || "").toLowerCase()}`
+        )}
+      </Typography>
+      <Typography sx={{ fontSize: 12, color: "muted2", mt: 0.5, overflowWrap: "anywhere" }}>
+        {a.reason ? `“${a.reason}” · ` : ""}by {a.changed_by_name || "System"}
+      </Typography>
+    </Box>
+  );
+}
+
+function ByDay({ batch, batchObj, date, onAudit }) {
+  const mode = useMode();
+  const roster = useApi(batch ? "/api/attendance/roster" : null, { batch_id: batch, date });
+  const audit = useApi(batch ? "/api/attendance/audit" : null, { batch_id: batch });
+  const [draft, setDraft] = useState({});
+  const [fix, setFix] = useState(null);
+  const [closedReason, setClosedReason] = useState(false);
+  const { busy, run } = useAction();
+  useEffect(() => setDraft({}), [roster.data]);
+
+  if (roster.error) return <ErrorState error={roster.error} onRetry={roster.reload} />;
+  if (!roster.data) return <TableSkeleton rows={6} />;
+  const r = roster.data;
+  if (r.is_future) return <EmptyState title="Not yet">This day hasn&apos;t happened yet. Its register opens on the day.</EmptyState>;
+  if (!r.is_working_day) return <EmptyState title="No class that day">It isn&apos;t a class day for this batch, so there&apos;s no register. Pick another day.</EmptyState>;
+  if (!r.rows.length)
+    return (
+      <EmptyState title="No learners" action={{ label: "Add learners", to: `/admin/learners?batch=${batch}` }}>
+        No active learners were in this batch on {nice(date)}.
+      </EmptyState>
+    );
+
+  const closed = batchObj && batchObj.status !== "ACTIVE";
+  const windowClosed = todayIso() > r.trainer_edit_deadline;
+  const open = r.rows.filter((x) => !x.approved_leave_id && !x.status);
+  const pending = Object.keys(draft).length;
+  const saveMarks = async (reason) => {
+    const entries = Object.entries(draft).map(([id, status]) => ({ learner_id: Number(id), status }));
+    const res = await run(() => api("/api/attendance/mark", { method: "POST", body: { batch_id: Number(batch), date, entries, reason: reason || null } }), `${plural(entries.length, "mark")} saved`);
+    if (res.ok) {
+      setClosedReason(false);
+      roster.reload();
+      audit.reload();
+    }
+  };
+  const recent = (audit.data || []).slice(0, mode === "desk" ? 4 : 3);
+
+  const table = (
+    <Box component="section" aria-labelledby="day-h" sx={{ minWidth: 0 }}>
+      <SectionHead title={`${nice(date, { weekday: "short", day: "numeric", month: "short" })} · ${plural(r.rows.length, "learner")}`} id="day-h">
+        {closed ? (
+          <Tag tone="stone">Batch closed · admin only</Tag>
+        ) : windowClosed ? (
+          <Tag tone="stone">Edit window closed · admin only</Tag>
+        ) : (
+          <Tag tone="mint">Trainers can edit until {nice(r.trainer_edit_deadline)}</Tag>
+        )}
+      </SectionHead>
+      {open.length > 0 && (
+        <Box sx={(t) => ({ bgcolor: "butter", borderRadius: `${t.radii.banner}px`, px: 4, py: 2.5, mb: 3, display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap" })}>
+          <Typography sx={{ fontSize: 13, fontWeight: 700, flex: "1 1 auto" }}>
+            {pending ? `${plural(pending, "mark")} to save` : `${plural(open.length, "learner")} not marked`}
+          </Typography>
+          <Pill height={32} onClick={() => setDraft((d) => ({ ...Object.fromEntries(open.map((x) => [x.learner_id, "PRESENT"])), ...d }))} sx={{ fontSize: 12 }}>
+            Mark the rest present
+          </Pill>
+          <Pill dark height={32} disabled={!pending || busy} onClick={() => (closed ? setClosedReason(true) : saveMarks(null))} sx={{ fontSize: 12 }}>
+            {busy ? "Saving…" : "Save marks"}
+          </Pill>
+        </Box>
+      )}
+      <DataTable
+        label={`Register for ${nice(date)}`}
+        rows={r.rows}
+        rowKey={(x) => x.learner_id}
+        lead={(x) => ({ name: x.full_name, title: x.full_name, sub: [x.learner_code, x.half_day_leave && "half-day leave", x.pending_leave_id && !x.approved_leave_id && "leave waiting"].filter(Boolean).join(" · ") })}
+        leadLabel="Learner"
+        leadWidth="1.4fr"
+        trail="status"
+        phoneExtra={(x) =>
+          x.approved_leave_id ? null : (
+            <Box sx={{ pl: 11.5, pt: 1.5 }}>
+              <Typography variant="caption">{x.status ? `${x.saved_by_name ? `${x.saved_by_name} · ` : ""}${x.saved_at ? whenIst(x.saved_at) : ""}` : "Not marked"}</Typography>
+            </Box>
+          )
+        }
+        columns={[
+          {
+            key: "status",
+            label: "Status",
+            width: "1.1fr",
+            render: (x) =>
+              x.approved_leave_id ? (
+                <LockedTag />
+              ) : (
+                <Segmented
+                  words={mode === "desk"}
+                  name={x.full_name}
+                  value={draft[x.learner_id] || x.status}
+                  onChange={(v) => (x.status ? setFix({ row: x, to: v, batchId: Number(batch) }) : setDraft((d) => ({ ...d, [x.learner_id]: v })))}
+                />
               ),
-            })}
-          />
-        )
-      }
-    </Async>
+          },
+          {
+            key: "note",
+            label: "Note",
+            width: "1fr",
+            hide: "hybrid",
+            render: (x) =>
+              x.approved_leave_id ? (
+                <Typography component={RouterLink} to="/admin/leaves?status=APPROVED" sx={{ fontSize: 13, color: "muted", textDecoration: "underline", textDecorationColor: "transparent", "&:hover": { textDecorationColor: "currentColor" } }}>
+                  Revoke the leave to change it
+                </Typography>
+              ) : x.status ? (
+                <Typography sx={{ fontSize: 13, color: "muted" }} noWrap>
+                  {x.saved_by_name || "Saved"}
+                  {x.saved_at ? ` · ${dayIst(x.saved_at) === date ? timeIst(serverTime(x.saved_at)) : whenIst(x.saved_at)}` : ""}
+                </Typography>
+              ) : (
+                <StatusText tone="late" sx={{ fontSize: 13 }}>
+                  {draft[x.learner_id] ? "Not saved yet" : "Not marked"}
+                </StatusText>
+              ),
+          },
+        ]}
+      />
+    </Box>
+  );
+
+  const side = (
+    <Box component="section" aria-labelledby="aud-h" sx={{ minWidth: 0 }}>
+      <SectionHead title="Audit log" id="aud-h">
+        <ButtonBase onClick={onAudit} sx={{ fontSize: 13, color: "muted", borderRadius: 999, px: 1, minHeight: 32 }}>
+          before → after
+        </ButtonBase>
+      </SectionHead>
+      {audit.data && !recent.length ? (
+        <EmptyLine>Every change to a saved mark shows here: who, when and why.</EmptyLine>
+      ) : (
+        <Box sx={{ display: "flex", flexDirection: "column", gap: 2.5 }}>
+          {recent.map((a) => (
+            <AuditCard key={a.id} a={a} />
+          ))}
+          {(audit.data || []).length > recent.length && (
+            <Pill onClick={onAudit} sx={{ alignSelf: "flex-start" }}>
+              See all {audit.data.length}
+            </Pill>
+          )}
+        </Box>
+      )}
+    </Box>
+  );
+
+  return (
+    <>
+      <Box sx={{ display: "grid", gap: 7, alignItems: "start", gridTemplateColumns: "minmax(0, 1fr)", "@container (min-width: 1000px)": { gridTemplateColumns: "minmax(0, 1fr) minmax(320px, 0.55fr)" } }}>
+        {table}
+        {side}
+      </Box>
+      <CorrectSheet
+        fix={fix}
+        batchName={r.batch_name}
+        date={date}
+        onClose={() => setFix(null)}
+        onSaved={() => {
+          setFix(null);
+          roster.reload();
+          audit.reload();
+        }}
+      />
+      <ReasonSheet open={closedReason} onClose={() => setClosedReason(false)} busy={busy} onSave={saveMarks} />
+    </>
+  );
+}
+
+/** Marking a closed batch also needs a reason (it goes to the audit log). */
+function ReasonSheet({ open, onClose, onSave, busy }) {
+  const [reason, setReason] = useState("");
+  useEffect(() => setReason(""), [open]);
+  return (
+    <Sheet open={open} onClose={onClose} title="Why mark a closed batch?" width={460} actions={<Button disabled={busy || reason.trim().length < 3} onClick={() => onSave(reason.trim())}>{busy ? "Saving…" : "Save marks"}</Button>}>
+      <TextField label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} multiline minRows={3} fullWidth helperText="Saved to the audit log with your name and the time." />
+    </Sheet>
+  );
+}
+
+function ByLearner({ rep, q }) {
+  const needle = q.trim().toLowerCase();
+  const rows = rep.learners.filter((l) => !needle || l.full_name.toLowerCase().includes(needle));
+  return (
+    <DataTable
+      label={`Attendance by learner, ${monthLabel(rep.month)}`}
+      rows={rows}
+      rowKey={(l) => l.learner_id}
+      lead={(l) => ({ name: l.full_name, title: l.full_name, sub: l.learner_code, muted: !l.is_active })}
+      leadLabel="Learner"
+      leadWidth="1.6fr"
+      trail="pct"
+      columns={[
+        { key: "p", label: "Present", width: "0.6fr", render: (l) => l.summary.present },
+        { key: "l", label: "Late", width: "0.6fr", render: (l) => l.summary.late },
+        { key: "a", label: "Absent", width: "0.6fr", render: (l) => l.summary.absent },
+        { key: "lv", label: "On leave", width: "0.6fr", hide: "hybrid", render: (l) => l.summary.on_leave },
+        { key: "pct", label: "Attendance", width: "0.7fr", render: (l) => <Box component="span" sx={{ fontWeight: 700 }}>{pct(l.summary.percentage)}</Box> },
+      ]}
+      empty={<EmptyLine>{needle ? "No learner matches that name." : "Learners in this batch show here with their month's totals."}</EmptyLine>}
+    />
+  );
+}
+
+function ByMonth({ rep, q, onPickDate }) {
+  const needle = q.trim().toLowerCase();
+  const learners = rep.learners.filter((l) => !needle || l.full_name.toLowerCase().includes(needle));
+  if (!rep.class_days.length) return <EmptyLine>Class days up to today show here, one column per day. This month has none yet.</EmptyLine>;
+  const days = rep.class_days.map(String);
+  const grid = `minmax(150px, 260px) repeat(${days.length}, 36px)`;
+  return (
+    <>
+      <Box sx={{ overflowX: "auto", pb: 2 }}>
+        <Box role="table" aria-label={`Marks for ${monthLabel(rep.month)}`} sx={{ minWidth: "fit-content" }}>
+          <Box role="row" sx={{ display: "grid", gridTemplateColumns: grid, alignItems: "center", mb: 1.5 }}>
+            <Typography role="columnheader" variant="caption" sx={{ position: "sticky", left: 0, bgcolor: "paper", zIndex: 1 }}>
+              Learner
+            </Typography>
+            {days.map((d) => (
+              <ButtonBase key={d} role="columnheader" onClick={() => onPickDate(d)} aria-label={`Open ${nice(d)}`} sx={{ fontSize: 12, color: "muted", height: 28, borderRadius: 999, "&:hover": { bgcolor: "stone" } }}>
+                {Number(d.slice(8))}
+              </ButtonBase>
+            ))}
+          </Box>
+          {learners.map((l) => (
+            <Box role="row" key={l.learner_id} sx={(t) => ({ display: "grid", gridTemplateColumns: grid, alignItems: "center", minHeight: 44, borderBottom: `1px solid ${t.colors.line2}` })}>
+              <Typography role="cell" noWrap sx={{ fontSize: 14, fontWeight: 600, position: "sticky", left: 0, bgcolor: "paper", zIndex: 1, pr: 2 }}>
+                {l.full_name}
+              </Typography>
+              {days.map((d) => {
+                const label = l.days[d];
+                return (
+                  <Box role="cell" key={d} sx={{ display: "grid", placeItems: "center" }} title={`${nice(d)}: ${label}`}>
+                    {DAY_MARK[label] ? <PhaseMark kind={DAY_MARK[label]} size={16} title={`${nice(d)}: ${label}`} /> : <Typography sx={{ fontSize: 12, color: "placeholder" }}>–</Typography>}
+                  </Box>
+                );
+              })}
+            </Box>
+          ))}
+        </Box>
+      </Box>
+      <Box sx={{ display: "flex", gap: 4, flexWrap: "wrap", mt: 3, fontSize: 12, color: "muted2" }}>
+        {[["present", "Present"], ["late", "Late"], ["absent", "Absent"], ["leave", "On leave"], ["waiting", "Not marked"]].map(([k, w]) => (
+          <Box key={k} component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 1.25 }}>
+            <PhaseMark kind={k} size={14} />
+            {w}
+          </Box>
+        ))}
+      </Box>
+    </>
+  );
+}
+
+function AuditLog({ batch, q }) {
+  const state = useApi("/api/attendance/audit", { batch_id: batch || undefined });
+  if (state.error) return <ErrorState error={state.error} onRetry={state.reload} />;
+  const needle = q.trim().toLowerCase();
+  const rows = (state.data || []).filter((a) => !needle || `${a.learner_name} ${a.reason || ""} ${a.changed_by_name || ""}`.toLowerCase().includes(needle));
+  return (
+    <DataTable
+      label="Audit log"
+      loading={!state.data}
+      rows={rows}
+      rowKey={(a) => a.id}
+      lead={(a) => ({ name: a.learner_name, title: a.learner_name, sub: `${nice(a.date)} · ${a.batch_name}` })}
+      leadLabel="Learner and day"
+      leadWidth="1.4fr"
+      trail="change"
+      phoneExtra={(a) => (
+        <Typography sx={{ pl: 11.5, fontSize: 12, color: "muted2", overflowWrap: "anywhere" }}>
+          {a.reason ? `“${a.reason}” · ` : ""}
+          {a.changed_by_name || "System"} · {whenIst(a.changed_at)}
+        </Typography>
+      )}
+      columns={[
+        {
+          key: "change",
+          label: "Before → after",
+          width: "1fr",
+          render: (a) => (
+            <Box component="span" sx={{ fontWeight: 600, fontSize: 13, whiteSpace: "nowrap" }}>
+              {a.old_status ? (
+                <>
+                  <Box component="span" sx={{ color: "muted", textDecoration: "line-through", fontWeight: 500 }}>
+                    {WORD[a.old_status]}
+                  </Box>{" "}
+                  → {WORD[a.new_status] || "Cleared"}
+                </>
+              ) : (
+                `Marked ${(WORD[a.new_status] || "").toLowerCase()}`
+              )}
+            </Box>
+          ),
+        },
+        { key: "reason", label: "Reason", width: "1.5fr", hide: "hybrid", render: (a) => (a.reason ? <Box component="span" sx={{ fontSize: 13, color: "muted2" }}>“{a.reason}”</Box> : "–") },
+        { key: "by", label: "By", width: "0.8fr", render: (a) => a.changed_by_name || "System" },
+        { key: "when", label: "When", width: "0.8fr", hide: "hybrid", render: (a) => <Box component="span" sx={{ fontSize: 13, color: "muted" }}>{whenIst(a.changed_at)}</Box> },
+      ]}
+      empty={<EmptyLine>{needle ? "Nothing in the log matches that." : "Every change to a saved mark shows here: who changed it, when, and why."}</EmptyLine>}
+    />
+  );
+}
+
+function MonthView({ batch, month, kind, q, onPickDate }) {
+  const rep = useApi(batch ? "/api/reports/monthly" : null, { batch_id: batch, month });
+  if (rep.error) return <ErrorState error={rep.error} onRetry={rep.reload} />;
+  if (!rep.data) return <TableSkeleton rows={6} />;
+  return (
+    <Box component="section" aria-labelledby="mv-h">
+      <SectionHead title={`${monthLabel(month)} · ${pct(rep.data.totals.percentage)}`} id="mv-h" />
+      {kind === "learner" ? <ByLearner rep={rep.data} q={q} /> : <ByMonth rep={rep.data} q={q} onPickDate={onPickDate} />}
+    </Box>
   );
 }
 
 export default function AdminAttendance() {
+  const mode = useMode();
   const [params, setParams] = useSearchParams();
   const batchesState = useApi("/api/batches");
-  const batches = useMemo(() => batchesState.data || [], [batchesState.data]);
+  const batches = useMemo(() => (batchesState.data || []).filter((b) => b.status !== "INACTIVE"), [batchesState.data]);
   const tab = params.get("tab") || "day";
   const batch = params.get("batch") || (batches[0] ? String(batches[0].id) : "");
   const date = params.get("date") || todayIso();
-  const month = params.get("month") || thisMonth();
-
-  useEffect(() => {
-    document.title = "Attendance · Calibo Attendance";
-  }, []);
-
-  const set = (patch) =>
-    setParams(
-      (p) => {
-        const n = new URLSearchParams(p);
-        Object.entries(patch).forEach(([k, v]) => (v ? n.set(k, v) : n.delete(k)));
-        return n;
-      },
-      { replace: true },
-    );
-
+  const month = params.get("month") || date.slice(0, 7);
+  const [q, setQ] = useState("");
+  const set = (next) => {
+    const p = new URLSearchParams(params);
+    Object.entries(next).forEach(([k, v]) => (v ? p.set(k, v) : p.delete(k)));
+    setParams(p, { replace: true });
+  };
   const batchObj = batches.find((b) => String(b.id) === batch);
+
+  const batchPill =
+    tab === "audit" ? (
+      <DropdownPill label="Batch" value={params.get("batch") || ""} onChange={(v) => set({ batch: v })} options={[{ value: "", label: "All batches" }, ...batches.map((b) => ({ value: String(b.id), label: b.name }))]} stretch={mode === "phone"} />
+    ) : (
+      <DropdownPill label="Batch" value={batch} onChange={(v) => set({ batch: v })} options={batches.map((b) => ({ value: String(b.id), label: b.name }))} stretch={mode === "phone"} />
+    );
+  const timePill =
+    tab === "day" ? (
+      <DatePill value={date} max={todayIso()} onChange={(d) => set({ date: d === todayIso() ? "" : d })} display={nice(date)} label="Date" stretch={mode === "phone"} />
+    ) : tab === "audit" ? null : (
+      <DropdownPill label="Month" value={month} onChange={(m) => set({ month: m })} options={Array.from({ length: 12 }, (_, i) => shiftMonth(thisMonth(), -i)).map((m) => ({ value: m, label: monthLabel(m) }))} stretch={mode === "phone"} />
+    );
 
   return (
     <>
-      <PageHeader title="Attendance" />
-      <Async state={batchesState} loading={<LoadingRows rows={4} />}>
-        {() =>
-          !batches.length ? (
-            <EmptyState action={{ label: "Create a batch", component: RouterLink, to: "/admin/batches" }}>
-              Each batch's register will appear here, day by day. Start by creating a batch.
-            </EmptyState>
-          ) : (
-            <>
-              <FilterBar>
-                <Segmented
-                  label="Attendance view"
-                  value={tab}
-                  onChange={(v) => set({ tab: v === "day" ? "" : v })}
-                  options={[
-                    { value: "day", label: "By day" },
-                    { value: "learner", label: "By learner" },
-                    { value: "month", label: "By month" },
-                    { value: "audit", label: "Audit log" },
-                  ]}
-                />
-                <BatchSelect
-                  batches={batches}
-                  value={tab === "audit" ? params.get("batch") || "" : batch}
-                  onChange={(v) => set({ batch: v })}
-                  allLabel={tab === "audit" ? "All batches" : undefined}
-                  sx={{ flex: { xs: "1 1 100%", sm: "0 1 280px" } }}
-                />
-                {tab === "day" && (
-                  <TextField
-                    label="Class day"
-                    type="date"
-                    value={date}
-                    onChange={(e) => e.target.value && set({ date: e.target.value })}
-                    slotProps={{ htmlInput: { max: todayIso() } }}
-                    sx={{ flex: { xs: "1 1 100%", sm: "0 1 200px" } }}
-                  />
-                )}
-                {(tab === "learner" || tab === "month") && (
-                  <MonthStepper value={month} onChange={(m) => set({ month: m })} />
-                )}
-              </FilterBar>
-
-              {tab === "day" && <DayRegister batch={batch} date={date} batchObj={batchObj} />}
-              {tab === "learner" && <ByLearner batch={batch} month={month} />}
-              {tab === "month" && (
-                <ByMonthGrid batch={batch} month={month} onPickDate={(d) => set({ tab: "", date: d })} />
-              )}
-              {tab === "audit" && <AuditTab batch={params.get("batch") || ""} />}
-            </>
-          )
-        }
-      </Async>
+      <PageHeader
+        title="Attendance"
+        pills={batches.length ? <>{batchPill}{timePill}</> : null}
+        search={tab === "day" ? undefined : { value: q, onChange: setQ, placeholder: "Learner name", label: "Search learners" }}
+      />
+      <SegTabs
+        label="View"
+        value={tab}
+        onChange={(v) => set({ tab: v === "day" ? "" : v })}
+        options={[
+          { value: "day", label: mode === "phone" ? "Day" : "By day" },
+          { value: "learner", label: mode === "phone" ? "Learner" : "By learner" },
+          { value: "month", label: mode === "phone" ? "Month" : "By month" },
+          { value: "audit", label: mode === "phone" ? "Audit" : "Audit log" },
+        ]}
+        size={mode === "phone" ? "sm" : "md"}
+        fill={mode === "phone"}
+        sx={{ mb: { xs: 5, lg: 6 } }}
+      />
+      {batchesState.error ? (
+        <ErrorState error={batchesState.error} onRetry={batchesState.reload} />
+      ) : !batchesState.data ? (
+        <TableSkeleton rows={6} />
+      ) : !batches.length ? (
+        <EmptyState title="No batches yet" action={{ label: "Open batches", to: "/admin/batches" }}>
+          The register shows here once a batch has learners.
+        </EmptyState>
+      ) : tab === "day" ? (
+        <ByDay key={`${batch}-${date}`} batch={batch} batchObj={batchObj} date={date} onAudit={() => set({ tab: "audit" })} />
+      ) : tab === "audit" ? (
+        <AuditLog batch={params.get("batch") || ""} q={q} />
+      ) : (
+        <MonthView batch={batch} month={month} kind={tab} q={q} onPickDate={(d) => set({ tab: "", date: d })} />
+      )}
     </>
   );
 }
