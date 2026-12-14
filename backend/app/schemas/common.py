@@ -63,6 +63,8 @@ class RosterRowOut(BaseModel):
     approved_leave_id: int | None
     pending_leave_id: int | None
     half_day_leave: bool
+    saved_at: datetime | None = None
+    saved_by_name: str | None = None
 
 
 class RosterOut(BaseModel):

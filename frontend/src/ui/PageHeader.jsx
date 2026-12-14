@@ -135,8 +135,8 @@ function BellButton({ role }) {
 }
 
 /** Search that filters the screen's table: a circle that opens into a field. */
-function SearchBox({ search, mode }) {
-  const [open, setOpen] = useState(Boolean(search.value));
+function SearchBox({ search, mode, startOpen, onClose }) {
+  const [open, setOpen] = useState(Boolean(startOpen || search.value));
   const input = useRef(null);
   useEffect(() => {
     if (open) input.current?.focus();
@@ -170,6 +170,7 @@ function SearchBox({ search, mode }) {
           if (e.key === "Escape") {
             search.onChange("");
             setOpen(false);
+            onClose?.();
           }
         }}
         sx={{ flex: 1, fontSize: { xs: 16, sm: 14 }, fontWeight: 500, minWidth: 0 }}
@@ -182,6 +183,7 @@ function SearchBox({ search, mode }) {
         onClick={() => {
           search.onChange("");
           setOpen(false);
+          onClose?.();
         }}
       />
     </Box>
@@ -199,6 +201,7 @@ export default function PageHeader({ title, pills, back, search, action, hideBel
   const mode = useMode();
   const navigate = useNavigate();
   const phone = mode === "phone";
+  const [phoneSearch, setPhoneSearch] = useState(Boolean(search?.value));
   const titleEl = (
     <Typography variant="h1" sx={{ minWidth: 0, overflowWrap: "anywhere" }}>
       {title}
@@ -217,9 +220,15 @@ export default function PageHeader({ title, pills, back, search, action, hideBel
           <Typography variant="h2" component="h1" sx={{ textAlign: "center", fontSize: 19 }} noWrap>
             {title}
           </Typography>
-          <Box sx={{ justifySelf: "end" }}>{action}</Box>
+          <Box sx={{ justifySelf: "end" }}>
+            {action || (search && !phoneSearch && <CircleButton icon={Search} label={search.label || "Search"} onClick={() => setPhoneSearch(true)} />)}
+          </Box>
         </Box>
-        {search && <Box sx={{ mt: 3 }}><SearchBox search={search} mode={mode} /></Box>}
+        {search && phoneSearch && (
+          <Box sx={{ mt: 3 }}>
+            <SearchBox search={search} mode="phone" startOpen onClose={() => setPhoneSearch(false)} />
+          </Box>
+        )}
         {pills && <Box sx={{ display: "flex", gap: 1.5, mt: 3.5, "& > *": { flex: 1, minWidth: 0 } }}>{pills}</Box>}
       </Box>
     );
