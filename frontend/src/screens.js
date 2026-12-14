@@ -26,6 +26,7 @@ export const SCREENS = {
   "trainer/requests": lazy(() => import("./pages/trainer/EditRequests")),
   "trainer/reports": Reports,
   "trainer/notifications": Notifications,
+  "trainer/profile": lazy(() => import("./pages/trainer/Profile")),
   "learner/": lazy(() => import("./pages/learner/Home")),
   "learner/calendar": lazy(() => import("./pages/learner/Calendar")),
   "learner/leaves": lazy(() => import("./pages/learner/Leaves")),
