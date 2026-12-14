@@ -18,7 +18,7 @@ import { useApi } from "../../lib/useApi";
 import { hourIst, monthLabel, nice, thisMonth, todayLongIst } from "../../lib/dates";
 import { pct } from "../../lib/labels";
 import { alpha } from "@mui/material/styles";
-import { batchTone } from "../../theme";
+import { batchTone } from "../../theme.legacy";
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 // "DIET Path-1 Batch-1" wraps at spaces only, never at its hyphens.

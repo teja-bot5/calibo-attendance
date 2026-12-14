@@ -5,7 +5,7 @@
 import { useEffect } from "react";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
-import { batchTone } from "../theme";
+import { batchTone } from "../theme.legacy";
 
 export function Wordmark() {
   return (

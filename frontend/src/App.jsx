@@ -1,19 +1,15 @@
-import { Suspense, lazy, useEffect, useRef } from "react";
+import { Suspense, useEffect, useRef } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
-import AppShell from "./components/AppShell";
-import More from "./pages/More";
+import AppFrame from "./ui/AppFrame";
 import NotFound from "./pages/NotFound";
 import Login from "./pages/auth/Login";
 import ForgotPassword from "./pages/auth/ForgotPassword";
 import ResetPassword from "./pages/auth/ResetPassword";
 import ChangePassword from "./pages/auth/ChangePassword";
 import { SCREENS } from "./screens";
-import { HIDDEN, ROLES, itemsFor } from "./nav";
+import { ROLES, itemsFor } from "./nav";
 import { ROLE_PATH, homeFor, useAuth } from "./lib/auth";
 import { devSignIn, roleFromQuery } from "./lib/devRole";
-
-// Dev-only component sheet for checking the base components by eye. Not in production builds.
-const Kit = import.meta.env.DEV ? lazy(() => import("./dev/Kit")) : null;
 
 /** Dev only: ?role=trainer on any URL signs in as that role's demo account. */
 function DevRoleParam() {
@@ -61,7 +57,7 @@ function Home() {
 function AccountRoute() {
   const { user } = useAuth();
   if (user?.must_change_password) return <ChangePassword />;
-  return <AppShell role={ROLE_PATH[user.role]} />;
+  return <AppFrame role={ROLE_PATH[user.role]} />;
 }
 
 const screen = (role, item) => {
@@ -91,7 +87,7 @@ export default function App() {
             path={`/${role}`}
             element={
               <RequireAuth role={role}>
-                <AppShell role={role} />
+                <AppFrame role={role} />
               </RequireAuth>
             }
           >
@@ -103,10 +99,6 @@ export default function App() {
                 element={screen(role, item)}
               />
             ))}
-            {HIDDEN[role].map((item) => (
-              <Route key={item.path} path={`${item.path}/*`} element={screen(role, item)} />
-            ))}
-            <Route path="more" element={<More role={role} />} />
             <Route path="*" element={<NotFound role={role} />} />
           </Route>
         ))}
@@ -121,17 +113,6 @@ export default function App() {
         >
           <Route path="password" element={<ChangePassword />} />
         </Route>
-
-        {Kit && (
-          <Route
-            path="/dev/kit"
-            element={
-              <Suspense fallback={null}>
-                <Kit />
-              </Suspense>
-            }
-          />
-        )}
 
         <Route path="*" element={<Home />} />
       </Routes>

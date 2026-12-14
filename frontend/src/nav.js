@@ -1,17 +1,19 @@
-// Navigation per role (PRODUCT.md "Screens"). `tab: true` items are the phone's bottom tabs;
-// everything else sits under "More" on phone and in the sidebar on desktop.
+// Navigation per role (DESIGN.md §6).
+//   rail: true  → on the desktop rail and the 600–1023 icon rail
+//   tab: true   → one of the 4 phone tabs
+//   parent      → a screen reached from another one; that item stays active
+// Paths stay as they were: notifications already in people's inboxes link to them.
 import {
-  CalendarDays,
-  CalendarOff,
-  ChartColumn,
+  BarChart3,
+  Calendar,
+  Check,
+  CircleUserRound,
   ClipboardCheck,
-  GraduationCap,
-  History,
-  House,
   Inbox,
   Layers,
-  Presentation,
-  SlidersHorizontal,
+  LayoutGrid,
+  Leaf,
+  Settings,
   UserRound,
   Users,
 } from "lucide-react";
@@ -20,72 +22,53 @@ export const ROLES = ["admin", "trainer", "learner"];
 
 export const ROLE_LABEL = { admin: "Admin", trainer: "Trainer", learner: "Learner" };
 
-// Groups are separated by space in the sidebar, never by a label.
 export const NAV = {
-  admin: [
-    [
-      { path: "", label: "Today", icon: House, tab: true },
-      { path: "attendance", label: "Attendance", icon: ClipboardCheck, tab: true },
-      { path: "leaves", label: "Leaves", icon: CalendarOff, tab: true },
-      { path: "requests", label: "Requests", icon: Inbox },
-    ],
-    [
-      { path: "batches", label: "Batches", icon: Layers },
-      { path: "learners", label: "Learners", icon: GraduationCap },
-      { path: "trainers", label: "Trainers", icon: Presentation },
-    ],
-    [
-      { path: "reports", label: "Reports", icon: ChartColumn },
-      { path: "holidays", label: "Holidays & class days", icon: CalendarDays },
-      { path: "rules", label: "Rules", icon: SlidersHorizontal },
-    ],
-  ],
-  trainer: [
-    [
-      { path: "", label: "Today", icon: House, tab: true },
-      { path: "history", label: "History", icon: History, tab: true },
-      { path: "leaves", label: "Leaves", icon: CalendarOff, tab: true },
-    ],
-    [
-      { path: "batches", label: "My batches", icon: Users },
-      { path: "requests", label: "Edit requests", icon: Inbox },
-      { path: "reports", label: "Reports", icon: ChartColumn },
-    ],
-  ],
   learner: [
-    [
-      { path: "", label: "Home", icon: House, tab: true },
-      { path: "calendar", label: "Calendar", icon: CalendarDays, tab: true },
-      { path: "leaves", label: "Leaves", icon: CalendarOff, tab: true },
-      { path: "profile", label: "Profile", icon: UserRound, tab: true },
-    ],
+    { path: "", label: "Overview", icon: LayoutGrid, rail: true, tab: true },
+    { path: "calendar", label: "Calendar", icon: Calendar, rail: true, tab: true },
+    { path: "leaves", label: "Leave", icon: Leaf, rail: true, tab: true },
+    { path: "profile", label: "Profile", icon: UserRound, rail: true, tab: true },
+    { path: "notifications", label: "Notifications", parent: "" },
   ],
-};
-
-// Screens reached from another screen, not from the nav. `parent` keeps that nav item active.
-const NOTIFICATIONS = { path: "notifications", label: "Notifications", parent: "" };
-
-export const HIDDEN = {
-  admin: [NOTIFICATIONS],
   trainer: [
-    { path: "roll-call", label: "Roll call", parent: "" },
-    NOTIFICATIONS,
+    { path: "", label: "Overview", icon: LayoutGrid, rail: true, tab: true },
+    { path: "roll-call", label: "Roll call", icon: Calendar, rail: true, tab: true },
+    { path: "leaves", label: "Approvals", icon: Check, rail: true, tab: true },
+    { path: "reports", label: "Reports", icon: BarChart3, rail: true },
+    { path: "profile", label: "Profile", icon: UserRound, rail: true, tab: true },
+    { path: "history", label: "History", parent: "roll-call" },
+    { path: "batches", label: "My batches", parent: "" },
+    { path: "requests", label: "Requests to admin", parent: "profile" },
+    { path: "notifications", label: "Notifications", parent: "" },
   ],
-  learner: [NOTIFICATIONS],
+  admin: [
+    { path: "", label: "Today", icon: LayoutGrid, rail: true, tab: true },
+    { path: "batches", label: "Batches", icon: Layers, rail: true },
+    { path: "learners", label: "Learners", icon: Users, rail: true },
+    { path: "trainers", label: "Trainers", icon: CircleUserRound, rail: true },
+    { path: "holidays", label: "Holidays & class days", icon: Calendar, rail: true, tab: true, tabLabel: "Calendar" },
+    { path: "attendance", label: "Attendance", icon: ClipboardCheck, rail: true },
+    { path: "leaves", label: "Leaves & requests", icon: Leaf, rail: true, tab: true, tabLabel: "Leaves" },
+    { path: "requests", label: "Requests", icon: Inbox, rail: true },
+    { path: "reports", label: "Reports", icon: BarChart3, rail: true },
+    { path: "rules", label: "Rules & settings", icon: Settings, rail: true },
+    { path: "profile", label: "Profile", icon: UserRound, tab: true },
+    { path: "notifications", label: "Notifications", parent: "" },
+  ],
 };
 
-export const itemsFor = (role) => NAV[role].flat();
+export const itemsFor = (role) => NAV[role];
+export const railFor = (role) => NAV[role].filter((i) => i.rail);
+export const tabsFor = (role) => NAV[role].filter((i) => i.tab);
 
 export const hrefFor = (role, path) => (path ? `/${role}/${path}` : `/${role}`);
 
 const firstSegment = (role, pathname) => pathname.replace(new RegExp(`^/${role}/?`), "").split("/")[0];
 
-/** The hidden (child) screen a pathname is on, or null. */
-export const hiddenItem = (role, pathname) => HIDDEN[role].find((h) => h.path === firstSegment(role, pathname)) || null;
-
-/** The nav item a pathname belongs to (hidden screens resolve to their parent). */
+/** The nav item a pathname belongs to (child screens resolve to their parent). */
 export function activeItem(role, pathname) {
-  const hidden = hiddenItem(role, pathname);
-  const key = hidden ? hidden.parent : firstSegment(role, pathname);
-  return itemsFor(role).find((i) => i.path === key) || null;
+  const seg = firstSegment(role, pathname);
+  const item = NAV[role].find((i) => i.path === seg);
+  if (!item) return null;
+  return item.parent !== undefined ? NAV[role].find((i) => i.path === item.parent) : item;
 }
