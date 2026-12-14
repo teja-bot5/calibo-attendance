@@ -332,7 +332,7 @@ export default function AppFrame({ role }) {
               },
             })}
           >
-            <Box sx={{ maxWidth: (t) => t.frame.contentMax, mx: "auto", minWidth: 0 }}>
+            <Box sx={{ maxWidth: (t) => t.frame.contentMax, mx: "auto", minWidth: 0, containerType: "inline-size", containerName: "page" }}>
               <Outlet />
             </Box>
           </Box>

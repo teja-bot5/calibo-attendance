@@ -2,7 +2,7 @@ from datetime import date, datetime
 
 from pydantic import BaseModel, ConfigDict, EmailStr, Field
 
-from app.models import AttendanceStatus, LeaveActionType, LeaveStatus, LeaveType, Role
+from app.models import AttendanceStatus, LeaveActionType, LeaveHalf, LeaveStatus, LeaveType, Role
 
 
 class ORM(BaseModel):
@@ -112,6 +112,7 @@ class SummaryOut(BaseModel):
 # ---------- leave ----------
 class LeaveIn(BaseModel):
     leave_type: LeaveType
+    half: LeaveHalf | None = None  # required for HALF_DAY, must be empty for FULL_DAY
     from_date: date
     to_date: date
     reason: str = Field(min_length=5, max_length=1000)
@@ -145,6 +146,7 @@ class LeaveOut(ORM):
     learner_id: int
     batch_id: int
     leave_type: LeaveType
+    half: LeaveHalf | None = None
     from_date: date
     to_date: date
     reason: str

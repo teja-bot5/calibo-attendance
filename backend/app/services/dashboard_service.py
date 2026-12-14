@@ -112,7 +112,11 @@ def learner(db: Session, user: User) -> dict:
     is_class = period is not None and today in period.class_days
     return base | {
         "batch": {"id": batch.id, "code": batch.code, "name": batch.name, "course_name": batch.course_name,
-                  "start_date": batch.start_date, "end_date": batch.end_date},
+                  "start_date": batch.start_date, "end_date": batch.end_date,
+                  "class_start_time": batch.class_start_time,
+                  "trainers": [t["full_name"] for t in batch_trainers(db, batch.id)]},
+        # Who decides a leave request (server config LEAVE_APPROVERS), for "Goes to … and the admin".
+        "leave_approvers": get_settings().leave_approvers,
         "today": {"is_class_day": is_class,
                   "status": period.statuses.get(today) if is_class else None,
                   "leave_pending": is_class and today in period.pending_days,

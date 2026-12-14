@@ -205,7 +205,7 @@ export default function HeroCard({ value, display, sub, chart, ranges, range, on
         </Box>
       )}
       {ranges && (
-        <Box role="tablist" aria-label="Range" sx={{ display: "flex", gap: { xs: 1, lg: 2 }, mt: { xs: 1, lg: 2 }, ml: -2 }}>
+        <Box role="tablist" aria-label="Range" sx={{ display: "flex", gap: { xs: 2, lg: 2 }, mt: { xs: 1, lg: 2 }, ml: -2 }}>
           {ranges.map((r) => {
             const on = r.value === range;
             return (
@@ -222,7 +222,8 @@ export default function HeroCard({ value, display, sub, chart, ranges, range, on
                   fontWeight: on ? 700 : 500,
                   color: on ? "ink" : "muted",
                   position: "relative",
-                  "@media (pointer: coarse)": { "&::after": { content: '""', position: "absolute", inset: "-8px -2px" } },
+                  minWidth: 36,
+                  "@media (pointer: coarse)": { "&::after": { content: '""', position: "absolute", inset: "-8px -4px" } },
                   "&:focus-visible": { outline: `2px solid ${t.colors.ink}` },
                 })}
               >
