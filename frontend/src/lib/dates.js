@@ -41,6 +41,9 @@ export const timeIst = (d) =>
 // Server timestamps: Postgres sends an offset; SQLite drops it (stored as UTC). Read both as UTC.
 export const serverTime = (s) => new Date(/[zZ]|[+-]\d\d:?\d\d$/.test(s) ? s : `${s}Z`).getTime();
 
+// The IST calendar day (YYYY-MM-DD) of a server timestamp.
+export const dayIst = (s) => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(serverTime(s));
+
 // "5 Dec, 9:41 am" in IST, for "when" columns.
 export const whenIst = (s) =>
   new Intl.DateTimeFormat("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata" }).format(serverTime(s));

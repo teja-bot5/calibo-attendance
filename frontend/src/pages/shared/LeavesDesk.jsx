@@ -3,7 +3,7 @@
 // Phone and tablet: one card per request with the two buttons. Opening a request shows the details,
 // past leave, what happened and a note to the learner. Approving marks those days On leave.
 import { useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Typography from "@mui/material/Typography";
@@ -14,12 +14,12 @@ import { DropdownPill, Initials, Pill, StatusText, Tag, Truncate } from "../../u
 import { EmptyState, ErrorState, TableSkeleton } from "../../ui/States";
 import { useMode } from "../../ui/useMode";
 import { useApi } from "../../lib/useApi";
-import { nice, todayIso } from "../../lib/dates";
+import { dayIst, nice, todayIso } from "../../lib/dates";
 import LeaveRequest, { LEAVE_WORD, leaveDates, leaveLength, useDecide } from "./LeaveRequest";
 
 const VIEWS = { waiting: ["PENDING"], approved: ["APPROVED"], declined: ["REJECTED", "CANCELLED", "REVOKED"] };
 const sent = (l) => {
-  const d = l.submitted_at.slice(0, 10);
+  const d = dayIst(l.submitted_at);
   return d === todayIso() ? "sent today" : `sent ${nice(d, { day: "numeric", month: "short" })}`;
 };
 
@@ -71,7 +71,15 @@ export default function LeavesDesk({ role }) {
   const [params, setParams] = useSearchParams();
   const view = VIEWS[params.get("view")] ? params.get("view") : "waiting";
   const batch = params.get("batch") || "";
-  const [open, setOpen] = useState(null);
+  // /trainer/leaves/{id} (a notification link) opens that request.
+  const routeId = Number(useParams()["*"]) || null;
+  const navigate = useNavigate();
+  const [picked, setPicked] = useState(null);
+  const open = picked ?? routeId;
+  const setOpen = (id) => {
+    setPicked(id);
+    if (id === null && routeId) navigate(`/${isAdmin ? "admin" : "trainer"}/leaves`, { replace: true });
+  };
   const [declining, setDeclining] = useState(false);
   const [q, setQ] = useState("");
   const batches = useApi(isAdmin ? "/api/batches" : "/api/attendance/my-batches");
