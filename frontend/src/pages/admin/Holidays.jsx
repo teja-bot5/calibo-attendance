@@ -1,290 +1,300 @@
-// Admin · Holidays & class days. "Which days are off or extra class days?"
-// Supports academy-wide or per-batch entries, the 409 confirmation flow when marks exist,
-// and deleting an entry.
-import { useEffect, useState } from "react";
+// Admin · Holidays & class days (V5AHolidays). A month calendar (holiday for all or one batch, extra
+// class day), the "Add a day" card (Holiday / Extra class, date, applies to, name) and the warning when
+// a holiday would stop marked days from counting (409 requires_confirm → "Confirm holiday").
+// Tap an empty day to pick it; tap an entry to remove it.
+import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import IconButton from "@mui/material/IconButton";
-import TextField from "@mui/material/TextField";
+import ButtonBase from "@mui/material/ButtonBase";
+import InputBase from "@mui/material/InputBase";
 import Typography from "@mui/material/Typography";
-import { Plus, Trash2 } from "lucide-react";
-import PageHeader from "../../components/PageHeader";
-import EmptyState from "../../components/EmptyState";
-import Sheet from "../../components/Sheet";
-import Tag from "../../components/Tag";
-import { Async, LoadingRows } from "../../components/States";
-import { GroupTitle } from "../../components/ListCard";
-import DataTable from "../../components/DataTable";
-import { BatchLabel } from "../../components/Chips";
-import { BatchSelect, FilterBar, Segmented } from "../../components/Pickers";
+import { TriangleAlert } from "lucide-react";
+import PageHeader from "../../ui/PageHeader";
+import { SegTabs } from "../../ui/Controls";
+import { DatePill, DropdownPill, Icon, SectionHead } from "../../ui/bits";
+import { ErrorState, TableSkeleton } from "../../ui/States";
+import { useMode } from "../../ui/useMode";
 import { useApi } from "../../lib/useApi";
 import { api } from "../../lib/api";
 import { useAction } from "../../lib/toast";
-import { nice, todayIso } from "../../lib/dates";
+import { iso, monthLabel, nice, parseIso, shiftMonth, thisMonth, todayIso } from "../../lib/dates";
+import ConfirmSheet from "./_parts/ConfirmSheet";
+import { plural } from "./_parts/bits";
 
-function AddHolidaySheet({ open, onClose, onDone, batches }) {
-  const [date, setDate] = useState(todayIso());
-  const [name, setName] = useState("");
-  const [kind, setKind] = useState("OFF");
-  const [batchId, setBatchId] = useState("");
-  const [errors, setErrors] = useState({});
-  const [confirmMsg, setConfirmMsg] = useState(null);
-  const { busy, run } = useAction();
+const DOW = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const longDate = (s) => nice(s, { weekday: "short", day: "numeric", month: "short", year: "numeric" }).replace(",", "");
 
-  useEffect(() => {
-    if (!open) return;
-    setDate(todayIso());
-    setName("");
-    setKind("OFF");
-    setBatchId("");
-    setErrors({});
-    setConfirmMsg(null);
-  }, [open]);
+/** Weeks of the month, Monday first: [[null, "2026-12-01", ...], ...]. */
+function weeks(ym) {
+  const first = parseIso(`${ym}-01`);
+  const lead = (first.getDay() + 6) % 7;
+  const days = new Date(first.getFullYear(), first.getMonth() + 1, 0).getDate();
+  const cells = [...Array(lead).fill(null), ...Array.from({ length: days }, (_, i) => iso(new Date(first.getFullYear(), first.getMonth(), i + 1)))];
+  while (cells.length % 7) cells.push(null);
+  return Array.from({ length: cells.length / 7 }, (_, i) => cells.slice(i * 7, i * 7 + 7));
+}
 
-  const submit = async (confirm = false) => {
-    const fe = {};
-    if (!date) fe.date = "Pick the date.";
-    if (name.trim().length < 2) fe.name = "Give the day a short name, like Republic Day.";
-    setErrors(fe);
-    if (Object.keys(fe).length) return;
-    const res = await run(
-      () =>
-        api("/api/holidays", {
-          method: "POST",
-          quiet: true,
-          body: { date, name: name.trim(), kind, batch_id: batchId ? Number(batchId) : null, confirm },
-        }),
-      kind === "EXTRA_CLASS" ? "Extra class day added" : "Holiday added",
-    );
-    if (res.ok) {
-      onDone();
-    } else if (res.error.status === 409 && res.error.details?.requires_confirm) {
-      setConfirmMsg(res.error.message);
-    } else {
-      setErrors({ form: res.error.message });
-    }
-  };
-
+function Legend() {
+  const dot = (bg, border) => <Box component="span" sx={(t) => ({ width: 10, height: 10, borderRadius: "50%", bgcolor: bg, border: border ? `1px solid ${t.colors.field}` : 0, display: "inline-block" })} />;
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      title="Add a day"
-      subline="A day off isn't counted in attendance. An extra class day is, even on a weekend."
-      actions={
-        confirmMsg ? (
-          <>
-            <Button variant="contained" disabled={busy} onClick={() => submit(true)}>
-              {busy ? "Saving…" : "Confirm anyway"}
-            </Button>
-            <Button variant="outlined" disabled={busy} onClick={() => setConfirmMsg(null)}>
-              Go back
-            </Button>
-          </>
-        ) : (
-          <>
-            <Button variant="contained" disabled={busy} onClick={() => submit(false)}>
-              {busy ? "Saving…" : "Add day"}
-            </Button>
-            <Button variant="outlined" onClick={onClose}>
-              Cancel
-            </Button>
-          </>
-        )
-      }
-    >
-      <Box sx={{ display: "flex", flexDirection: "column", gap: 5 }}>
-        <Segmented
-          label="Day type"
-          value={kind}
-          onChange={(v) => {
-            setKind(v);
-            setConfirmMsg(null);
-          }}
-          options={[
-            { value: "OFF", label: "Day off" },
-            { value: "EXTRA_CLASS", label: "Extra class day" },
-          ]}
-        />
-        <TextField
-          label="Date"
-          type="date"
-          value={date}
-          onChange={(e) => {
-            setDate(e.target.value);
-            setConfirmMsg(null);
-          }}
-          error={Boolean(errors.date)}
-          helperText={errors.date}
-          fullWidth
-        />
-        <TextField
-          label="Name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder={kind === "OFF" ? "e.g. Republic Day" : "e.g. Sunday workshop"}
-          error={Boolean(errors.name)}
-          helperText={errors.name}
-          fullWidth
-          slotProps={{ htmlInput: { maxLength: 120 } }}
-        />
-        <BatchSelect
-          batches={batches}
-          value={batchId}
-          onChange={(v) => {
-            setBatchId(v);
-            setConfirmMsg(null);
-          }}
-          label="Applies to"
-          allLabel="All batches (academy-wide)"
-          sx={{ width: "100%" }}
-        />
-        {confirmMsg && (
-          <Box
-            role="alert"
-            sx={(t) => ({
-              p: 4,
-              borderRadius: `${t.radius.control}px`,
-              bgcolor: t.tokens.status.late.tint,
-              color: t.tokens.status.late.ink,
-            })}
-          >
-            <Typography variant="body1" sx={{ fontWeight: 500 }}>
-              This day already has marks
-            </Typography>
-            <Typography variant="body2" sx={{ mt: 1 }}>
-              {confirmMsg}
-            </Typography>
-          </Box>
-        )}
-        {errors.form && (
-          <Typography role="alert" variant="body2" sx={{ color: "status.absent.ink" }}>
-            {errors.form}
-          </Typography>
-        )}
-      </Box>
-    </Sheet>
+    <Box sx={{ display: "flex", gap: 3, fontSize: 12, color: "muted2", flexWrap: "wrap" }}>
+      {[["errorTile"], ["blue"], ["paper", true]].map(([bg, b], i) => (
+        <Box key={i} component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 1.25 }}>
+          {dot(bg, b)}
+          {["Holiday", "Extra class day", "Class day"][i]}
+        </Box>
+      ))}
+    </Box>
+  );
+}
+
+function Row({ label, children }) {
+  return (
+    <Box sx={(t) => ({ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 3, minHeight: 44, borderTop: `1px solid ${t.colors.blueLine}` })}>
+      <Typography component="span" sx={{ fontSize: 13, color: "muted2", flex: "none" }}>
+        {label}
+      </Typography>
+      <Box sx={{ minWidth: 0, display: "flex", justifyContent: "flex-end", flex: 1 }}>{children}</Box>
+    </Box>
   );
 }
 
 export default function AdminHolidays() {
+  const mode = useMode();
+  const phone = mode === "phone";
   const [params, setParams] = useSearchParams();
-  const batch = params.get("batch") || "";
-  const [open, setOpen] = useState(false);
-  const batchesState = useApi("/api/batches");
-  const list = useApi("/api/holidays", { batch_id: batch || undefined });
-  const { run } = useAction();
+  const month = params.get("month") || thisMonth();
+  const [kind, setKind] = useState("OFF");
+  const [date, setDate] = useState(todayIso());
+  const [batch, setBatch] = useState("");
+  const [name, setName] = useState("");
+  const [warn, setWarn] = useState(null);
+  const [error, setError] = useState(null);
+  const [removing, setRemoving] = useState(null);
+  const { busy, run } = useAction();
+  const list = useApi("/api/holidays", { year: month.slice(0, 4) });
+  const batchesState = useApi("/api/batches", { status: "ACTIVE" });
+  const batches = useMemo(() => batchesState.data || [], [batchesState.data]);
 
-  useEffect(() => {
-    document.title = "Holidays & class days · Calibo Attendance";
-  }, []);
+  const entries = useMemo(() => {
+    const m = {};
+    (list.data || []).forEach((h) => (m[h.date] = [...(m[h.date] || []), h]));
+    return m;
+  }, [list.data]);
+  // A weekday is a class day if any active batch meets that day.
+  const classDow = useMemo(() => new Set(batches.flatMap((b) => b.weekdays_today || [])), [batches]);
+  const batchName = (id) => batches.find((b) => b.id === Number(id))?.name;
 
-  const remove = async (h) => {
-    const res = await run(() => api(`/api/holidays/${h.id}`, { method: "DELETE" }), "Removed");
-    if (res.ok) list.reload();
+  const reset = () => {
+    setWarn(null);
+    setError(null);
+  };
+  const pick = (d) => {
+    setDate(d);
+    reset();
+  };
+  const submit = async (confirm = false) => {
+    if (name.trim().length < 2) return setError(kind === "OFF" ? "Give the day a short name, like Republic Day." : "Give the class a short name, like Saturday workshop.");
+    if (!date) return setError("Pick the date.");
+    reset();
+    const res = await run(
+      () => api("/api/holidays", { method: "POST", quiet: true, body: { date, name: name.trim(), kind, batch_id: batch ? Number(batch) : null, confirm } }),
+      kind === "EXTRA_CLASS" ? "Extra class day added" : "Holiday added",
+    );
+    if (res.ok) {
+      setName("");
+      list.reload();
+    } else if (res.error.status === 409 && res.error.details?.requires_confirm) setWarn(res.error.details.impacted_marks);
+    else setError(res.error.message);
+  };
+  const remove = async () => {
+    const res = await run(() => api(`/api/holidays/${removing.id}`, { method: "DELETE" }), `${removing.name} removed`);
+    if (res.ok) {
+      setRemoving(null);
+      list.reload();
+    }
   };
 
-  const rows = list.data || [];
-  const today = todayIso();
-  const upcoming = rows.filter((h) => h.date >= today).sort((x, y) => x.date.localeCompare(y.date));
-  const past = rows.filter((h) => h.date < today).sort((x, y) => y.date.localeCompare(x.date));
-  const kindLabel = (h) => (h.kind === "EXTRA_CLASS" ? "Extra class day" : "Day off");
-  const when = (h) => nice(h.date, { weekday: "short", day: "numeric", month: "short", year: "numeric" });
-  const scope = (h) => (h.batch_name ? <BatchLabel batchId={h.batch_id} name={h.batch_name} /> : "All batches");
-  const removeButton = (h) => (
-    <IconButton aria-label={`Remove ${h.name}, ${when(h)}`} onClick={() => remove(h)} sx={{ color: "text.secondary" }}>
-      <Trash2 size={18} strokeWidth={1.5} aria-hidden />
-    </IconButton>
+  const months = Array.from({ length: 15 }, (_, i) => shiftMonth(thisMonth(), i - 3)).map((m) => ({ value: m, label: monthLabel(m) }));
+  const monthPill = <DropdownPill label="Month" value={month} onChange={(m) => setParams(m === thisMonth() ? {} : { month: m }, { replace: true })} options={months} />;
+  const cellH = phone ? 56 : 78;
+
+  const calendar = (
+    <Box component="section" aria-labelledby="cal-h" sx={{ minWidth: 0 }}>
+      <SectionHead title={monthLabel(month).split(" ")[0]} id="cal-h">
+        {phone ? monthPill : <Legend />}
+      </SectionHead>
+      {list.error ? (
+        <ErrorState error={list.error} onRetry={list.reload} />
+      ) : !list.data ? (
+        <TableSkeleton rows={5} />
+      ) : (
+        <Box sx={(t) => ({ border: { sm: `1px solid ${t.colors.line}` }, borderRadius: `${t.radii.card}px`, p: { xs: 0, sm: 4 } })}>
+          <Box role="grid" aria-label={`${monthLabel(month)} calendar`}>
+            <Box role="row" sx={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0,1fr))", gap: { xs: 1, sm: 1.5 }, mb: 1.5 }}>
+              {DOW.map((d) => (
+                <Typography key={d} role="columnheader" sx={{ fontSize: 12, color: "muted", textAlign: "center" }}>
+                  {phone ? d[0] : d}
+                </Typography>
+              ))}
+            </Box>
+            {weeks(month).map((w, i) => (
+              <Box role="row" key={i} sx={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0,1fr))", gap: { xs: 1, sm: 1.5 }, mb: { xs: 1, sm: 1.5 } }}>
+                {w.map((d, j) => {
+                  if (!d) return <Box key={j} role="gridcell" />;
+                  const es = entries[d] || [];
+                  const off = es.find((e) => e.kind === "OFF");
+                  const extra = es.find((e) => e.kind === "EXTRA_CLASS");
+                  const e = off || extra;
+                  const isClass = classDow.has(j) || Boolean(extra);
+                  const draft = !e && d === date;
+                  const label = e ? `${nice(d)}: ${es.map((x) => `${x.name}, ${x.batch_name || "all batches"}`).join("; ")}` : `${nice(d)}${isClass ? "" : ", no class"}`;
+                  return (
+                    <ButtonBase
+                      key={j}
+                      role="gridcell"
+                      aria-label={label}
+                      aria-selected={d === date}
+                      onClick={() => (e ? setRemoving(e) : pick(d))}
+                      sx={(t) => ({
+                        height: cellH,
+                        borderRadius: { xs: "10px", sm: "14px" },
+                        display: "flex",
+                        flexDirection: "column",
+                        alignItems: "flex-start",
+                        justifyContent: "flex-start",
+                        textAlign: "left",
+                        p: { xs: 1.25, sm: 2.5 },
+                        minWidth: 0,
+                        overflow: "hidden",
+                        bgcolor: off ? "errorTile" : extra ? "blue" : draft ? "warnFill" : "paper",
+                        border: draft ? `1.5px dashed ${t.colors.warnBorder}` : e || !isClass ? "1px solid transparent" : `1px solid ${t.colors.line}`,
+                        outline: d === todayIso() ? `2px solid ${t.colors.ink}` : "none",
+                        outlineOffset: -1,
+                        "&:hover": { borderColor: e ? undefined : t.colors.field },
+                        "&:focus-visible": { outline: `2px solid ${t.colors.ink}` },
+                      })}
+                    >
+                      <Typography component="span" sx={{ fontSize: { xs: 12, sm: 14 }, fontWeight: 600, color: isClass || e ? "ink" : "placeholder" }}>
+                        {Number(d.slice(8))}
+                      </Typography>
+                      {(e || draft) && !phone && (
+                        <Box sx={{ mt: "auto", minWidth: 0, width: "100%" }}>
+                          <Typography noWrap sx={{ fontSize: 11, fontWeight: 600, color: off || draft ? "warnText" : "ink" }}>
+                            {draft ? (kind === "OFF" ? "New holiday?" : "New class?") : extra && !off ? `Extra class · ${extra.batch_name || "all"}` : e.name}
+                          </Typography>
+                          <Typography noWrap sx={{ fontSize: 10, color: off || draft ? "warnText" : "muted2", opacity: 0.85 }}>
+                            {draft ? (batch ? batchName(batch) : "All batches") : off ? (off.batch_name ? `${off.batch_name} only` : "All batches") : extra.name}
+                          </Typography>
+                        </Box>
+                      )}
+                      {e && phone && <Box aria-hidden sx={{ mt: "auto", width: 6, height: 6, borderRadius: "50%", bgcolor: off ? "warnBorder" : "chartLine" }} />}
+                    </ButtonBase>
+                  );
+                })}
+              </Box>
+            ))}
+          </Box>
+          {phone && <Box sx={{ mt: 2 }}><Legend /></Box>}
+        </Box>
+      )}
+    </Box>
   );
 
-  const table = (items) => (
-    <DataTable
-      label="Holidays and extra class days"
-      rows={items}
-      rowKey={(h) => h.id}
-      columns={[
-        { key: "date", label: "Date", nowrap: true, render: when },
-        { key: "name", label: "Name", render: (h) => <Box component="span" sx={{ fontWeight: 500 }}>{h.name}</Box> },
-        { key: "scope", label: "Applies to", render: scope },
-        { key: "kind", label: "Type", nowrap: true, render: (h) => (h.kind === "EXTRA_CLASS" ? <Tag tone="ink" label="Extra class day" /> : "Day off") },
-        { key: "remove", label: "", align: "right", width: 56, render: removeButton },
-      ]}
-      card={(h) => ({
-        primary: h.name,
-        secondary: (
-          <Typography variant="body2" color="text.secondary" component="div" sx={{ mt: 0.5, display: "flex", flexWrap: "wrap", columnGap: 2 }}>
-            <span>{when(h)} ·</span>
-            <span>{scope(h)}</span>
+  const input = { fontSize: 13, fontWeight: 600, textAlign: "right", "& input": { textAlign: "right", p: 0 } };
+  const form = (
+    <Box sx={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
+      <Box sx={(t) => ({ bgcolor: "blue", borderRadius: `${t.radii.card}px`, p: 5.5 })}>
+        <Typography component="h2" sx={{ fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em", mb: 4 }}>
+          Add a day
+        </Typography>
+        <SegTabs
+          fill
+          label="Kind of day"
+          value={kind}
+          onChange={(k) => {
+            setKind(k);
+            reset();
+          }}
+          options={[
+            { value: "OFF", label: "Holiday" },
+            { value: "EXTRA_CLASS", label: "Extra class" },
+          ]}
+          sx={{ bgcolor: "paper", mb: 3, "& [aria-checked=true]": { bgcolor: "ink", color: "paper" } }}
+        />
+        <Row label="Date">
+          <DatePill value={date} onChange={pick} display={longDate(date)} height={32} sx={{ "& .MuiButtonBase-root": { border: 0, bgcolor: "transparent", fontWeight: 600, px: 0, "&:hover": { bgcolor: "transparent" } } }} />
+        </Row>
+        <Row label="Applies to">
+          <DropdownPill
+            label="Applies to"
+            value={batch}
+            onChange={(v) => {
+              setBatch(v);
+              reset();
+            }}
+            options={[{ value: "", label: "All batches" }, ...batches.map((b) => ({ value: String(b.id), label: b.name }))]}
+            height={32}
+            sx={{ border: 0, bgcolor: "transparent", fontWeight: 600, px: 0, maxWidth: 220 }}
+          />
+        </Row>
+        <Row label="Name">
+          <InputBase value={name} onChange={(e) => setName(e.target.value)} placeholder={kind === "OFF" ? "e.g. Campus maintenance" : "e.g. Saturday workshop"} inputProps={{ "aria-label": "Name", maxLength: 120 }} sx={{ ...input, width: "100%" }} />
+        </Row>
+        {error && (
+          <Typography role="alert" sx={{ color: "warnText", fontSize: 13, mt: 2 }}>
+            {error}
           </Typography>
-        ),
-        end: (
-          <>
-            {h.kind === "EXTRA_CLASS" && <Tag tone="ink" label="Extra class" />}
-            {removeButton(h)}
-          </>
-        ),
-      })}
-    />
+        )}
+        {warn == null && (
+          <Button fullWidth disabled={busy} onClick={() => submit(false)} sx={{ mt: 4 }}>
+            {busy ? "Saving…" : kind === "OFF" ? "Add holiday" : "Add extra class"}
+          </Button>
+        )}
+      </Box>
+      {warn != null && (
+        <Box role="alert" sx={(t) => ({ bgcolor: "warnFill", border: `1px solid ${t.colors.warnBorder}`, borderRadius: `${t.radii.card}px`, p: 5 })}>
+          <Box sx={{ display: "flex", alignItems: "center", gap: 2.5 }}>
+            <Box sx={{ width: 32, height: 32, borderRadius: "9px", bgcolor: "warnBorder", color: "paper", display: "grid", placeItems: "center", flex: "none" }}>
+              <Icon as={TriangleAlert} size={16} />
+            </Box>
+            <Typography sx={{ fontSize: 16, fontWeight: 700 }}>This affects {plural(warn, "mark")}</Typography>
+          </Box>
+          <Typography sx={{ fontSize: 13, color: "muted2", mt: 2.5, textWrap: "pretty" }}>
+            {longDate(date)} is already marked in {batch ? batchName(batch) : "every batch with class that day"}. Those marks will no longer count; they stay saved and count again if you remove the holiday.
+          </Typography>
+          <Box sx={{ display: "flex", gap: 2, mt: 4, "& > *": { flex: 1 } }}>
+            <Button disabled={busy} onClick={() => submit(true)}>
+              {busy ? "Saving…" : "Confirm holiday"}
+            </Button>
+            <Button variant="outlined" onClick={() => setWarn(null)}>
+              Cancel
+            </Button>
+          </Box>
+        </Box>
+      )}
+    </Box>
   );
-
-  const offCount = rows.filter((h) => h.kind !== "EXTRA_CLASS").length;
-  const extraCount = rows.length - offCount;
 
   return (
     <>
-      <PageHeader
-        title="Holidays & class days"
-        subline={list.data ? `${offCount} ${offCount === 1 ? "day" : "days"} off · ${extraCount} extra class ${extraCount === 1 ? "day" : "days"}` : " "}
-        actions={
-          <Button variant="contained" startIcon={<Plus size={18} strokeWidth={1.5} aria-hidden />} onClick={() => setOpen(true)}>
-            Add day
-          </Button>
+      <PageHeader title={phone ? "Calendar" : "Holidays & class days"} pills={phone ? null : monthPill} />
+      <Box sx={{ display: "grid", gap: { xs: 6, lg: 7 }, alignItems: "start", gridTemplateColumns: "minmax(0, 1fr)", "@container (min-width: 1000px)": { gridTemplateColumns: "minmax(0, 1fr) minmax(340px, 0.5fr)" } }}>
+        {calendar}
+        {form}
+      </Box>
+      <ConfirmSheet
+        open={Boolean(removing)}
+        onClose={() => setRemoving(null)}
+        title={`Remove ${removing?.name}?`}
+        body={
+          removing &&
+          `${longDate(removing.date)} · ${removing.batch_name || "all batches"}. ${removing.kind === "OFF" ? "It becomes a normal day again; any marks saved on it count again." : "It stops being a class day; marks on it stop counting."}`
         }
-      />
-      <FilterBar>
-        <BatchSelect
-          batches={batchesState.data || []}
-          value={batch}
-          onChange={(v) => setParams(v ? { batch: v } : {}, { replace: true })}
-          allLabel="All batches"
-          sx={{ flex: { xs: "1 1 100%", sm: "0 1 280px" } }}
-        />
-      </FilterBar>
-      <Async state={list} loading={<LoadingRows rows={5} label="Loading days" />}>
-        {() =>
-          !rows.length ? (
-            <EmptyState action={{ label: "Add day", onClick: () => setOpen(true) }}>
-              Days off and extra class days will appear here. Weekly class days are set on each batch.
-            </EmptyState>
-          ) : (
-            <>
-              <GroupTitle count={upcoming.length} countUnit="coming up" sx={{ mt: 0 }}>Coming up</GroupTitle>
-              {upcoming.length ? (
-                table(upcoming)
-              ) : (
-                <Typography variant="body1" color="text.secondary">
-                  No days off or extra class days ahead.
-                </Typography>
-              )}
-              {past.length > 0 && (
-                <>
-                  <GroupTitle count={past.length} countUnit="past">Past</GroupTitle>
-                  {table(past)}
-                </>
-              )}
-            </>
-          )
-        }
-      </Async>
-      <AddHolidaySheet
-        open={open}
-        onClose={() => setOpen(false)}
-        batches={batchesState.data || []}
-        onDone={() => {
-          setOpen(false);
-          list.reload();
-        }}
+        confirmLabel="Remove"
+        busy={busy}
+        onConfirm={remove}
       />
     </>
   );
