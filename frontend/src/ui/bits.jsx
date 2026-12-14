@@ -240,9 +240,11 @@ export function DatePill({ value, onChange, label = "Date", display, min, max, s
             input.current?.focus();
           }
         }}
-        sx={{ flex: 1, justifyContent: "space-between" }}
+        sx={{ flex: 1, minWidth: 0, justifyContent: "space-between" }}
       >
-        {display}
+        <Box component="span" sx={{ overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>
+          {display}
+        </Box>
       </Pill>
       <Box
         component="input"

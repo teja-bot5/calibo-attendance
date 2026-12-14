@@ -350,9 +350,9 @@ function Register({ batchId, date }) {
         <Box sx={{ pb: "calc(120px + env(safe-area-inset-bottom))" }}>
           <Box role="list" aria-label="Counts" sx={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 1.5, mb: 3 }}>
             {COUNT_CARDS.map((k) => (
-              <Box key={k.key} role="listitem" sx={{ bgcolor: k.fill, borderRadius: "14px", p: "8px 10px", minWidth: 0 }}>
+              <Box key={k.key} role="listitem" sx={{ bgcolor: k.fill, borderRadius: "14px", p: "8px 10px", minWidth: 0, "@container (max-width: 300px)": { px: "8px" } }}>
                 <Typography sx={{ fontSize: 18, fontWeight: 800, lineHeight: 1.2 }}>{c[k.key]}</Typography>
-                <Typography sx={{ fontSize: 12, color: "muted2" }} noWrap>
+                <Typography sx={{ fontSize: 12, color: "muted2", "@container (max-width: 300px)": { fontSize: 11 } }} noWrap>
                   {k.label}
                 </Typography>
               </Box>
