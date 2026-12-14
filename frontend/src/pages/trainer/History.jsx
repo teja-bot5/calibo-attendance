@@ -1,20 +1,19 @@
-// Trainer · Attendance history. "Which class days did I mark, and which can I still change?"
-// One batch, one month. A day inside the edit window opens its roll call; an older one offers
-// to ask the admin for a correction.
-import { useEffect } from "react";
-import { Link as RouterLink, useSearchParams } from "react-router-dom";
+// Trainer · History (V5THistory*). "Which class days did I mark, and which can I still change?"
+// One batch, one month (?batch=&month=). Each class day: P · L · A counts, who saved it and when, and
+// "Editable Nd" / "Locked" / "Ask admin". A day opens its roll call (read-only once the window closed);
+// an unmarked closed day goes to a request to the admin.
+// Data: /api/attendance/my-batches, /api/attendance/history?batch_id&month.
+import { useEffect, useMemo } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import Box from "@mui/material/Box";
-import Button from "@mui/material/Button";
 import Typography from "@mui/material/Typography";
-import PageHeader from "../../components/PageHeader";
-import EmptyState from "../../components/EmptyState";
-import Tag from "../../components/Tag";
-import { Async, LoadingRows } from "../../components/States";
-import DataTable from "../../components/DataTable";
-import { BatchSelect, FilterBar, MonthStepper } from "../../components/Pickers";
+import PageHeader from "../../ui/PageHeader";
+import DataTable from "../../ui/DataTable";
+import { DropdownPill, StatusText } from "../../ui/bits";
+import { EmptyState, ErrorState, TableSkeleton } from "../../ui/States";
+import { useMode } from "../../ui/useMode";
 import { useApi } from "../../lib/useApi";
-import { monthLabel, nice, thisMonth } from "../../lib/dates";
-import { countsText } from "../../lib/labels";
+import { monthLabel, nice, parseIso, serverTime, shiftMonth, thisMonth, timeIst } from "../../lib/dates";
 
 export function useBatchParam(batches) {
   const [params, setParams] = useSearchParams();
@@ -33,102 +32,114 @@ export function useBatchParam(batches) {
   return { batch, month, setBatch: (v) => set("batch", v), setMonth: (v) => set("month", v) };
 }
 
-function dayStatus(day) {
-  if (day.marked === 0) return "Not marked yet";
-  return `${countsText(day)}${day.not_marked > 0 ? ` · ${day.not_marked} not marked` : ""}`;
-}
+const firstName = (n = "") => n.split(" ")[0];
 
-function DayAction({ day, batch }) {
-  return day.trainer_can_edit ? (
-    <Button component={RouterLink} to={`/trainer/roll-call/${batch}?date=${day.date}`} variant="text" size="small">
-      Open register
-    </Button>
-  ) : (
-    <Button component={RouterLink} to={`/trainer/requests?batch=${batch}&date=${day.date}`} variant="text" size="small" sx={{ color: "text.secondary" }}>
-      Ask for a correction
-    </Button>
-  );
-}
-
-function DateCell({ day }) {
+/** The day square: date number over the weekday, on stone. */
+function DaySquare({ date }) {
+  const d = parseIso(date);
   return (
-    <Box component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 2, flexWrap: "wrap" }}>
-      <Typography component="span" variant="body1" sx={{ fontWeight: 500, whiteSpace: "nowrap" }}>
-        {nice(day.date)}
+    <Box sx={{ width: 42, height: 42, borderRadius: "12px", bgcolor: "stone", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", flex: "none" }}>
+      <Typography component="span" sx={{ fontSize: 15, fontWeight: 700, lineHeight: 1.1 }}>
+        {d.getDate()}
       </Typography>
-      {day.is_extra_class && <Tag label="Extra class" />}
+      <Typography component="span" sx={{ fontSize: 10, color: "muted", lineHeight: 1.2 }}>
+        {d.toLocaleDateString("en-IN", { weekday: "short" })}
+      </Typography>
     </Box>
   );
 }
 
-function Days({ batch, month }) {
-  const state = useApi(batch ? "/api/attendance/history" : null, { batch_id: batch, month });
-  return (
-    <Async state={state} loading={<LoadingRows rows={6} />}>
-      {(d) =>
-        !d?.days.length ? (
-          <EmptyState>Class days for {monthLabel(month)} will appear here as they happen. Try an earlier month.</EmptyState>
-        ) : (
-          <DataTable
-            label={`Class days in ${monthLabel(month)}`}
-            rows={d.days}
-            rowKey={(day) => day.date}
-            columns={[
-              { key: "date", label: "Date", render: (day) => <DateCell day={day} /> },
-              {
-                key: "status",
-                label: "Register",
-                render: (day) => (
-                  <Typography component="span" variant="body2" sx={{ color: day.marked === 0 ? "status.late.ink" : "text.secondary" }}>
-                    {dayStatus(day)}
-                  </Typography>
-                ),
-              },
-              { key: "act", label: "", align: "right", render: (day) => <DayAction day={day} batch={batch} /> },
-            ]}
-            card={(day) => ({
-              to: day.trainer_can_edit ? `/trainer/roll-call/${batch}?date=${day.date}` : undefined,
-              primary: <DateCell day={day} />,
-              secondary: (
-                <Typography variant="body2" sx={{ mt: 0.5, color: day.marked === 0 ? "status.late.ink" : "text.secondary" }}>
-                  {dayStatus(day)}
-                </Typography>
-              ),
-              chevron: day.trainer_can_edit,
-              end: day.trainer_can_edit ? null : <DayAction day={day} batch={batch} />,
-            })}
-          />
-        )
-      }
-    </Async>
-  );
+function dayState(day) {
+  if (day.trainer_can_edit) return { word: day.marked === 0 ? "Not marked" : day.edit_days_left ? `Editable ${day.edit_days_left}d` : "Editable today", tone: day.marked === 0 ? "late" : "here" };
+  if (day.marked === 0) return { word: "Ask admin", tone: "late" };
+  return { word: "Locked", tone: "away" };
 }
 
+const counts = (day) => (day.marked === 0 ? "—" : `${day.present} · ${day.late} · ${day.absent}`);
+const saved = (day) =>
+  day.saved_at ? `${day.saved_by_name ? `${firstName(day.saved_by_name)} · ` : ""}${timeIst(serverTime(day.saved_at))}` : day.marked === 0 ? "not marked" : "";
+
 export default function TrainerHistory() {
+  const mode = useMode();
+  const navigate = useNavigate();
   const batches = useApi("/api/attendance/my-batches");
   const { batch, month, setBatch, setMonth } = useBatchParam(batches.data);
+  const hist = useApi(batch ? "/api/attendance/history" : null, { batch_id: batch, month });
   useEffect(() => {
     document.title = "History · Calibo Attendance";
   }, []);
 
+  const months = useMemo(() => {
+    const out = Array.from({ length: 12 }, (_, i) => shiftMonth(thisMonth(), -i));
+    if (!out.includes(month)) out.push(month);
+    return out.map((m) => ({ value: m, label: monthLabel(m) }));
+  }, [month]);
+
+  const list = batches.data || [];
+  const pills =
+    list.length > 0 ? (
+      <>
+        <DropdownPill label="Batch" value={batch} onChange={setBatch} stretch={mode === "phone"} options={list.map((b) => ({ value: String(b.id), label: b.name }))} />
+        <DropdownPill label="Month" value={month} onChange={setMonth} stretch={mode === "phone"} options={months} />
+      </>
+    ) : null;
+
+  const open = (day) =>
+    navigate(!day.trainer_can_edit && day.marked === 0 ? `/trainer/requests?batch=${batch}&date=${day.date}` : `/trainer/roll-call/${batch}?date=${day.date}`);
+
+  let body;
+  if (batches.error) body = <ErrorState error={batches.error} onRetry={batches.reload} />;
+  else if (batches.data && !list.length) body = <EmptyState title="No batches yet">The academy admin assigns trainers to batches.</EmptyState>;
+  else if (hist.error) body = <ErrorState error={hist.error} onRetry={hist.reload} />;
+  else if (!hist.data) body = <TableSkeleton rows={6} />;
+  else if (!hist.data.days.length)
+    body = <EmptyState title="No class days yet">Class days in {monthLabel(month)} show here as they happen. Try an earlier month.</EmptyState>;
+  else
+    body = (
+      <DataTable
+        label={`Class days in ${monthLabel(month)}`}
+        rows={hist.data.days}
+        rowKey={(d) => d.date}
+        onRowClick={open}
+        leadLabel={mode === "phone" ? undefined : "Day"}
+        leadWidth="1.4fr"
+        lead={(d) =>
+          mode === "phone"
+            ? { node: <DaySquare date={d.date} />, title: counts(d), sub: saved(d) }
+            : { node: <DaySquare date={d.date} />, title: nice(d.date, { weekday: "long", day: "numeric", month: "short" }), sub: d.is_extra_class ? "Extra class" : undefined }
+        }
+        trail="status"
+        columns={[
+          { key: "pla", label: "Present · Late · Absent", width: "1.1fr", render: (d) => <Typography component="span" sx={{ fontWeight: 600, fontSize: 14 }}>{counts(d)}</Typography> },
+          { key: "leave", label: "On leave", width: "0.6fr", hide: "hybrid", render: (d) => (d.on_leave ? d.on_leave : "—") },
+          { key: "saved", label: "Saved", width: "1fr", render: (d) => <Typography component="span" sx={{ fontSize: 14, color: d.marked === 0 ? "muted" : "ink" }}>{saved(d) || "—"}</Typography> },
+          {
+            key: "status",
+            label: "Status",
+            width: "0.8fr",
+            align: "right",
+            render: (d) => {
+              const s = dayState(d);
+              return <StatusText tone={s.tone} sx={{ fontSize: mode === "phone" ? 13 : 14 }}>{s.word}</StatusText>;
+            },
+          },
+        ]}
+      />
+    );
+
   return (
     <>
-      <PageHeader title="History" subline="Your roll calls by batch and month. Days still inside the edit window open the register." />
-      <Async state={batches} loading={<LoadingRows rows={6} />}>
-        {(list) =>
-          !list.length ? (
-            <EmptyState>You aren't assigned to a batch yet. The admin assigns trainers to batches.</EmptyState>
-          ) : (
-            <Box>
-              <FilterBar>
-                {list.length > 1 && <BatchSelect batches={list} value={batch} onChange={setBatch} sx={{ flex: { xs: "1 1 100%", sm: "0 1 320px" } }} />}
-                <MonthStepper value={month} onChange={setMonth} />
-              </FilterBar>
-              <Days batch={batch} month={month} />
-            </Box>
-          )
-        }
-      </Async>
+      <PageHeader title="History" pills={pills} />
+      {mode === "phone" && hist.data?.days.length > 0 && (
+        <Box sx={{ display: "flex", justifyContent: "space-between", mt: -1, mb: 1, px: "2px" }}>
+          {["Day", "Present · Late · Absent", "Status"].map((h) => (
+            <Typography key={h} variant="caption" sx={{ fontSize: 11 }}>
+              {h}
+            </Typography>
+          ))}
+        </Box>
+      )}
+      {body}
     </>
   );
 }
