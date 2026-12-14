@@ -259,6 +259,7 @@ def test_dashboards_by_role(client, as_admin, as_ravi, as_priya):
     assert all({"date", "percentage", "attended", "countable_days"} <= set(d) for d in a["month_days"])
     t = client.get("/api/dashboard/trainer", headers=as_ravi).json()
     assert {x["name"] for x in t["today"]} == {"DIET Path-1 Batch-1", "DIET Path-2 Batch-1"}
+    assert {"percentage", "attended", "countable_days"} <= set(t["month_all"])
     lrn = client.get("/api/dashboard/learner", headers=as_priya).json()
     assert lrn["batch"]["name"] == "DIET Path-2 Batch-1" and len(lrn["recent"]) == 10
     assert lrn["batch"]["class_start_time"] and lrn["batch"]["trainers"]

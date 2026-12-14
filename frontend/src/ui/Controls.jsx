@@ -5,9 +5,10 @@ import Portal from "@mui/material/Portal";
 import Button from "@mui/material/Button";
 import ButtonBase from "@mui/material/ButtonBase";
 import Typography from "@mui/material/Typography";
+import { touchArea } from "../theme";
 
 const PLA = [
-  { value: "PRESENT", short: "P", word: "Here", on: { bgcolor: "ink", color: "paper" } },
+  { value: "PRESENT", short: "P", word: "Present", on: { bgcolor: "ink", color: "paper" } },
   { value: "LATE", short: "L", word: "Late", on: { bgcolor: "butter", color: "ink" } },
   { value: "ABSENT", short: "A", word: "Absent", on: { bgcolor: "stone", color: "ink" } },
 ];
@@ -52,7 +53,7 @@ export function Segmented({ value, onChange, disabled, name, words, absentWord =
               color: "awayText",
               position: "relative",
               ...(on ? o.on : {}),
-              "@media (pointer: coarse)": { minWidth: words ? 56 : 36, height: 32, "&::after": { content: '""', position: "absolute", inset: "-6px -2px" } },
+              "@media (pointer: coarse)": { minWidth: words ? 56 : 38, height: 32, "&::after": { content: '""', position: "absolute", inset: "-6px -3px" } },
               "&:focus-visible": { outline: `2px solid ${t.colors.ink}`, outlineOffset: 1 },
               "@media (prefers-reduced-motion: no-preference)": { transition: "background-color 140ms, color 140ms" },
             })}
@@ -68,9 +69,42 @@ export function Segmented({ value, onChange, disabled, name, words, absentWord =
 /**
  * Segment tabs on a stone ground, the selected one white ("Full day · First half · Second half").
  * options: [{value, label}]. `fill` stretches to the row.
+ * `chips`: the phone filter look instead, separate pills, the selected one ink.
  */
-export function SegTabs({ value, onChange, options, label, fill, size = "md", sx }) {
+export function SegTabs({ value, onChange, options, label, fill, size = "md", chips, sx }) {
   const h = size === "sm" ? 40 : 48;
+  if (chips)
+    return (
+      <Box role="radiogroup" aria-label={label} sx={[{ display: "flex", flexWrap: "wrap", gap: 2 }, ...(Array.isArray(sx) ? sx : [sx])]}>
+        {options.map((o) => {
+          const on = o.value === value;
+          return (
+            <ButtonBase
+              key={o.value}
+              role="radio"
+              aria-checked={on}
+              onClick={() => !on && onChange(o.value)}
+              sx={(t) => ({
+                ...touchArea,
+                height: 36,
+                px: 3.5,
+                borderRadius: 999,
+                fontSize: 13,
+                fontWeight: 500,
+                whiteSpace: "nowrap",
+                color: on ? "paper" : "ink",
+                bgcolor: on ? "ink" : "paper",
+                border: 1,
+                borderColor: on ? "ink" : "field",
+                "&:focus-visible": { outline: `2px solid ${t.colors.ink}`, outlineOffset: 2 },
+              })}
+            >
+              {o.label}
+            </ButtonBase>
+          );
+        })}
+      </Box>
+    );
   return (
     <Box
       role="radiogroup"
@@ -141,6 +175,7 @@ export function SubmitBar({ title, sub, actionLabel, onAction, disabled, busy })
           pr: 2.5,
           py: 2.5,
           zIndex: 4,
+          [t.breakpoints.up("sm")]: { left: t.frame.railHybrid + 32, right: 32, maxWidth: 664, mx: "auto", bottom: "calc(32px + env(safe-area-inset-bottom))" },
         })}
       >
         <Box sx={{ minWidth: 0 }}>

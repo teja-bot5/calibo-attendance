@@ -91,6 +91,8 @@ def trainer(db: Session, user: User, batch_ids: set[int]) -> dict:
         "pending_leaves": db.scalar(select(func.count(LeaveApplication.id)).where(
             LeaveApplication.status == LeaveStatus.PENDING, LeaveApplication.batch_id.in_(batch_ids))),
         "can_decide_leave": mode in ("trainer", "both"),
+        # All my active batches together this month (attendance_calc.combine), for the overview hero.
+        "month_all": _month_summary(db, active),
         "month": [
             {"batch_id": b.id, "name": b.name,
              "summary": attendance_calc.combine(p.summary for p in batch_period(db, b, first, last)).as_dict()}

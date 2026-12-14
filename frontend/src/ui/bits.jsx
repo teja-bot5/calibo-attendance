@@ -320,3 +320,15 @@ export function Tag({ children, tone = "ink", icon, sx }) {
     </Box>
   );
 }
+
+/** Keeps each word of a name whole, so "Path-1 Batch-1" never breaks at a hyphen. */
+export function KeepWords({ text = "" }) {
+  return String(text)
+    .split(" ")
+    .map((w, i) => (
+      <span key={i} style={{ whiteSpace: "nowrap" }}>
+        {i ? " " : ""}
+        {w}
+      </span>
+    ));
+}

@@ -1,267 +1,388 @@
-// Trainer · Roll call ("Exceptions only"). Everyone in class counts as present; the trainer taps only
-// the people who aren't (once = late, twice = absent), then holds to sign the register.
-// /trainer/roll-call/:batchId?date=YYYY-MM-DD (date defaults to today). Without a batch: pick one.
-import { useEffect, useRef, useState } from "react";
-import { Link as RouterLink, Navigate, useParams, useSearchParams } from "react-router-dom";
-import { motion, useReducedMotion } from "motion/react";
+// Trainer · Roll call (V5TRoll*, V5TRollDesk, V5TRollSub, V5TRollConf, V5TRollClosed).
+// Everyone starts as present; the trainer taps only the exceptions (P / L / A per row). Approved leave is
+// locked. Phone/tablet: count cards + SubmitBar. Desktop: the list + a blue summary card with Submit.
+// After submitting: a countdown banner until the edit window closes. Past it: controls disabled, "Ask admin".
+// /trainer/roll-call/:batchId?date=YYYY-MM-DD, also /trainer/roll-call?batch=&date= (notification links).
+import { useEffect, useMemo, useState } from "react";
+import { Navigate, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import Box from "@mui/material/Box";
-import ButtonBase from "@mui/material/ButtonBase";
 import Button from "@mui/material/Button";
-import Link from "@mui/material/Link";
 import Typography from "@mui/material/Typography";
-import { alpha } from "@mui/material/styles";
-import { Lock } from "lucide-react";
-import PageHeader from "../../components/PageHeader";
-import StatusChip from "../../components/StatusChip";
-import AvatarStack from "../../components/AvatarStack";
-import { BatchLabel, MetaChip } from "../../components/Chips";
-import PenTick from "../../components/PenTick";
-import HoldToConfirm from "../../components/HoldToConfirm";
-import RollingNumber from "../../components/RollingNumber";
-import EmptyState from "../../components/EmptyState";
-import { ErrorState, LoadingRows } from "../../components/States";
-import { ListCard, Row } from "../../components/ListCard";
-import { useTheme } from "@mui/material/styles";
-import FullListSheet from "./FullListSheet";
-import { useRollCall } from "./useRollCall";
+import { Clock3, Lock } from "lucide-react";
+import PageHeader, { shortName } from "../../ui/PageHeader";
+import DataTable from "../../ui/DataTable";
+import Sheet from "../../ui/Sheet";
+import PhaseMark from "../../ui/PhaseMark";
+import { Banner, LockedTag } from "../../ui/Cards";
+import { Segmented, SubmitBar } from "../../ui/Controls";
+import { DatePill, DropdownPill, Initials, Pill, SectionHead, StatusText } from "../../ui/bits";
+import { EmptyState, ErrorState, TableSkeleton } from "../../ui/States";
+import { useTaskScreen } from "../../ui/AppFrame";
+import { useMode } from "../../ui/useMode";
 import { useApi } from "../../lib/useApi";
-import { nice, todayIso, todayLongIst } from "../../lib/dates";
+import { addDays, clockLabel, nice, serverTime, todayIso } from "../../lib/dates";
+import { useToast } from "../../lib/toast";
+import { useRollCall } from "./useRollCall";
 
-const SUFFIX = { late: "Late", absent: "Absent", leave: "On leave" };
-const STATUS_WORD = { present: "present", late: "late", absent: "absent", leave: "on leave" };
-const MAX_WIDTH = 720;
+const WORD = { PRESENT: "Present", LATE: "Late", ABSENT: "Absent", ON_LEAVE: "On leave" };
+const COUNT_CARDS = [
+  { key: "PRESENT", label: "Present", fill: "mint" },
+  { key: "LATE", label: "Late", fill: "butter" },
+  { key: "ABSENT", label: "Absent", fill: "stone" },
+  { key: "ON_LEAVE", label: "On leave", fill: "lavender" },
+];
+const short = (d) => nice(d, { weekday: "short", day: "numeric", month: "short" });
 
-const visuallyHidden = {
-  position: "absolute",
-  width: "1px",
-  height: "1px",
-  overflow: "hidden",
-  clip: "rect(0 0 0 0)",
-  whiteSpace: "nowrap",
-};
-
-// "9 present · 1 late · 1 on leave": present always, the rest only when there are some.
-const countsLine = (c) =>
-  [`${c.present} present`, c.late && `${c.late} late`, c.absent && `${c.absent} absent`, c.leave && `${c.leave} on leave`]
-    .filter(Boolean)
-    .join(" · ");
-
-// A chip sits on a 1px darker base; pressing moves it down 1px onto the base. Locked chips are flat.
-const Dot = () => (
-  <Box component="span" sx={{ width: 6, height: 6, borderRadius: "50%", bgcolor: "currentColor", flexShrink: 0 }} />
-);
-
-
-function NameChip({ learner, status, locked, onTap }) {
-  const tinted = status !== "present";
-  const flat = locked || learner.onLeave;
-  return (
-    <ButtonBase
-      disabled={flat}
-      onClick={onTap}
-      aria-label={`${learner.name}, ${tinted ? SUFFIX[status] : "Present"}${learner.onLeave ? ", approved leave, locked" : ""}`}
-      sx={(t) => {
-        const s = tinted ? t.palette.status[status] : null;
-        const ring = tinted ? null : `inset 0 0 0 1px ${locked ? t.tokens.hairline : t.tokens.fieldBorder}`;
-        const base = `0 1px 0 0 ${tinted ? alpha(s.ink, 0.35) : t.tokens.chipBase}`;
-        return {
-          display: "inline-flex",
-          alignItems: "center",
-          gap: 1.5,
-          minHeight: 44,
-          maxWidth: "100%",
-          px: 3.5,
-          borderRadius: `${t.radius.round}px`,
-          fontSize: 15,
-          fontWeight: tinted ? 500 : 400,
-          color: tinted ? s.ink : "text.primary",
-          bgcolor: tinted ? s.tint : "background.paper",
-          boxShadow: [ring, flat ? null : base].filter(Boolean).join(", ") || "none",
-          // Colour change only (120ms). The press itself is instant: no transform transition.
-          transition: `background-color 120ms ${t.motion.ease}, color 120ms ${t.motion.ease}`,
-          "&:active:not(.Mui-disabled)": {
-            transform: "translateY(1px)",
-            boxShadow: ring || "none",
-          },
-          "&.Mui-disabled": { opacity: 1, color: tinted ? s.ink : "text.primary" },
-        };
-      }}
-    >
-      {learner.onLeave && <Lock size={14} strokeWidth={1.5} aria-hidden />}
-      {tinted && !learner.onLeave && <Dot />}
-      {/* A very long name ends in an ellipsis; the full name is in the aria-label. */}
-      <Box component="span" sx={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-        {tinted ? `${learner.name} · ${SUFFIX[status]}` : learner.name}
-      </Box>
-    </ButtonBase>
-  );
-}
-
-function SignBar({ rc, batchName, batchId, date }) {
-  const statusRef = useRef(null);
-  const holdRef = useRef(null);
-  const reduce = useReducedMotion();
-  const wasSigned = useRef(rc.signed);
-  // The control under focus unmounts when the state flips, so put focus on what replaced it.
+/** Time left until the edit window closes (end of the deadline day, IST): "2d 23h", "5h 12m". */
+function useCountdown(deadline) {
+  const end = deadline ? serverTime(`${addDays(deadline, 1)}T00:00:00+05:30`) : null;
+  const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
-    if (rc.signed !== wasSigned.current) (rc.signed ? statusRef.current : holdRef.current)?.focus();
-    wasSigned.current = rc.signed;
-  }, [rc.signed]);
-
-  const deadline = nice(rc.roster.trainer_edit_deadline, { weekday: "short", day: "numeric", month: "short" });
-  const signature = rc.signedNow
-    ? `Signed by ${rc.signedNow.by} · ${rc.signedNow.at}`
-    : `Signed${rc.savedAt ? ` at ${rc.savedAt}` : ""}`;
-
-  return (
-    <>
-      {rc.editing && (
-        <Typography variant="body2" sx={{ fontWeight: 500, mt: 6, maxWidth: MAX_WIDTH, textWrap: "pretty" }}>
-          {signature}. Hold again to save your changes, or{" "}
-          <Link component="button" type="button" variant="body2" underline="always" onClick={rc.cancelEdit} sx={{ verticalAlign: "baseline", fontWeight: 500, minHeight: 24 }}>
-            keep it as it was
-          </Link>
-          .
-        </Typography>
-      )}
-    <Box
-      data-floating
-      sx={(t) => ({
-        // The same floating glass as the phone nav: 64 tall, 12 above the edge, the same blur, edge and shadow.
-        position: "fixed",
-        left: "50%",
-        transform: "translateX(-50%)",
-        bottom: `calc(${t.layout.bottomNavGap}px + env(safe-area-inset-bottom))`,
-        width: `calc(100% - ${t.layout.edgePhone * 2}px)`,
-        maxWidth: 440,
-        zIndex: t.zIndex.appBar,
-        minHeight: t.layout.bottomNav,
-        p: 1.5,
-        display: "flex",
-        flexDirection: "column",
-        justifyContent: "center",
-        borderRadius: `${t.layout.bottomNav / 2}px`,
-        bgcolor: t.tokens.navGlass.fill,
-        backdropFilter: t.tokens.navGlass.blur,
-        WebkitBackdropFilter: t.tokens.navGlass.blur,
-        border: `1px solid ${t.tokens.navGlass.edge}`,
-        boxShadow: t.tokens.navGlass.shadow,
-        "@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)))": {
-          bgcolor: t.tokens.surface,
-        },
-        // Desktop: it rides along the bottom of the register column instead of the window.
-        [t.breakpoints.up("lg")]: {
-          position: "sticky",
-          left: "auto",
-          transform: "none",
-          bottom: 24,
-          width: "auto",
-          maxWidth: MAX_WIDTH,
-          mt: 8,
-        },
-      })}
-    >
-
-      {rc.signed ? (
-        <Box
-          ref={statusRef}
-          tabIndex={-1}
-          role="status"
-          component={motion.div}
-          // The one moment on this screen: the signature slides up once, right after signing.
-          initial={rc.signedNow && !reduce ? { y: 8, opacity: 0 } : false}
-          animate={{ y: 0, opacity: 1 }}
-          transition={{ duration: 0.22, ease: [0.23, 1, 0.32, 1] }}
-          sx={{ outline: "none", display: "flex", flexWrap: "wrap", alignItems: "center", columnGap: 4, rowGap: 0, minHeight: 52, pl: 4, pr: 2 }}
-        >
-          {/* The signature never breaks; on a narrow phone the edit link drops under it instead. */}
-          <Box sx={{ display: "flex", alignItems: "center", gap: 2.5, flex: "1 0 auto" }}>
-            <PenTick size={22} draw={Boolean(rc.signedNow)} />
-            <Typography variant="body1" sx={{ fontWeight: 500, whiteSpace: "nowrap" }}>
-              {signature}
-            </Typography>
-          </Box>
-          {rc.canEdit ? (
-            <Link component="button" type="button" variant="body2" underline="always" color="text.secondary" onClick={rc.reopen} sx={{ minHeight: 44, ml: "auto" }}>
-              Edit until {deadline}
-            </Link>
-          ) : (
-            <Link
-              component={RouterLink}
-              to={`/trainer/requests?batch=${batchId}&date=${date}`}
-              variant="body2"
-              underline="always"
-              color="text.secondary"
-              sx={{ minHeight: 44, display: "inline-flex", alignItems: "center", ml: "auto" }}
-            >
-              Closed for edits. Ask the admin to change it
-            </Link>
-          )}
-        </Box>
-      ) : (
-        <HoldToConfirm
-          ref={holdRef}
-          label={rc.saving ? "Saving…" : rc.editing ? "Hold to sign your changes" : "Hold to sign the register"}
-          tapLabel={rc.editing ? "Sign your changes" : "Sign the register"}
-          onConfirm={rc.sign}
-          disabled={rc.saving}
-          confirmTitle={`Sign the register for ${batchName}?`}
-          confirmBody={`${countsLine(rc.counts)}. You can change marks until ${deadline}.`}
-          confirmLabel="Sign the register"
-        />
-      )}
-    </Box>
-    </>
-  );
+    if (!end) return undefined;
+    const t = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(t);
+  }, [end]);
+  if (!end) return null;
+  const mins = Math.max(0, Math.floor((end - now) / 60000));
+  const d = Math.floor(mins / 1440);
+  const h = Math.floor((mins % 1440) / 60);
+  return d ? `${d}d ${h}h` : `${h}h ${mins % 60}m`;
 }
 
-/** No batch in the URL: today's class-day batches. One batch → straight to it. */
+/** No batch in the URL: go straight to today's only class, or pick one. */
 function PickBatch() {
   const state = useApi("/api/dashboard/trainer");
-  useEffect(() => {
-    document.title = "Roll call · Calibo Attendance";
-  }, []);
-  const header = <PageHeader title="Which batch is in class?" subline={todayLongIst()} />;
+  const navigate = useNavigate();
+  const [params] = useSearchParams();
+  const fromLink = params.get("batch");
+  if (fromLink) return <Navigate to={`/trainer/roll-call/${fromLink}${params.get("date") ? `?date=${params.get("date")}` : ""}`} replace />;
+  const header = <PageHeader title="Roll call" />;
   if (state.error) return <>{header}<ErrorState error={state.error} onRetry={state.reload} /></>;
-  if (!state.data) return <>{header}<LoadingRows rows={2} /></>;
+  if (!state.data) return <>{header}<TableSkeleton rows={2} /></>;
   const today = state.data.today.filter((b) => b.is_class_day);
   if (today.length === 1) return <Navigate to={`/trainer/roll-call/${today[0].batch_id}`} replace />;
   return (
     <>
       {header}
       {today.length ? (
-        <ListCard>
-          {today.map((b) => (
-            <Row
-              key={b.batch_id}
-              to={`/trainer/roll-call/${b.batch_id}`}
-              primary={
-                <Typography variant="body1" sx={{ fontWeight: 500 }}>
-                  <BatchLabel batchId={b.batch_id} name={b.name} />
-                </Typography>
-              }
-              secondary={b.fully_marked ? "Signed" : `${b.counts.expected} learners, not marked yet`}
-            />
-          ))}
-        </ListCard>
+        <>
+          <SectionHead title="Which batch is in class?" />
+          <DataTable
+            label="Today's batches"
+            rows={today}
+            rowKey={(b) => b.batch_id}
+            onRowClick={(b) => navigate(`/trainer/roll-call/${b.batch_id}`)}
+            lead={(b) => ({ name: b.name, title: b.name, sub: `${b.counts.expected} learners · ${clockLabel(b.class_start_time)}` })}
+            leadLabel="Batch"
+            trail="go"
+            columns={[
+              { key: "state", label: "Status", render: (b) => (b.fully_marked ? <StatusText tone="here">Done</StatusText> : <StatusText tone="late">Due</StatusText>) },
+              { key: "go", label: "", align: "right", render: (b) => <Pill dark onClick={() => navigate(`/trainer/roll-call/${b.batch_id}`)}>{b.fully_marked ? "Open" : "Take roll call"}</Pill> },
+            ]}
+          />
+        </>
       ) : (
-        <EmptyState action={{ label: "See my batches", component: RouterLink, to: "/trainer/batches" }}>
-          None of your batches has class today.
+        <EmptyState title="No class today" action={{ label: "See my batches", to: "/trainer/batches" }}>
+          None of your batches has class today. Pick a day from the history to change an earlier one.
         </EmptyState>
       )}
     </>
   );
 }
 
-// The headline asks the trainer's one question. Another day: "Who was missing on Mon, 7 Dec?"
-function Header({ name, batchId, date }) {
-  const isToday = date === todayIso();
+function ConflictSheet({ rc }) {
+  const toast = useToast();
+  const c = rc.conflict;
+  const who = c?.by ? shortName(c.by) : "A co-trainer";
+  const self = c?.by && c.by === rc.me;
   return (
+    <Sheet
+      open={Boolean(c)}
+      onClose={rc.dismissConflict}
+      title={`${self ? "You" : who} saved a newer version`}
+      sub={`${self ? "From another device" : "Co-trainer"} · saved at ${c?.at || "just now"}, after you opened this`}
+      lead={c?.by ? <Initials name={c.by} size={40} fill="blue" /> : null}
+      actions={
+        <>
+          <Button onClick={rc.takeTheirs}>Review changes</Button>
+          <Button variant="outlined" onClick={async () => (await rc.submit(true)) && toast("Your marks are saved")} disabled={rc.saving}>
+            Keep mine
+          </Button>
+        </>
+      }
+    >
+      {c?.changes.length ? (
+        <Box sx={(t) => ({ bgcolor: "well", borderRadius: `${t.radii.banner}px`, px: 3.5, py: 1 })}>
+          {c.changes.slice(0, 8).map((x, i) => (
+            <Box key={x.id} sx={(t) => ({ display: "flex", justifyContent: "space-between", gap: 3, py: 2.5, borderTop: i ? `1px solid ${t.colors.line2}` : 0 })}>
+              <Typography sx={{ fontSize: 14, fontWeight: 600, minWidth: 0 }} noWrap>
+                {x.name}
+              </Typography>
+              <Typography sx={{ fontSize: 13, color: "muted2", flex: "none" }}>
+                {x.from ? WORD[x.from] : "Not marked"} →{" "}
+                <Box component="b" sx={{ color: "ink" }}>
+                  {WORD[x.to]}
+                </Box>
+              </Typography>
+            </Box>
+          ))}
+          {c.changes.length > 8 && <Typography sx={{ fontSize: 12, color: "muted", py: 2 }}>and {c.changes.length - 8} more</Typography>}
+        </Box>
+      ) : (
+        <Typography variant="body2">Their marks match yours. Keep mine saves your version as it is.</Typography>
+      )}
+    </Sheet>
+  );
+}
+
+function SummaryCard({ rc, date, onSubmit, closed, countdown, askAdmin }) {
+  const r = rc.roster;
+  const toMark = rc.learners.filter((l) => !l.onLeave).length;
+  const locked = rc.learners.filter((l) => l.onLeave);
+  const action = closed ? (
+    <Button size="large" fullWidth onClick={askAdmin}>
+      Ask admin
+    </Button>
+  ) : (
+    <Button size="large" fullWidth onClick={onSubmit} disabled={rc.saving || !rc.dirty}>
+      {rc.saving ? "Saving…" : rc.submitted ? (rc.changed ? `Save ${rc.changed} ${rc.changed === 1 ? "change" : "changes"}` : "No changes yet") : "Submit roll call"}
+    </Button>
+  );
+  return (
+    <Box sx={(t) => ({ bgcolor: "blue", borderRadius: `${t.radii.card}px`, p: "24px 24px", display: "flex", flexDirection: "column", position: "sticky", top: 0, minHeight: { lg: "min(640px, calc(100dvh - 300px))" } })}>
+      <Typography sx={{ fontSize: 13, color: "muted2" }}>
+        {short(date)} · {r.batch_name}
+      </Typography>
+      <Typography variant="h4" component="p" sx={{ mt: 0.5 }}>
+        {toMark} of {toMark} marked
+      </Typography>
+      {locked.length > 0 && (
+        <Typography sx={{ fontSize: 13, color: "muted2", mt: 0.5 }}>
+          {locked.length === 1 ? `${locked[0].name.split(" ")[0]} is` : `${locked.length} learners are`} on approved leave, locked
+        </Typography>
+      )}
+      <Box component="dl" sx={(t) => ({ m: 0, mt: 4, borderTop: `1px solid ${t.colors.blueLine}` })}>
+        {COUNT_CARDS.map((c) => (
+          <Box key={c.key} sx={(t) => ({ display: "flex", alignItems: "center", gap: 2, py: 2.5, borderBottom: `1px solid ${t.colors.blueLine}` })}>
+            <PhaseMark kind={{ PRESENT: "present", LATE: "late", ABSENT: "absent", ON_LEAVE: "leave" }[c.key]} size={14} />
+            <Typography component="dt" sx={{ fontSize: 14, flex: 1 }}>
+              {c.label}
+            </Typography>
+            <Typography component="dd" sx={{ m: 0, fontSize: 14, fontWeight: 700 }}>
+              {rc.counts[c.key]}
+            </Typography>
+          </Box>
+        ))}
+      </Box>
+      <Typography sx={{ fontSize: 12, color: "muted2", mt: 4, lineHeight: 1.5 }}>
+        {closed
+          ? `The edit window closed on ${short(r.trainer_edit_deadline)}. Only the admin can change this day now.`
+          : rc.submitted
+            ? `Submitted${rc.lastSaved ? ` ${rc.lastSaved.at}${rc.lastSaved.by ? ` by ${rc.lastSaved.by === rc.me ? "you" : shortName(rc.lastSaved.by)}` : ""}` : ""}. You can still edit until ${short(r.trainer_edit_deadline)} (${countdown} left).`
+            : `After you submit, you can still edit until ${short(r.trainer_edit_deadline)}. After that, ask the admin.`}
+      </Typography>
+      <Box sx={{ mt: "auto", pt: 6 }}>{action}</Box>
+    </Box>
+  );
+}
+
+function Register({ batchId, date }) {
+  const mode = useMode();
+  const desk = mode === "desk";
+  const navigate = useNavigate();
+  const rc = useRollCall(batchId, date);
+  const toast = useToast();
+  const batches = useApi("/api/attendance/my-batches");
+  const [q, setQ] = useState("");
+  const countdown = useCountdown(rc.roster?.trainer_edit_deadline);
+  useTaskScreen(true);
+
+  const r = rc.roster;
+  const closed = Boolean(r) && !rc.canEdit;
+  const askAdmin = () => navigate(`/trainer/requests?batch=${batchId}&date=${date}`);
+  const go = (b, d) => navigate(`/trainer/roll-call/${b}${d && d !== todayIso() ? `?date=${d}` : ""}`);
+
+  const rows = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    return rc.learners.filter((l) => !needle || l.name.toLowerCase().includes(needle) || (l.code || "").toLowerCase().includes(needle));
+  }, [rc.learners, q]);
+
+  const pills = (
+    <>
+      <DropdownPill
+        label="Batch"
+        stretch={!desk}
+        value={batchId}
+        onChange={(b) => go(b, date)}
+        options={(batches.data || []).map((b) => ({ value: String(b.id), label: b.name })).concat(batches.data?.some((b) => String(b.id) === String(batchId)) ? [] : [{ value: String(batchId), label: r?.batch_name || "Batch" }])}
+      />
+      <DatePill label="Date" stretch={!desk} value={date} max={todayIso()} onChange={(d) => go(batchId, d)} display={`${short(date)}${r ? ` · ${clockLabel(r.class_start_time)}` : ""}`} />
+    </>
+  );
+  const header = (
     <PageHeader
-      title={isToday ? "Who's missing today?" : `Who was missing on ${nice(date)}?`}
-      meta={name ? <MetaChip label={name} batchId={batchId} /> : undefined}
-      subline={isToday ? todayLongIst() : undefined}
+      title="Roll call"
+      back="/trainer"
+      pills={pills}
+      search={{ value: q, onChange: setQ, placeholder: "Search name", label: "Search learners" }}
     />
+  );
+
+  if (rc.error) {
+    return (
+      <>
+        {header}
+        <ErrorState error={rc.error} title={rc.error.status === 404 ? "This batch isn't one of yours" : undefined} onRetry={rc.error.status === 404 ? undefined : rc.reload} secondary={{ label: "Back to overview", to: "/trainer" }} />
+      </>
+    );
+  }
+  if (!r) {
+    return (
+      <>
+        {header}
+        <TableSkeleton rows={6} />
+      </>
+    );
+  }
+  if (r.is_future || !r.is_working_day) {
+    return (
+      <>
+        {header}
+        <EmptyState title={r.is_future ? "Not yet" : "No class this day"} action={{ label: "Back to overview", to: "/trainer" }}>
+          {r.is_future ? "This day hasn't happened yet. Roll call opens on the day." : "This isn't a class day for this batch, so there's nothing to mark."}
+        </EmptyState>
+      </>
+    );
+  }
+  if (!rc.learners.length) {
+    return (
+      <>
+        {header}
+        <EmptyState title="No learners" action={{ label: "Back to overview", to: "/trainer" }}>
+          No active learners were in this batch on this day.
+        </EmptyState>
+      </>
+    );
+  }
+
+  const c = rc.counts;
+  const toMark = rc.learners.filter((l) => !l.onLeave).length;
+  const onSubmit = async () => {
+    const was = rc.submitted;
+    if (await rc.submit(false)) toast(was ? "Changes saved" : "Roll call submitted");
+  };
+
+  const subFor = (l) =>
+    [l.code, l.onLeave && "approved leave", l.halfDay && "½-day leave", l.leavePending && !l.onLeave && "leave waiting"].filter(Boolean).join(" · ");
+
+  const banner = closed ? (
+    <Banner tone="stone" icon={Lock} title={`Edit window closed on ${short(r.trainer_edit_deadline)}`} sub="Only the admin can change this day now" />
+  ) : rc.submitted ? (
+    <Banner
+      tone="blue"
+      icon={Clock3}
+      role="status"
+      title={`Submitted${rc.lastSaved ? ` ${rc.lastSaved.at}` : ""} · you can still edit`}
+      sub={`Edits close after ${short(r.trainer_edit_deadline)}`}
+      chip={countdown}
+    />
+  ) : null;
+
+  const list = (
+    <Box sx={{ minWidth: 0 }}>
+      {desk ? (
+        <SectionHead title={`${rc.learners.length} learners`}>
+          {!closed && (
+            <Pill dark onClick={rc.markAll}>
+              Mark all present
+            </Pill>
+          )}
+        </SectionHead>
+      ) : (
+        <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 3, mb: 1.5, mt: 1 }}>
+          <Typography sx={{ fontSize: 13, color: "muted2" }}>
+            {rc.learners.length} learners · tap only the exceptions
+          </Typography>
+          {!closed && (
+            <Pill dark onClick={rc.markAll}>
+              Mark all present
+            </Pill>
+          )}
+        </Box>
+      )}
+      <DataTable
+        label="Register"
+        rows={rows}
+        lead={(l) => ({ name: l.name, title: l.name, sub: desk ? (l.halfDay ? "½-day leave" : l.leavePending && !l.onLeave ? "leave waiting" : undefined) : subFor(l), muted: l.onLeave })}
+        leadLabel="Learner"
+        leadWidth="2fr"
+        trail="mark"
+        rowSx={(l) => (rc.conflict?.changes.some((x) => x.id === l.id) ? { bgcolor: "butter" } : {})}
+        columns={[
+          { key: "code", label: "Roll no.", width: "1fr", hide: "hybrid", render: (l) => <Box component="span" sx={{ color: "muted2" }}>{l.code}</Box> },
+          {
+            key: "mark",
+            label: "Present · Late · Absent",
+            width: "1.3fr",
+            render: (l) =>
+              l.onLeave ? (
+                <LockedTag />
+              ) : (
+                <Segmented name={l.name} value={rc.marks[l.id]} onChange={(s) => rc.setMark(l.id, s)} disabled={closed || rc.saving} />
+              ),
+          },
+        ]}
+        empty={<Typography variant="body2" sx={{ py: 4 }}>No one matches “{q}”.</Typography>}
+      />
+    </Box>
+  );
+
+  return (
+    <>
+      {header}
+      {banner && <Box sx={{ mb: 4 }}>{banner}</Box>}
+      {desk ? (
+        <Box sx={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(300px, 0.48fr)", gap: 7, alignItems: "start" }}>
+          {list}
+          <SummaryCard rc={rc} date={date} onSubmit={onSubmit} closed={closed} countdown={countdown} askAdmin={askAdmin} />
+        </Box>
+      ) : (
+        <Box sx={{ pb: "calc(120px + env(safe-area-inset-bottom))" }}>
+          <Box role="list" aria-label="Counts" sx={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 1.5, mb: 3 }}>
+            {COUNT_CARDS.map((k) => (
+              <Box key={k.key} role="listitem" sx={{ bgcolor: k.fill, borderRadius: "14px", p: "8px 10px", minWidth: 0 }}>
+                <Typography sx={{ fontSize: 18, fontWeight: 800, lineHeight: 1.2 }}>{c[k.key]}</Typography>
+                <Typography sx={{ fontSize: 12, color: "muted2" }} noWrap>
+                  {k.label}
+                </Typography>
+              </Box>
+            ))}
+          </Box>
+          {list}
+          {closed ? (
+            <SubmitBar title="Need a change?" sub="Send a correction request with a reason" actionLabel="Ask admin" onAction={askAdmin} />
+          ) : rc.submitted ? (
+            <SubmitBar
+              title={rc.changed ? `${rc.changed} ${rc.changed === 1 ? "change" : "changes"}` : "No changes yet"}
+              sub={rc.lastSaved ? `Last saved ${rc.lastSaved.at}${rc.lastSaved.by ? ` by ${rc.lastSaved.by === rc.me ? "you" : shortName(rc.lastSaved.by)}` : ""}` : undefined}
+              actionLabel="Save"
+              onAction={onSubmit}
+              disabled={!rc.dirty}
+              busy={rc.saving}
+            />
+          ) : (
+            <SubmitBar
+              title={`${c.PRESENT} P · ${c.LATE} L · ${c.ABSENT} A${c.ON_LEAVE ? ` · ${c.ON_LEAVE} leave` : ""}`}
+              sub={`${toMark} of ${toMark} marked`}
+              actionLabel="Submit"
+              onAction={onSubmit}
+              busy={rc.saving}
+            />
+          )}
+        </Box>
+      )}
+      <ConflictSheet rc={rc} />
+    </>
   );
 }
 
@@ -271,134 +392,4 @@ export default function RollCall() {
   const date = params.get("date") || todayIso();
   if (!batchId) return <PickBatch />;
   return <Register key={`${batchId}-${date}`} batchId={batchId} date={date} />;
-}
-
-function Register({ batchId, date }) {
-  const theme = useTheme();
-  const rc = useRollCall(batchId, date);
-  const [listOpen, setListOpen] = useState(false);
-  // The last tap, for the screen-reader line: "David Iyer late. 10 present, 1 late."
-  const [lastTap, setLastTap] = useState(null);
-  const roster = rc.roster;
-
-  useEffect(() => {
-    document.title = `Roll call${roster ? ` · ${roster.batch_name}` : ""} · Calibo Attendance`;
-  }, [roster]);
-
-  if (rc.error) {
-    return (
-      <>
-        <Header date={date} batchId={batchId} />
-        <ErrorState error={rc.error} onRetry={rc.error.status === 404 ? undefined : rc.reload}>
-          {rc.error.status === 404 ? "This batch isn't one of yours." : undefined}
-        </ErrorState>
-      </>
-    );
-  }
-  if (!roster) {
-    return (
-      <>
-        <Header date={date} batchId={batchId} />
-        <LoadingRows rows={6} height={52} label="Loading the register" />
-      </>
-    );
-  }
-
-  const back = { label: "Back to today", component: RouterLink, to: "/trainer" };
-  if (roster.is_future || !roster.is_working_day) {
-    return (
-      <>
-        <Header name={roster.batch_name} batchId={batchId} date={date} />
-        <EmptyState action={back}>
-          {roster.is_future
-            ? "This day hasn't happened yet. Roll call opens on the day."
-            : "This isn't a class day for this batch, so there's nothing to mark."}
-        </EmptyState>
-      </>
-    );
-  }
-  if (!rc.learners.length) {
-    return (
-      <>
-        <Header name={roster.batch_name} batchId={batchId} date={date} />
-        <EmptyState action={back}>No active learners were in this batch on this day.</EmptyState>
-      </>
-    );
-  }
-
-  const { present, late, absent } = rc.counts;
-  const onLeave = rc.learners.filter((l) => l.onLeave);
-  const pending = rc.learners.filter((l) => l.leavePending && !l.onLeave);
-  const half = rc.learners.filter((l) => l.halfDay);
-  const exceptions = [late && `${late} late`, absent && `${absent} absent`].filter(Boolean).join(" · ");
-  const names = (ls) => ls.map((l) => l.name).join(", ");
-  const leaveTone = theme.palette.status.leave;
-
-  return (
-    // Phone: the sign bar floats over the bottom edge, so the list keeps room for it underneath.
-    <Box sx={(t) => ({ display: "flex", flexDirection: "column", [t.breakpoints.down("lg")]: { pb: t.layout.clearNav } })}>
-      <Header name={roster.batch_name} batchId={batchId} date={date} />
-
-      <Box sx={{ maxWidth: MAX_WIDTH }}>
-        {/* The tally: present as a figure with the tick, exceptions as status chips beside it.
-            One row with a fixed height, so the name chips below never move under the thumb. */}
-        <Box sx={{ display: "flex", alignItems: "center", flexWrap: "wrap", columnGap: 3, rowGap: 2, minHeight: 36 }}>
-          <Box sx={{ display: "flex", alignItems: "center", gap: 2, mr: 1 }}>
-            <PenTick size={24} />
-            <Typography variant="h2" component="p" sx={{ fontWeight: 600, fontVariantNumeric: "tabular-nums" }}>
-              <RollingNumber value={present} /> present
-            </Typography>
-          </Box>
-          {late > 0 && <StatusChip status="late" label={`${late} late`} />}
-          {absent > 0 && <StatusChip status="absent" label={`${absent} absent`} />}
-          {!late && !absent && (
-            <Typography variant="body2" color="text.secondary">
-              No one late or absent
-            </Typography>
-          )}
-        </Box>
-        <Box component="span" aria-live="polite" sx={visuallyHidden}>
-          {lastTap && rc.marks[lastTap] ? `${rc.learners.find((l) => l.id === lastTap)?.name} ${STATUS_WORD[rc.marks[lastTap]]}. ` : ""}
-          {present} present{exceptions ? `, ${exceptions}` : ""}
-        </Box>
-
-        {onLeave.length > 0 && (
-          <Box sx={{ display: "flex", alignItems: "center", gap: 3, mt: 4 }}>
-            <AvatarStack people={onLeave} tint={leaveTone} />
-            <Typography variant="body2" color="text.secondary" sx={{ textWrap: "pretty" }}>
-              On approved leave: {names(onLeave)}
-            </Typography>
-          </Box>
-        )}
-        {(half.length > 0 || pending.length > 0) && (
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 2, textWrap: "pretty" }}>
-            {half.length > 0 && `Half-day leave: ${names(half)}.`}
-            {half.length > 0 && pending.length > 0 && " "}
-            {pending.length > 0 && `Leave waiting for a decision: ${names(pending)}.`}
-          </Typography>
-        )}
-
-        <Box sx={{ display: "flex", alignItems: "center", gap: 3, mt: 8, mb: 3 }}>
-          <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>
-            {rc.signed ? "The register is signed." : "Tap a name once for late, twice for absent, again to clear."}
-          </Typography>
-          <Button onClick={() => setListOpen(true)} sx={{ mr: -3, minHeight: 44, color: "text.secondary", fontWeight: 500 }}>
-            A to Z list
-          </Button>
-        </Box>
-
-        <Box sx={{ display: "flex", flexWrap: "wrap", gap: 2 }}>
-          {rc.learners.map((l) => (
-            <NameChip key={l.id} learner={l} status={rc.marks[l.id]} locked={rc.signed || rc.saving} onTap={() => {
-                rc.cycle(l.id);
-                setLastTap(l.id);
-              }} />
-          ))}
-        </Box>
-      </Box>
-
-      <SignBar rc={rc} batchName={roster.batch_name} batchId={batchId} date={date} />
-      <FullListSheet open={listOpen} onClose={() => setListOpen(false)} learners={rc.learners} marks={rc.marks} />
-    </Box>
-  );
 }

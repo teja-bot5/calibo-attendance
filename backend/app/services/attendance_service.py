@@ -51,6 +51,8 @@ class RosterRow:
     approved_leave_id: int | None   # full-day approved leave covering this date -> row is locked
     pending_leave_id: int | None    # leave waiting for a decision (shown as a hint)
     half_day_leave: bool            # approved half-day leave (informational)
+    saved_at: datetime | None = None    # last write to this row (marked or updated)
+    saved_by_name: str | None = None    # who made that write, for "Ravi saved a newer version"
 
 
 def _batch_or_404(db: Session, batch_id: int) -> Batch:
@@ -120,6 +122,9 @@ def get_roster(db: Session, batch_id: int, d: date, rules: Rules) -> dict:
         else:
             pending[lv.learner_id] = lv.id
 
+    writer_ids = {uid for a in existing.values() for uid in (a.updated_by or a.marked_by,) if uid}
+    writers = {u.id: u.full_name for u in db.scalars(select(User).where(User.id.in_(writer_ids)))} if writer_ids else {}
+
     rows = []
     for lr in learners:
         rec = existing.get(lr.id)
@@ -137,6 +142,8 @@ def get_roster(db: Session, batch_id: int, d: date, rules: Rules) -> dict:
                 approved_leave_id=approved_full.get(lr.id),
                 pending_leave_id=pending.get(lr.id),
                 half_day_leave=lr.id in half,
+                saved_at=(rec.updated_at or rec.marked_at) if rec else None,
+                saved_by_name=writers.get(rec.updated_by or rec.marked_by) if rec else None,
             )
         )
 

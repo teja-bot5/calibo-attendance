@@ -1,157 +1,188 @@
-// Trainer · Today. The question: "Which roll call do I still have to take?"
-// One primary action: take the next roll call that isn't submitted yet.
-import { useEffect } from "react";
-import { Link as RouterLink } from "react-router-dom";
+// Trainer · Overview (V5TTodayDesk, V5TToday*). "Which batch now, and what needs me?"
+// The attendance hero (all my batches this month, combined on the server; bars per batch), my batches
+// today (done / due / no class), the leave requests waiting (Approve / Decline), and the dark card for
+// the next roll call. Every % is from the API (attendance_calc).
+import { useMemo, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import Box from "@mui/material/Box";
-import Button from "@mui/material/Button";
-import Typography from "@mui/material/Typography";
-import PageHeader from "../../components/PageHeader";
-import PenTick from "../../components/PenTick";
-import EmptyState from "../../components/EmptyState";
-import { Async, LoadingRows } from "../../components/States";
-import { GroupTitle, ListCard, Row } from "../../components/ListCard";
-import { BatchLabel, CountBadge } from "../../components/Chips";
+import PageHeader from "../../ui/PageHeader";
+import HeroCard from "../../ui/HeroCard";
+import { DarkActionCard, PastelCard, PastelRow } from "../../ui/Cards";
+import DataTable from "../../ui/DataTable";
+import { DropdownPill, KeepWords, Pill, SectionHead, StatusText } from "../../ui/bits";
+import { EmptyLine, ErrorState, ScreenSkeleton } from "../../ui/States";
+import { useMode } from "../../ui/useMode";
 import { useApi } from "../../lib/useApi";
-import { clockLabel, todayLongIst } from "../../lib/dates";
-import { countsText, pct } from "../../lib/labels";
+import { clockLabel, monthLabel } from "../../lib/dates";
+import LeaveRequest, { leaveDates, leaveLength, useDecide } from "../shared/LeaveRequest";
+
+const startedBy = (b) => {
+  const [h, m] = (b.class_start_time || "00:00").split(":").map(Number);
+  const now = new Date(new Date().toLocaleString("en-US", { timeZone: "Asia/Kolkata" }));
+  return now.getHours() * 60 + now.getMinutes() >= h * 60 + m;
+};
+
+function batchCard(b) {
+  const n = b.counts?.expected;
+  if (!b.is_class_day) {
+    return { fill: "lavender", sub: "no class today", mark: "waiting", note: "off" };
+  }
+  if (b.fully_marked) {
+    return { fill: "mint", sub: `${n} learners · done`, mark: "present", note: `${b.counts.present + b.counts.late} in` };
+  }
+  return { fill: "butter", sub: `${n} learners · ${clockLabel(b.class_start_time)}`, mark: "waiting", note: "due", to: `/trainer/roll-call/${b.batch_id}` };
+}
 
 export default function TrainerToday() {
-  const state = useApi("/api/dashboard/trainer");
-  useEffect(() => {
-    document.title = "Today · Calibo Attendance";
-  }, []);
+  const mode = useMode();
+  const navigate = useNavigate();
+  const dash = useApi("/api/dashboard/trainer");
+  const leaves = useApi("/api/leaves", { status: "PENDING" });
+  const [batch, setBatch] = useState("");
+  const [open, setOpen] = useState(null);
+  const [declining, setDeclining] = useState(false);
+  const { busy, decide } = useDecide(() => {
+    leaves.reload();
+    dash.reload();
+  });
+  const d = dash.data;
 
-  const d = state.data;
-  const classes = d ? d.today.filter((b) => b.is_class_day) : [];
-  const off = d ? d.today.filter((b) => !b.is_class_day) : [];
-  const todo = classes.filter((b) => !b.fully_marked);
-  const next = todo[0];
-  const title = !d
-    ? "Today"
-    : todo.length > 1
-      ? `${todo.length} roll calls to take.`
-      : next
-        ? "One roll call to take."
-        : classes.length
-          ? "All roll calls are in."
-          : "No class today.";
+  const rows = useMemo(
+    () => (leaves.data || []).filter((l) => !batch || String(l.batch_id) === batch).sort((a, b) => a.from_date.localeCompare(b.from_date)),
+    [leaves.data, batch],
+  );
+
+  if (dash.error) return <><PageHeader title="Overview" /><ErrorState error={dash.error} onRetry={dash.reload} /></>;
+  if (!d) return <><PageHeader title="Overview" /><ScreenSkeleton /></>;
+
+  const due = d.today.filter((b) => b.is_class_day && !b.fully_marked).sort((a, b) => a.class_start_time.localeCompare(b.class_start_time));
+  const next = due[0];
+  const monthName = monthLabel(d.date.slice(0, 7)).split(" ")[0];
+  const m = d.month_all;
+  const canDecide = d.can_decide_leave;
+
+  const hero = (
+    <Box component="section" aria-labelledby="att-h" sx={{ minWidth: 0 }}>
+      <SectionHead title="Attendance" id="att-h" />
+      <HeroCard
+        label="Attendance of my batches this month"
+        value={m?.percentage ?? null}
+        sub={`Your ${d.month.length} ${d.month.length === 1 ? "batch" : "batches"} · ${monthName} so far${m?.countable_days ? ` · ${m.attended} of ${m.countable_days} marks` : ""}`}
+        countKey="trainer-month"
+        to="/trainer/reports"
+        toLabel="Open reports"
+        chart={{ type: "bars", points: d.month.map((x) => ({ label: x.name.replace(/^DIET\s+/i, ""), tip: x.name, value: x.summary.percentage })) }}
+      />
+    </Box>
+  );
+
+  const cards = (
+    <Box component="section" aria-labelledby="today-h" sx={{ minWidth: 0 }}>
+      <SectionHead title={mode === "phone" ? "Your batches" : "Your batches today"} id="today-h" />
+      {d.today.length ? (
+        <PastelRow label="Your batches today" height="auto" sx={{ "@container (min-width: 840px)": { height: 236 } }}>
+          {d.today.map((b) => {
+            const c = batchCard(b);
+            return (
+              <PastelCard key={b.batch_id} fill={c.fill} value={<KeepWords text={b.name} />} word="" sub={c.sub} mark={c.mark} note={c.note} to={c.to || `/trainer/history?batch=${b.batch_id}`} toLabel={c.to ? `Take roll call for ${b.name}` : `History of ${b.name}`} />
+            );
+          })}
+        </PastelRow>
+      ) : (
+        <EmptyLine>You have no active batches. The academy admin assigns them.</EmptyLine>
+      )}
+    </Box>
+  );
+
+  const dark = next ? (
+    <DarkActionCard
+      headline={["Roll call for", next.code || next.name, startedBy(next) ? "is due now" : `\nstarts at ${clockLabel(next.class_start_time)}`]}
+      body={`${next.counts.expected} learners. Everyone starts as present, you only tap the late and absent ones.`}
+      action={{ label: "Take roll call", to: `/trainer/roll-call/${next.batch_id}` }}
+      minHeight={{ xs: 196, lg: 290 }}
+    />
+  ) : null;
+
+  const table = (
+    <Box component="section" aria-labelledby="lv-h" sx={{ minWidth: 0 }}>
+      <SectionHead title="Leave requests" count={mode === "phone" && rows.length ? rows.length : undefined} id="lv-h">
+        {mode !== "phone" && d.month.length > 1 && (
+          <DropdownPill label="Batch" value={batch} onChange={setBatch} options={[{ value: "", label: "All batches" }, ...d.month.map((b) => ({ value: String(b.batch_id), label: b.name }))]} />
+        )}
+        {mode !== "phone" && <Pill onClick={() => navigate("/trainer/leaves")}>See all</Pill>}
+      </SectionHead>
+      <DataTable
+        label="Leave requests waiting"
+        rows={rows.slice(0, 6)}
+        onRowClick={(l) => {
+          setDeclining(false);
+          setOpen(l);
+        }}
+        lead={(l) => ({ name: l.learner_name, title: l.learner_name, sub: mode === "phone" ? `${leaveDates(l)} · ${leaveLength(l)}` : l.batch_name })}
+        leadLabel="Learner"
+        leadWidth="1.6fr"
+        trail="act"
+        columns={[
+          { key: "date", label: "Date", width: "1fr", render: (l) => leaveDates(l) },
+          { key: "len", label: "Length", width: "0.6fr", hide: "hybrid", render: (l) => leaveLength(l) },
+          { key: "reason", label: "Reason", width: "1.3fr", hide: "hybrid", render: (l) => <Box component="span" title={l.reason} sx={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{l.reason}</Box> },
+          {
+            key: "act",
+            label: "",
+            width: canDecide ? "1.25fr" : "0.7fr",
+            align: "right",
+            render: (l) =>
+              canDecide && mode !== "phone" ? (
+                <Box sx={{ display: "flex", gap: 1.5 }} onClick={(e) => e.stopPropagation()}>
+                  <Pill dark height={32} disabled={busy} onClick={() => decide(l, true)}>
+                    Approve
+                  </Pill>
+                  <Pill
+                    height={32}
+                    disabled={busy}
+                    onClick={() => {
+                      setDeclining(true);
+                      setOpen(l);
+                    }}
+                  >
+                    Decline
+                  </Pill>
+                </Box>
+              ) : (
+                <StatusText tone="late">Waiting</StatusText>
+              ),
+          },
+        ]}
+        empty={<EmptyLine>No leave waiting. Requests from your batches show here.</EmptyLine>}
+      />
+    </Box>
+  );
 
   return (
     <>
-      <PageHeader title={title} subline={todayLongIst()} />
-      <Async state={state} loading={<LoadingRows rows={3} />}>
-        {(d) => (
-          <Box
-            sx={{
-              display: "grid",
-              gridTemplateColumns: { xs: "minmax(0, 1fr)", lg: "minmax(0, 3fr) minmax(0, 2fr)" },
-              columnGap: 10,
-              rowGap: 8,
-              alignItems: "start",
-            }}
-          >
-            <Box>
-              {next && (
-                <Box sx={{ mb: 8 }}>
-                  <Typography variant="body1" color="text.secondary" sx={{ mb: 4 }}>
-                    Next: <BatchLabel batchId={next.batch_id} name={next.name} sx={{ color: "text.primary", fontWeight: 500 }} />, class at {clockLabel(next.class_start_time)}.
-                  </Typography>
-                  <Button variant="contained" component={RouterLink} to={`/trainer/roll-call/${next.batch_id}`} sx={{ width: { xs: "100%", sm: "auto" }, px: 8 }}>
-                    Take roll call
-                  </Button>
-                </Box>
-              )}
-
-              {classes.length > 0 ? (
-                <>
-                  <GroupTitle count={classes.length} countUnit={classes.length === 1 ? "class" : "classes"}>
-                    Class today
-                  </GroupTitle>
-                  <ListCard>
-                    {classes.map((b) => (
-                      <Row
-                        key={b.batch_id}
-                        to={`/trainer/roll-call/${b.batch_id}`}
-                        primary={
-                          <Typography variant="body1" sx={{ fontWeight: 500 }}>
-                            <BatchLabel batchId={b.batch_id} name={b.name} />
-                          </Typography>
-                        }
-                        secondary={
-                          b.fully_marked
-                            ? `Submitted · ${countsText(b.counts)}`
-                            : b.counts.marked
-                              ? `${b.counts.not_marked} of ${b.counts.expected} not marked yet`
-                              : `${b.counts.expected} learners · ${clockLabel(b.class_start_time)} · not marked yet`
-                        }
-                        end={b.fully_marked ? <PenTick size={18} title="Submitted" /> : null}
-                      />
-                    ))}
-                  </ListCard>
-                </>
-              ) : (
-                <EmptyState action={{ label: "See this month's history", component: RouterLink, to: "/trainer/history" }}>
-                  None of your batches has class today. Past registers are in History.
-                </EmptyState>
-              )}
-
-              {off.length > 0 && (
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 4 }}>
-                  No class today for{" "}
-                  {off.map((b, i) => (
-                    <span key={b.batch_id}>
-                      {i > 0 && ", "}
-                      <BatchLabel batchId={b.batch_id} name={b.name} />
-                    </span>
-                  ))}
-                  .
-                </Typography>
-              )}
-            </Box>
-
-            <Box>
-              {d.can_decide_leave && d.pending_leaves > 0 && (
-                <>
-                  <GroupTitle sx={{ mt: 0 }}>Waiting for you</GroupTitle>
-                  <ListCard sx={{ mb: 8 }}>
-                    <Row
-                      to="/trainer/leaves"
-                      primary={`${d.pending_leaves} leave ${d.pending_leaves === 1 ? "request" : "requests"} to decide`}
-                      secondary="From learners in your batches"
-                      end={<CountBadge value={d.pending_leaves} tone="accent" unit="waiting" />}
-                    />
-                  </ListCard>
-                </>
-              )}
-
-              {d.month.length > 0 && (
-                <>
-                  <GroupTitle sx={{ mt: 0 }}>This month so far</GroupTitle>
-                  <ListCard>
-                    {d.month.map((m) => (
-                      <Row
-                        key={m.batch_id}
-                        to={`/trainer/history?batch=${m.batch_id}`}
-                        primary={
-                          <Typography variant="body1" sx={{ fontWeight: 500 }}>
-                            <BatchLabel batchId={m.batch_id} name={m.name} />
-                          </Typography>
-                        }
-                        secondary={`${m.summary.attended} of ${m.summary.countable_days} counted marks present or late`}
-                        end={
-                          <Typography variant="subtitle1" sx={{ fontVariantNumeric: "tabular-nums" }}>
-                            {pct(m.summary.percentage)}
-                          </Typography>
-                        }
-                      />
-                    ))}
-                  </ListCard>
-                </>
-              )}
-            </Box>
-          </Box>
-        )}
-      </Async>
+      <PageHeader title="Overview" />
+      <Box sx={{ display: "flex", flexDirection: "column", gap: { xs: 6, lg: 8.5 }, containerType: "inline-size" }}>
+        {mode === "phone" && dark}
+        <Box sx={{ display: "grid", gap: { xs: 6, lg: 7 }, gridTemplateColumns: "minmax(0, 1fr)", "@container (min-width: 840px)": { gridTemplateColumns: "minmax(0, 1.1fr) minmax(0, 1fr)" } }}>
+          {mode !== "phone" && hero}
+          {cards}
+        </Box>
+        <Box sx={{ display: "grid", gap: { xs: 6, lg: 7 }, gridTemplateColumns: "minmax(0, 1fr)", "@container (min-width: 980px)": { gridTemplateColumns: dark ? "minmax(0, 1fr) minmax(340px, 0.42fr)" : "minmax(0, 1fr)" }, alignItems: "start" }}>
+          {table}
+          {mode !== "phone" && dark && <Box sx={{ maxWidth: 560, "@container (min-width: 980px)": { maxWidth: "none" } }}>{dark}</Box>}
+        </Box>
+        {mode === "phone" && hero}
+      </Box>
+      <LeaveRequest
+        leave={open}
+        onClose={() => setOpen(null)}
+        onDone={() => {
+          setOpen(null);
+          leaves.reload();
+        }}
+        canDecide={canDecide}
+        startDeclining={declining}
+      />
     </>
   );
 }

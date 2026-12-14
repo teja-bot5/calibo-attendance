@@ -1,43 +1,40 @@
 // Roll-call state for one batch and date, from GET /api/attendance/roster and saved with
 // POST /api/attendance/mark. Everyone not yet marked starts present; approved leave is fixed
 // (the server sets ON_LEAVE and refuses to change it) and is never sent.
+// Before saving, the roster is read again: if a co-trainer saved this day after it was opened,
+// the screen shows what they changed (conflict) instead of silently overwriting it.
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../../lib/api";
 import { useAuth } from "../../lib/auth";
 import { serverTime, timeIst, todayIso } from "../../lib/dates";
 
-const NEXT = { present: "late", late: "absent", absent: "present" };
-const FROM_API = { PRESENT: "present", LATE: "late", ABSENT: "absent", ON_LEAVE: "leave" };
-const TO_API = { present: "PRESENT", late: "LATE", absent: "ABSENT" };
-
-const marksFrom = (rows) =>
-  Object.fromEntries(rows.map((r) => [r.learner_id, r.approved_leave_id ? "leave" : FROM_API[r.status] || "present"]));
-
-const lastSaved = (rows) => {
-  const times = rows.map((r) => r.marked_at).filter(Boolean).map(serverTime);
-  return times.length ? new Date(Math.max(...times)) : null;
+const marksFrom = (rows) => Object.fromEntries(rows.map((r) => [r.learner_id, r.approved_leave_id ? "ON_LEAVE" : r.status || "PRESENT"]));
+const lastSave = (rows) => {
+  const saved = rows.filter((r) => r.saved_at).sort((a, b) => serverTime(b.saved_at) - serverTime(a.saved_at));
+  return saved.length ? { at: timeIst(new Date(serverTime(saved[0].saved_at))), by: saved[0].saved_by_name } : null;
 };
 
 export function useRollCall(batchId, date) {
   const { user } = useAuth();
   const [state, setState] = useState({ data: null, error: null, loading: true });
   const [marks, setMarks] = useState({});
-  const [editing, setEditing] = useState(false);
   const [saving, setSaving] = useState(false);
-  // Set when this person signs in this visit: "Signed by <name> · 9:41".
-  const [signedNow, setSignedNow] = useState(null);
+  const [conflict, setConflict] = useState(null);
+
+  const take = useCallback((data) => {
+    setMarks(marksFrom(data.rows));
+    setConflict(null);
+    setState({ data, error: null, loading: false });
+  }, []);
 
   const load = useCallback(async () => {
     setState((s) => ({ ...s, loading: true, error: null }));
     try {
-      const data = await api("/api/attendance/roster", { params: { batch_id: batchId, date } });
-      setMarks(marksFrom(data.rows));
-      setEditing(false);
-      setState({ data, error: null, loading: false });
+      take(await api("/api/attendance/roster", { params: { batch_id: batchId, date } }));
     } catch (error) {
       setState({ data: null, error, loading: false });
     }
-  }, [batchId, date]);
+  }, [batchId, date, take]);
 
   useEffect(() => {
     if (batchId) load();
@@ -45,15 +42,16 @@ export function useRollCall(batchId, date) {
 
   const roster = state.data;
   const submitted = Boolean(roster?.already_submitted);
-  const signed = submitted && !editing;
   // Trainers can change a day until its edit deadline (settings: trainer edit window).
   const canEdit = Boolean(roster) && todayIso() <= roster.trainer_edit_deadline;
+  const baseline = useMemo(() => (roster ? marksFrom(roster.rows) : {}), [roster]);
 
   const learners = useMemo(
     () =>
       (roster?.rows || []).map((r) => ({
         id: r.learner_id,
         name: r.full_name,
+        code: r.learner_code,
         onLeave: Boolean(r.approved_leave_id),
         leavePending: Boolean(r.pending_leave_id),
         halfDay: r.half_day_leave,
@@ -62,27 +60,32 @@ export function useRollCall(batchId, date) {
   );
 
   const counts = useMemo(() => {
-    const c = { present: 0, late: 0, absent: 0, leave: 0 };
+    const c = { PRESENT: 0, LATE: 0, ABSENT: 0, ON_LEAVE: 0 };
     Object.values(marks).forEach((s) => (c[s] += 1));
     return c;
   }, [marks]);
+  const changed = learners.filter((l) => !l.onLeave && marks[l.id] !== baseline[l.id]).length;
+  const dirty = !submitted || changed > 0;
 
-  const cycle = (id) => {
-    if (signed || marks[id] === "leave") return;
-    setMarks((m) => ({ ...m, [id]: NEXT[m[id]] }));
+  const setMark = (id, status) => {
+    if (!canEdit || marks[id] === "ON_LEAVE") return;
+    setMarks((m) => ({ ...m, [id]: status }));
+  };
+  const markAll = () => {
+    if (!canEdit) return;
+    setMarks((m) => Object.fromEntries(Object.entries(m).map(([id, s]) => [id, s === "ON_LEAVE" ? s : "PRESENT"])));
   };
 
-  const sign = async () => {
-    const entries = learners.filter((l) => !l.onLeave).map((l) => ({ learner_id: l.id, status: TO_API[marks[l.id]] }));
+  const save = async () => {
+    const entries = learners.filter((l) => !l.onLeave).map((l) => ({ learner_id: l.id, status: marks[l.id] }));
     if (!entries.length) return false;
     setSaving(true);
     try {
       await api("/api/attendance/mark", { method: "POST", body: { batch_id: Number(batchId), date, entries } });
-      setSignedNow({ by: user?.full_name, at: timeIst(new Date()) });
       await load();
       return true;
     } catch (e) {
-      // Someone else saved first, or leave was approved meanwhile: show what's saved now.
+      // Leave approved meanwhile, or two saves at once: show what's saved now (the API toasts why).
       if (e.status === 409) await load();
       return false;
     } finally {
@@ -90,13 +93,37 @@ export function useRollCall(batchId, date) {
     }
   };
 
-  const reopen = () => setEditing(true);
-  const cancelEdit = () => {
-    setMarks(marksFrom(roster.rows));
-    setEditing(false);
+  /** Submit; first check nobody saved this day since it was opened. `force` keeps my marks anyway. */
+  const submit = async (force = false) => {
+    if (!force) {
+      let fresh;
+      try {
+        fresh = await api("/api/attendance/roster", { params: { batch_id: batchId, date } });
+      } catch {
+        fresh = null;
+      }
+      if (fresh) {
+        const before = Object.fromEntries(roster.rows.map((r) => [r.learner_id, r]));
+        const theirs = fresh.rows.filter((r) => {
+          const b = before[r.learner_id];
+          return r.saved_at && (!b || r.saved_at !== b.saved_at) && !r.approved_leave_id;
+        });
+        const changes = theirs
+          .filter((r) => (before[r.learner_id]?.status || "PRESENT") !== r.status || marks[r.learner_id] !== r.status)
+          .map((r) => ({ id: r.learner_id, name: r.full_name, from: before[r.learner_id]?.status || null, to: r.status, mine: marks[r.learner_id] }));
+        if (theirs.length) {
+          const who = lastSave(theirs);
+          setConflict({ by: who?.by, at: who?.at, changes, fresh });
+          return false;
+        }
+      }
+    }
+    setConflict(null);
+    return save();
   };
 
-  const savedAt = roster ? lastSaved(roster.rows) : null;
+  /** Take the co-trainer's version (their saved marks replace mine on screen). */
+  const takeTheirs = () => conflict && take(conflict.fresh);
 
   return {
     ...state,
@@ -105,16 +132,18 @@ export function useRollCall(batchId, date) {
     learners,
     marks,
     counts,
-    cycle,
-    sign,
-    reopen,
-    cancelEdit,
+    setMark,
+    markAll,
+    submit,
+    takeTheirs,
+    conflict,
+    dismissConflict: () => setConflict(null),
     saving,
     submitted,
-    signed,
-    editing,
     canEdit,
-    signedNow,
-    savedAt: savedAt ? timeIst(savedAt) : null,
+    dirty,
+    changed,
+    lastSaved: roster ? lastSave(roster.rows) : null,
+    me: user?.full_name,
   };
 }
