@@ -11,6 +11,7 @@ import ButtonBase from "@mui/material/ButtonBase";
 import Tooltip from "@mui/material/Tooltip";
 import { LogOut } from "lucide-react";
 import markK from "../assets/mark-k.png";
+import InstallSheet from "./InstallSheet";
 import { Icon } from "./bits";
 import { activeItem, hrefFor, railFor, tabsFor } from "../nav";
 import { api } from "../lib/api";
@@ -338,6 +339,7 @@ export default function AppFrame({ role }) {
           </Box>
         </Box>
         {!task && <TabBar role={role} current={current} />}
+        <InstallSheet />
       </TaskContext.Provider>
     </FrameContext.Provider>
   );

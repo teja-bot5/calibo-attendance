@@ -2,7 +2,7 @@
 //   phone  < 600   a bottom sheet (slides up 240ms) — or `full` for a whole-screen task (Apply for leave)
 //   hybrid         a centred modal
 //   desk           `desk="side"`: a side sheet inside the frame (Apply leave), otherwise a centred modal
-// Title + close on top, content scrolls, actions stay at the bottom.
+// Title + close on top (`hideClose` when an action already dismisses it), content scrolls, actions stay at the bottom.
 import { useId } from "react";
 import Box from "@mui/material/Box";
 import Dialog from "@mui/material/Dialog";
@@ -12,7 +12,7 @@ import { X } from "lucide-react";
 import { CircleButton } from "./bits";
 import { useMode } from "./useMode";
 
-export default function Sheet({ open, onClose, title, sub, lead, children, actions, desk = "modal", full, width = 520, stackActions }) {
+export default function Sheet({ open, onClose, title, sub, lead, children, actions, desk = "modal", full, width = 520, stackActions, hideClose }) {
   const mode = useMode();
   const id = useId();
   const phone = mode === "phone";
@@ -32,7 +32,7 @@ export default function Sheet({ open, onClose, title, sub, lead, children, actio
           </Typography>
         )}
       </Box>
-      {!(phone && full) && <CircleButton icon={X} label="Close" onClick={onClose} size={side ? 40 : 36} />}
+      {!(phone && full) && !hideClose && <CircleButton icon={X} label="Close" onClick={onClose} size={side ? 40 : 36} />}
     </Box>
   );
 
