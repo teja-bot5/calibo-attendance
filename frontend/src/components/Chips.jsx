@@ -4,7 +4,7 @@
 //   BatchDot   — a batch's identity colour, always beside its name (colour never carries meaning alone).
 import Box from "@mui/material/Box";
 import Chip from "@mui/material/Chip";
-import { batchTone } from "../theme";
+import { batchTone } from "../theme.legacy";
 
 export function BatchDot({ batchId, size = 8, sx }) {
   return (

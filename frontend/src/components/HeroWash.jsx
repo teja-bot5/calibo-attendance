@@ -3,7 +3,7 @@
 //   <HeroWash batchId={3}> …content… </HeroWash>        the wash, bleeding past its box
 //   <GlassCard> … </GlassCard>                         the single glass card that sits on it
 import Box from "@mui/material/Box";
-import { batchTone } from "../theme";
+import { batchTone } from "../theme.legacy";
 
 // Three soft blobs, placed off-centre so the wash reads as light, not as a shape.
 const BLOBS = [
