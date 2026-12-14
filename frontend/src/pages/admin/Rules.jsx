@@ -1,170 +1,240 @@
-// Admin · Rules. "What are the academy's attendance and leave rules?"
-// Trainer edit window, backdated-leave window, and late grace (all stored as strings in settings).
-// Leave approvers come from server config (LEAVE_APPROVERS) with no on-screen toggle.
-import { useEffect, useState } from "react";
+// Admin · Rules & settings (V5ASettings). Steppers for the trainer edit window, backdated leave and
+// late grace (PUT /api/settings, stored as strings); class start time per batch (PATCH /api/batches/{id});
+// who approves leave (server config LEAVE_APPROVERS, read-only, no toggle); reset anyone's password
+// (POST /api/users/{id}/reset-password, temporary password shown once).
+import { useEffect, useMemo, useState } from "react";
+import Autocomplete from "@mui/material/Autocomplete";
 import Box from "@mui/material/Box";
-import Button from "@mui/material/Button";
-import InputAdornment from "@mui/material/InputAdornment";
+import InputBase from "@mui/material/InputBase";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import PageHeader from "../../components/PageHeader";
-import { FormError, FormStack } from "../../components/Fields";
-import { Async, LoadingRows } from "../../components/States";
+import { LayoutGrid, Search } from "lucide-react";
+import PageHeader from "../../ui/PageHeader";
+import DataTable from "../../ui/DataTable";
+import { Panel } from "../../ui/Cards";
+import { Icon, Pill } from "../../ui/bits";
+import { ErrorState, TableSkeleton } from "../../ui/States";
+import { useMode } from "../../ui/useMode";
 import { useApi } from "../../lib/useApi";
 import { api } from "../../lib/api";
-import { useAction } from "../../lib/toast";
+import { useAction, useToast } from "../../lib/toast";
+import { clockLabel } from "../../lib/dates";
+import Stepper from "./_parts/Stepper";
+import ConfirmSheet from "./_parts/ConfirmSheet";
+import TempPassword from "./_parts/TempPassword";
+import { plural } from "./_parts/bits";
 
-const FIELDS = [
-  {
-    key: "trainer_correction_window_days",
-    label: "Trainer edit window",
-    help: "How many days after a class day a trainer can still mark or change it. Older days come to you as edit requests.",
-    unit: "days",
-    min: 0,
-    max: 60,
-  },
-  {
-    key: "past_leave_days_allowed",
-    label: "Backdated leave",
-    help: "How many days back a learner can apply for leave. 0 means today and later only.",
-    unit: "days",
-    min: 0,
-    max: 60,
-  },
-  {
-    key: "late_grace_minutes",
-    label: "Late grace",
-    help: "After the class start time plus this, roll call hints that someone may be late. Trainers still choose Late themselves.",
-    unit: "minutes",
-    min: 0,
-    max: 120,
-  },
+const RULES = [
+  { key: "trainer_correction_window_days", title: "Trainer edit window", help: "How long after a class day trainers can still change its roll call.", unit: (n) => (n === 1 ? "day" : "days"), max: 60 },
+  { key: "past_leave_days_allowed", title: "Backdated leave", help: "How many days back a learner can apply for leave. 0 means today on.", unit: (n) => (n === 1 ? "day" : "days"), max: 60 },
+  { key: "late_grace_minutes", title: "Late grace time", help: "A hint only: rows show “late” after this. Trainers still decide.", unit: "min", max: 120 },
 ];
+const addMinutes = (hhmm, m) => {
+  const [h, mm] = hhmm.split(":").map(Number);
+  const t = (h * 60 + mm + Number(m || 0)) % 1440;
+  return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`;
+};
 
-const days = (n) => `${n} ${Number(n) === 1 ? "day" : "days"}`;
+function CardHead({ title, help, children }) {
+  return (
+    <Box sx={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 3, mb: 4 }}>
+      <Box sx={{ minWidth: 0 }}>
+        <Typography component="h2" sx={{ fontSize: { xs: 17, lg: 19 }, fontWeight: 700 }}>
+          {title}
+        </Typography>
+        {help && <Typography sx={{ fontSize: 13, color: "muted2", mt: 0.5, textWrap: "pretty" }}>{help}</Typography>}
+      </Box>
+      {children}
+    </Box>
+  );
+}
+
+function ResetPassword() {
+  const learners = useApi("/api/learners");
+  const trainers = useApi("/api/trainers");
+  const [who, setWho] = useState(null);
+  const [asking, setAsking] = useState(false);
+  const [temp, setTemp] = useState(null);
+  const { busy, run } = useAction();
+  const people = useMemo(
+    () =>
+      [
+        ...(trainers.data || []).map((t) => ({ id: t.user_id, name: t.full_name, email: t.email, kind: "Trainer", code: t.trainer_code, active: t.is_active })),
+        ...(learners.data || []).map((l) => ({ id: l.user_id, name: l.full_name, email: l.email, kind: "Learner", code: l.learner_code, active: l.is_active })),
+      ].filter((p) => p.active),
+    [learners.data, trainers.data],
+  );
+  const reset = async () => {
+    const res = await run(() => api(`/api/users/${who.id}/reset-password`, { method: "POST" }), `Password reset for ${who.name}`);
+    if (res.ok) {
+      setAsking(false);
+      setTemp([{ full_name: who.name, email: who.email, temp_password: res.data.temp_password }]);
+      setWho(null);
+    }
+  };
+  return (
+    <Panel sx={{ p: { xs: 4, lg: 5 } }}>
+      <CardHead title="Reset a password" help="For a trainer or learner who can't reach their email. They choose a new password at first sign-in." />
+      <Box sx={{ display: "flex", gap: 2, alignItems: "center" }}>
+        <Autocomplete
+          options={people}
+          value={who}
+          onChange={(_, v) => setWho(v)}
+          loading={!learners.data || !trainers.data}
+          getOptionLabel={(p) => p.name}
+          isOptionEqualToValue={(a, b) => a.id === b.id}
+          filterOptions={(opts, { inputValue }) => {
+            const q = inputValue.trim().toLowerCase();
+            return (q ? opts.filter((p) => `${p.name} ${p.email} ${p.code}`.toLowerCase().includes(q)) : opts).slice(0, 30);
+          }}
+          renderOption={({ key, ...props }, p) => (
+            <Box component="li" key={key} {...props} sx={{ display: "flex", flexDirection: "column", alignItems: "flex-start !important" }}>
+              <Typography sx={{ fontSize: 14, fontWeight: 600 }}>{p.name}</Typography>
+              <Typography sx={{ fontSize: 12, color: "muted" }}>
+                {p.kind} · {p.email}
+              </Typography>
+            </Box>
+          )}
+          sx={{ flex: 1, minWidth: 0 }}
+          renderInput={(params) => (
+            <TextField
+              {...params}
+              placeholder="Search any user"
+              aria-label="Search any user"
+              slotProps={{ input: { ...params.InputProps, startAdornment: <Box sx={{ display: "flex", pl: 1, color: "muted" }}><Icon as={Search} size={16} /></Box> } }}
+              sx={{ "& .MuiOutlinedInput-root": { borderRadius: 999, height: 48, py: "0 !important" } }}
+            />
+          )}
+        />
+        <Pill dark height={44} disabled={!who} onClick={() => setAsking(true)}>
+          Reset
+        </Pill>
+      </Box>
+      <ConfirmSheet
+        open={asking}
+        onClose={() => setAsking(false)}
+        title={who ? `Reset ${who.name}'s password?` : ""}
+        body="Their current password stops working. You'll see a temporary password once, to share with them."
+        confirmLabel="Reset password"
+        busy={busy}
+        onConfirm={reset}
+      />
+      {temp && <TempPassword people={temp} title="Temporary password" onClose={() => setTemp(null)} />}
+    </Panel>
+  );
+}
 
 export default function AdminRules() {
-  const state = useApi("/api/settings");
+  const mode = useMode();
+  const toast = useToast();
+  const settings = useApi("/api/settings");
+  const batchesState = useApi("/api/batches");
   const [values, setValues] = useState(null);
-  const [errors, setErrors] = useState({});
-  const [formErr, setFormErr] = useState(null);
+  const [times, setTimes] = useState({});
   const { busy, run } = useAction();
-
   useEffect(() => {
-    document.title = "Rules · Calibo Attendance";
-  }, []);
+    if (settings.data) setValues({ ...settings.data });
+  }, [settings.data]);
+  useEffect(() => setTimes({}), [batchesState.data]);
 
-  useEffect(() => {
-    if (state.data) setValues({ ...state.data });
-  }, [state.data]);
+  const batches = (batchesState.data || []).filter((b) => b.status !== "INACTIVE");
+  const grace = values?.late_grace_minutes ?? settings.data?.late_grace_minutes ?? 0;
+  const rulesDirty = Boolean(values && settings.data && RULES.some((r) => String(values[r.key]) !== String(settings.data[r.key])));
+  const changedTimes = batches.filter((b) => times[b.id] && times[b.id] !== b.class_start_time);
+  const dirty = rulesDirty || changedTimes.length > 0;
 
-  const dirty = Boolean(values && state.data && FIELDS.some((f) => String(values[f.key] ?? "") !== String(state.data[f.key] ?? "")));
-
-  const submit = async () => {
-    const fe = {};
-    for (const f of FIELDS) {
-      const raw = String(values?.[f.key] ?? "").trim();
-      const n = Number(raw);
-      if (!/^\d+$/.test(raw) || n < f.min || n > f.max) {
-        fe[f.key] = `Enter a whole number from ${f.min} to ${f.max}.`;
-      }
+  const save = async () => {
+    if (rulesDirty) {
+      const res = await run(() => api("/api/settings", { method: "PUT", body: { values: Object.fromEntries(Object.entries(values).map(([k, v]) => [k, String(v)])) } }), null);
+      if (!res.ok) return;
+      settings.reload();
     }
-    setErrors(fe);
-    setFormErr(null);
-    if (Object.keys(fe).length) return;
-    const res = await run(
-      () => api("/api/settings", { method: "PUT", body: { values }, quiet: true }),
-      "Rules saved",
-    );
-    if (res.ok) state.setData(res.data);
-    else setFormErr(res.error.message);
+    for (const b of changedTimes) {
+      const res = await run(() => api(`/api/batches/${b.id}`, { method: "PATCH", body: { class_start_time: times[b.id] } }), null);
+      if (!res.ok) return;
+    }
+    if (changedTimes.length) batchesState.reload();
+    toast("Changes saved");
   };
 
-  const d = state.data;
-  const summary = d
-    ? `Trainers can change a class day for ${days(d.trainer_correction_window_days)}. Leave can go back ${days(d.past_leave_days_allowed)}.`
-    : " ";
+  const saveBtn = (
+    <Pill dark height={40} disabled={!dirty || busy} onClick={save}>
+      {busy ? "Saving…" : "Save changes"}
+    </Pill>
+  );
 
   return (
     <>
-      <PageHeader title="Rules" subline={summary} />
-      <Async state={state} loading={<LoadingRows rows={3} height={96} label="Loading rules" />}>
-        {() =>
-          values && (
-            <FormStack onSubmit={submit} sx={{ gap: 0, maxWidth: 880 }}>
-              <Box
-                component="ul"
-                sx={(t) => ({
-                  listStyle: "none",
-                  m: 0,
-                  p: 0,
-                  bgcolor: "background.paper",
-                  border: `1px solid ${t.palette.divider}`,
-                  borderRadius: `${t.radius.card}px`,
-                  "& > li + li": { borderTop: `1px solid ${t.palette.divider}` },
-                })}
-              >
-                {FIELDS.map((f) => (
-                  <Box
-                    component="li"
-                    key={f.key}
-                    sx={{
-                      display: "grid",
-                      gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "minmax(0, 1fr) 200px" },
-                      alignItems: "start",
-                      columnGap: 8,
-                      rowGap: 3,
-                      p: { xs: 4, lg: 5 },
-                    }}
-                  >
-                    <Box>
-                      <Typography component="label" htmlFor={f.key} variant="body1" sx={{ fontWeight: 500, display: "block" }}>
-                        {f.label}
-                      </Typography>
-                      <Typography id={`${f.key}-help`} variant="body2" color="text.secondary" sx={{ mt: 1, maxWidth: "60ch", textWrap: "pretty" }}>
-                        {f.help}
-                      </Typography>
-                    </Box>
-                    <TextField
-                      id={f.key}
-                      type="number"
-                      value={values[f.key] ?? ""}
-                      onChange={(e) => {
-                        setValues((v) => ({ ...v, [f.key]: e.target.value }));
-                        setErrors((er) => ({ ...er, [f.key]: undefined }));
-                      }}
-                      slotProps={{
-                        htmlInput: { min: f.min, max: f.max, step: 1, inputMode: "numeric", "aria-describedby": `${f.key}-help`, style: { fontVariantNumeric: "tabular-nums" } },
-                        input: {
-                          endAdornment: (
-                            <InputAdornment position="end">
-                              <Typography variant="body2" color="text.secondary">
-                                {f.unit}
-                              </Typography>
-                            </InputAdornment>
-                          ),
-                        },
-                      }}
-                      error={Boolean(errors[f.key])}
-                      helperText={errors[f.key]}
-                      fullWidth
-                    />
-                  </Box>
-                ))}
-              </Box>
-              <FormError sx={{ mt: 4 }}>{formErr}</FormError>
-              <Box sx={{ display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 4, mt: 6 }}>
-                <Typography variant="body2" color="text.secondary" sx={{ maxWidth: "52ch", textWrap: "pretty" }}>
-                  Who approves leave (trainer, admin or both) is set on the server, not here.
-                </Typography>
-                <Button type="submit" variant="contained" disabled={busy || !dirty} sx={{ width: { xs: "100%", sm: "auto" }, px: 8 }}>
-                  {busy ? "Saving…" : "Save rules"}
-                </Button>
-              </Box>
-            </FormStack>
-          )
-        }
-      </Async>
+      <PageHeader title={mode === "phone" ? "Rules" : "Rules & settings"} />
+      {settings.error ? (
+        <ErrorState error={settings.error} onRetry={settings.reload} />
+      ) : !values ? (
+        <TableSkeleton rows={5} />
+      ) : (
+        <Box sx={{ display: "flex", flexDirection: "column", gap: { xs: 3, lg: 5 } }}>
+          <Box sx={{ display: "grid", gap: { xs: 3, lg: 5 }, gridTemplateColumns: "minmax(0, 1fr)", "@container (min-width: 700px)": { gridTemplateColumns: "repeat(3, minmax(0, 1fr))" } }}>
+            {RULES.map((r) => (
+              <Panel key={r.key} sx={{ p: { xs: 4, lg: 5 } }}>
+                <CardHead title={r.title} help={r.help} />
+                <Stepper label={r.title} value={values[r.key]} onChange={(n) => setValues((v) => ({ ...v, [r.key]: String(n) }))} unit={r.unit} max={r.max} />
+              </Panel>
+            ))}
+          </Box>
+
+          <Panel sx={{ p: { xs: 4, lg: 5 } }}>
+            <CardHead title="Class start time per batch" help={mode === "phone" ? undefined : "The late hint starts after class start plus the grace time."}>
+              {mode !== "phone" && saveBtn}
+            </CardHead>
+            {batchesState.error ? (
+              <ErrorState error={batchesState.error} onRetry={batchesState.reload} />
+            ) : (
+              <DataTable
+                label="Class start time per batch"
+                loading={!batchesState.data}
+                rows={batches}
+                rowKey={(b) => b.id}
+                lead={(b) => ({ icon: LayoutGrid, title: b.name, sub: b.status === "ACTIVE" ? b.code : `${b.code} · closed` })}
+                leadLabel="Batch"
+                leadWidth="1.6fr"
+                trail="start"
+                columns={[
+                  {
+                    key: "start",
+                    label: "Class starts",
+                    width: "1fr",
+                    render: (b) =>
+                      b.status === "ACTIVE" ? (
+                        <InputBase
+                          type="time"
+                          value={times[b.id] || b.class_start_time}
+                          onChange={(e) => e.target.value && setTimes((t) => ({ ...t, [b.id]: e.target.value }))}
+                          inputProps={{ "aria-label": `Class start for ${b.name}`, step: 300 }}
+                          sx={(t) => ({ height: 36, px: 3, borderRadius: 999, border: `1px solid ${times[b.id] && times[b.id] !== b.class_start_time ? t.colors.ink : t.colors.field}`, fontSize: 14, fontWeight: 600, width: { xs: 112, sm: 132 } })}
+                        />
+                      ) : (
+                        clockLabel(b.class_start_time)
+                      ),
+                  },
+                  { key: "late", label: "Late hint after", width: "0.8fr", hide: "hybrid", render: (b) => <Box component="span" sx={{ fontSize: 14 }}>{clockLabel(addMinutes(times[b.id] || b.class_start_time, grace))}</Box> },
+                ]}
+              />
+            )}
+            {mode === "phone" && <Box sx={{ mt: 4, display: "grid" }}>{saveBtn}</Box>}
+            {dirty && (
+              <Typography sx={{ fontSize: 12, color: "muted", mt: 3 }}>
+                {[rulesDirty && "Rules changed", changedTimes.length && `${plural(changedTimes.length, "start time")} changed`].filter(Boolean).join(" · ")}. Not saved yet.
+              </Typography>
+            )}
+          </Panel>
+
+          <Box sx={{ display: "grid", gap: { xs: 3, lg: 5 }, gridTemplateColumns: "minmax(0, 1fr)", "@container (min-width: 700px)": { gridTemplateColumns: "repeat(2, minmax(0, 1fr))" } }}>
+            <Panel sx={{ p: { xs: 4, lg: 5 } }}>
+              <CardHead title="Who approves leave" help="Set on the server (LEAVE_APPROVERS: trainers, admins or both), not on this screen. Whoever runs the server can change it." />
+            </Panel>
+            <ResetPassword />
+          </Box>
+        </Box>
+      )}
     </>
   );
 }
