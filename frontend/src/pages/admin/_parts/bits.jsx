@@ -1,5 +1,8 @@
 // Small admin-only variants of the shared pieces (the shared ones in src/ui stay untouched).
+import { useState } from "react";
 import Box from "@mui/material/Box";
+import Menu from "@mui/material/Menu";
+import MenuItem from "@mui/material/MenuItem";
 import Typography from "@mui/material/Typography";
 import { Pill } from "../../../ui/bits";
 
@@ -71,3 +74,28 @@ export const andList = (names) => {
   return u.length <= 1 ? u[0] || "" : `${u.slice(0, -1).join(", ")} and ${u[u.length - 1]}`;
 };
 export const firstName = (n = "") => n.trim().split(/\s+/)[0] || "";
+
+/** A pill that opens a menu of choices ("+ Assign trainer"). items: [{value, label}]. */
+export function MenuPill({ children, icon, items, onPick, disabled, label, dark }) {
+  const [anchor, setAnchor] = useState(null);
+  return (
+    <>
+      <Pill icon={icon} dark={dark} disabled={disabled || !items.length} aria-haspopup="menu" aria-label={label} onClick={(e) => setAnchor(e.currentTarget)}>
+        {children}
+      </Pill>
+      <Menu anchorEl={anchor} open={Boolean(anchor)} onClose={() => setAnchor(null)}>
+        {items.map((i) => (
+          <MenuItem
+            key={i.value}
+            onClick={() => {
+              setAnchor(null);
+              onPick(i.value);
+            }}
+          >
+            {i.label}
+          </MenuItem>
+        ))}
+      </Menu>
+    </>
+  );
+}
