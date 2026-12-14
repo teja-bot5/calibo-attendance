@@ -49,3 +49,34 @@ def unmarked_check(db: Session, now: datetime | None = None) -> dict:
                            dedupe_key=f"unmarked:{today}:{batch.id}:{uid}")
     db.commit()
     return {"date": today, "ran": True, "reason": None, "not_marked": not_marked, "notified": sent}
+
+
+def nudge_batch(db: Session, batch: Batch, now: datetime | None = None) -> dict:
+    """Admin's "Nudge" on Today: tell the batch's trainers that today's roll call isn't finished.
+
+    Only for an active batch with a class today and learners still not marked. Each trainer is nudged
+    at most once a day per batch (dedupe key), so tapping twice never sends twice.
+    """
+    from app.services.errors import Conflict  # local: keeps the cron module's imports unchanged
+
+    today = (now or academy_now()).date()
+    if batch.status != BatchStatus.ACTIVE:
+        raise Conflict("This batch isn't active.")
+    if not is_working_day(db, batch, today):
+        raise Conflict("No class for this batch today.")
+    counts = day_counts(batch_period(db, batch, today, today), today)
+    if counts["expected"] == 0 or counts["not_marked"] == 0:
+        raise Conflict("Today's roll call is already done.")
+    trainers = list(db.scalars(
+        select(User.id).join(Trainer, Trainer.user_id == User.id)
+        .join(TrainerBatch, TrainerBatch.trainer_id == Trainer.id)
+        .where(TrainerBatch.batch_id == batch.id, User.is_active.is_(True))
+    ))
+    body = f"{counts['not_marked']} of {counts['expected']} learners not marked yet for {today:%d %b}."
+    sent = sum(
+        notify(db, uid, f"Roll call for {batch.name}", body, f"/trainer/roll-call?batch={batch.id}&date={today}",
+               kind="BATCH_NOT_MARKED", dedupe_key=f"nudge:{today}:{batch.id}:{uid}")
+        for uid in trainers
+    )
+    db.commit()
+    return {"batch_id": batch.id, "date": today, "trainers": len(trainers), "notified": sent, **counts}
