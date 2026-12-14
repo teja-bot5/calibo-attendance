@@ -218,7 +218,7 @@ export default function AdminLeaves() {
   const requests = (
     <Box component="section" aria-labelledby="req-h" sx={{ minWidth: 0 }}>
       <SectionHead title={`Requests${reqs.data ? ` · ${reqRows.length}` : ""}`} id="req-h">
-        <Typography component={RouterLink} to="/admin/requests" sx={{ fontSize: 13, color: "muted", textDecoration: "none", "&:hover": { color: "ink" } }}>
+        <Typography component={RouterLink} to="/admin/requests" sx={{ fontSize: 13, color: "muted", textDecoration: "none", display: "inline-flex", alignItems: "center", minHeight: { xs: 44, lg: "auto" }, px: { xs: 1, lg: 0 }, "&:hover": { color: "ink" } }}>
           All requests
         </Typography>
       </SectionHead>

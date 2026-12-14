@@ -11,7 +11,7 @@ function Round({ icon, label, onClick, disabled }) {
       onClick={onClick}
       disabled={disabled}
       aria-label={label}
-      sx={{ width: 36, height: 36, borderRadius: 999, bgcolor: "stone", flex: "none", "&:hover": { bgcolor: "stoneHover" }, "&.Mui-disabled": { opacity: 0.4 } }}
+      sx={{ width: { xs: 44, lg: 36 }, height: { xs: 44, lg: 36 }, borderRadius: 999, bgcolor: "stone", flex: "none", "&:hover": { bgcolor: "stoneHover" }, "&.Mui-disabled": { opacity: 0.4 } }}
     >
       <Icon as={icon} size={14} stroke={2} />
     </ButtonBase>

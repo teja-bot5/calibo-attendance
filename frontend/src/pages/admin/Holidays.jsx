@@ -202,7 +202,7 @@ export default function AdminHolidays() {
     </Box>
   );
 
-  const input = { fontSize: 13, fontWeight: 600, textAlign: "right", "& input": { textAlign: "right", p: 0 } };
+  const input = { fontSize: 13, fontWeight: 600, textAlign: "right", minHeight: { xs: 44, lg: "auto" }, "& input": { textAlign: "right", p: 0 } };
   const form = (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
       <Box sx={(t) => ({ bgcolor: "blue", borderRadius: `${t.radii.card}px`, p: 5.5 })}>
