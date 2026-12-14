@@ -7,7 +7,8 @@ from datetime import date, timedelta
 from sqlalchemy import select
 from sqlalchemy.orm import Session, aliased
 
-from app.models import AttendanceAudit, Batch, Learner, LearnerBatch, User
+from app.models import Attendance, AttendanceAudit, Batch, Learner, LearnerBatch, User
+from app.models.enums import AttendanceStatus
 from app.services.attendance_service import LearnerPeriod, batch_period
 from app.services.calendar import academy_today, month_bounds, resolve_days
 from app.services.settings_service import Rules
@@ -29,18 +30,36 @@ def day_counts(periods: list[LearnerPeriod], d: date) -> dict:
     return c
 
 
+def _last_roll_call_save(db: Session, batch_id: int, first: date, last: date) -> dict:
+    """Per date: when the roll call was last saved and by whom. Leave rows (written on approval) don't count."""
+    recs = db.scalars(select(Attendance).where(Attendance.batch_id == batch_id, Attendance.date >= first,
+                                               Attendance.date <= last,
+                                               Attendance.status != AttendanceStatus.ON_LEAVE)).all()
+    best: dict = {}
+    for r in recs:
+        at, by = (r.updated_at, r.updated_by) if r.updated_at else (r.marked_at, r.marked_by)
+        if at and (r.date not in best or at > best[r.date][0]):
+            best[r.date] = (at, by)
+    names = {u.id: u.full_name for u in db.scalars(select(User).where(User.id.in_({b for _, b in best.values() if b})))}
+    return {d: (at, names.get(by)) for d, (at, by) in best.items()}
+
+
 def batch_history(db: Session, batch: Batch, month: str | None, rules: Rules) -> dict:
     """Trainer 'Attendance history': each class day of the month with counts and whether it can still be edited."""
     first, last = month_bounds(month)
     periods = batch_period(db, batch, first, last)
     days = resolve_days(db, batch, first, min(last, academy_today()))
     today = academy_today()
+    last_save = _last_roll_call_save(db, batch.id, first, last)
     rows = []
     for d, info in sorted(days.items(), reverse=True):
         if not info.is_class_day:
             continue
+        left = rules.trainer_correction_window_days - (today - d).days
+        saved_at, saved_by = last_save.get(d, (None, None))
         rows.append({"date": d, "is_extra_class": info.is_extra_class, **day_counts(periods, d),
-                     "trainer_can_edit": (today - d).days <= rules.trainer_correction_window_days})
+                     "trainer_can_edit": left >= 0, "edit_days_left": max(left, 0),
+                     "saved_at": saved_at, "saved_by_name": saved_by})
     return {"batch_id": batch.id, "batch_name": batch.name, "month": first.strftime("%Y-%m"), "days": rows}
 
 
