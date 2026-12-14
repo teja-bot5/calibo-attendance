@@ -18,7 +18,7 @@ import { useMode } from "../../ui/useMode";
 import { useApi } from "../../lib/useApi";
 import { api } from "../../lib/api";
 import { useAction, useToast } from "../../lib/toast";
-import { addDays, monthLabel, nice, parseIso, shiftMonth } from "../../lib/dates";
+import { dayIst, addDays, monthLabel, nice, parseIso, shiftMonth } from "../../lib/dates";
 import ApplyLeave from "./ApplyLeave";
 import { DayOffCard, approversPhrase } from "./shared";
 
@@ -97,7 +97,7 @@ function LeaveSheet({ leave, onClose, onDone }) {
     ["Length", leave.leave_type === "HALF_DAY" ? `Half day · ${halfWord(leave)}` : length(leave)],
     ["Status", <StatusText key="s" tone={w.tone}>{w.word}</StatusText>],
     leave.decided_by_name && [leave.status === "REVOKED" ? "Revoked by" : "Decided by", leave.decided_by_name],
-    ["Applied", short(leave.submitted_at.slice(0, 10))],
+    ["Applied", short(dayIst(leave.submitted_at))],
     leave.document_url && ["Document", <Box key="d" component="a" href={leave.document_url} target="_blank" rel="noreferrer" sx={{ color: "ink", fontWeight: 600 }}>Open link</Box>],
   ].filter(Boolean);
   return (

@@ -11,7 +11,7 @@ import { Initials, StatusText } from "../../ui/bits";
 import { useApi } from "../../lib/useApi";
 import { api } from "../../lib/api";
 import { useAction } from "../../lib/toast";
-import { nice, parseIso, whenIst } from "../../lib/dates";
+import { dayIst, nice, parseIso, whenIst } from "../../lib/dates";
 
 export const LEAVE_WORD = {
   PENDING: { word: "Waiting", tone: "late" },
@@ -151,7 +151,7 @@ export default function LeaveRequest({ leave, onClose, onDone, canDecide, isAdmi
               {leave.learner_name}
             </Typography>
             <Typography sx={{ fontSize: 12, color: "muted" }} noWrap>
-              {leave.batch_name} · sent {nice(leave.submitted_at.slice(0, 10), { day: "numeric", month: "short" })}
+              {leave.batch_name} · sent {nice(dayIst(leave.submitted_at), { day: "numeric", month: "short" })}
             </Typography>
           </Box>
         </Box>
