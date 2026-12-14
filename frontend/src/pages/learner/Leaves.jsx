@@ -1,189 +1,85 @@
-// Learner · Leaves. "What happened to my leave requests?" plus one action: apply for leave.
-// The apply sheet previews which class days the leave would cover (or why it can't be applied)
-// before sending. A waiting request can be cancelled.
-import { useEffect, useRef, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+// Learner · Leave (V5LLeave*). "What happened to my leave requests?" plus one action: apply.
+// Summary cards for this term (approved / waiting / declined), the leave days taken (from the
+// attendance summary), the requests table (open one to read it or cancel while waiting), and the
+// "Need a day off?" card. ?apply=1 opens the apply sheet; /learner/leaves/{id} opens that request.
+import { useEffect, useMemo, useState } from "react";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import PageHeader from "../../components/PageHeader";
-import EmptyState from "../../components/EmptyState";
-import Sheet from "../../components/Sheet";
-import Tag, { LEAVE_TONE } from "../../components/Tag";
-import { Async, LoadingRows } from "../../components/States";
-import { GroupTitle } from "../../components/ListCard";
-import DataTable from "../../components/DataTable";
-import { Segmented } from "../../components/Pickers";
+import { Check, Clock3, Plus, RotateCcw, X } from "lucide-react";
+import PageHeader, { shortName } from "../../ui/PageHeader";
+import { PastelCard, PastelRow } from "../../ui/Cards";
+import DataTable from "../../ui/DataTable";
+import Sheet from "../../ui/Sheet";
+import { DropdownPill, Icon, SectionHead, StatusText } from "../../ui/bits";
+import { CardsSkeleton, EmptyState, EmptyLine, ErrorState, TableSkeleton } from "../../ui/States";
+import { useMode } from "../../ui/useMode";
 import { useApi } from "../../lib/useApi";
 import { api } from "../../lib/api";
-import { useAction } from "../../lib/toast";
-import { nice, todayIso } from "../../lib/dates";
-import { LEAVE_STATUS, leaveWhen } from "../../lib/labels";
+import { useAction, useToast } from "../../lib/toast";
+import { addDays, monthLabel, nice, parseIso, shiftMonth } from "../../lib/dates";
+import ApplyLeave from "./ApplyLeave";
+import { DayOffCard, approversPhrase } from "./shared";
 
-function Preview({ type, from, to }) {
-  const [state, setState] = useState(null);
-  const seq = useRef(0);
+const WORD = {
+  PENDING: { word: "Waiting", tone: "late", icon: Clock3 },
+  APPROVED: { word: "Approved", tone: "here", icon: Check },
+  REJECTED: { word: "Not approved", tone: "away", icon: X },
+  CANCELLED: { word: "Cancelled", tone: "away", icon: X },
+  REVOKED: { word: "Revoked", tone: "warn", icon: RotateCcw },
+};
+const short = (d) => nice(d, { weekday: "short", day: "numeric", month: "short" });
+const days = (l) => Math.round((parseIso(l.to_date) - parseIso(l.from_date)) / 86400000) + 1;
+const length = (l) => (l.leave_type === "HALF_DAY" ? "½ day" : `${days(l)} ${days(l) === 1 ? "day" : "days"}`);
+const when = (l) => (l.from_date === l.to_date ? short(l.from_date) : `${nice(l.from_date, { day: "numeric", month: "short" })} – ${short(l.to_date)}`);
+const halfWord = (l) => (l.half === "FIRST_HALF" ? "first half" : l.half === "SECOND_HALF" ? "second half" : "½ day");
+
+/** Leave days taken: class days on approved leave so far, from the attendance summary, by month. */
+function DaysTaken({ lid, batch, today, total, requests }) {
+  const [bars, setBars] = useState(null);
   useEffect(() => {
-    if (!from || !to || to < from) {
-      setState(null);
-      return undefined;
-    }
-    const id = ++seq.current;
-    const timer = setTimeout(() => {
-      api("/api/leaves/preview", { method: "POST", body: { leave_type: type, from_date: from, to_date: to }, quiet: true })
-        .then((r) => id === seq.current && setState(r))
-        .catch((e) => id === seq.current && setState({ ok: false, problem: e.message }));
-    }, 250);
-    return () => clearTimeout(timer);
-  }, [type, from, to]);
-
-  if (!state) return null;
-  const tone = state.ok ? "text.primary" : "status.absent.ink";
+    if (!lid || !batch) return undefined;
+    let live = true;
+    const thisYm = today.slice(0, 7);
+    const months = [-2, -1, 0].map((n) => shiftMonth(thisYm, n)).filter((ym) => ym >= batch.start_date.slice(0, 7));
+    Promise.all(
+      months.map((ym) => {
+        const start = `${ym}-01` < batch.start_date ? batch.start_date : `${ym}-01`;
+        const last = addDays(`${shiftMonth(ym, 1)}-01`, -1);
+        return api(`/api/attendance/summary/${lid}`, { params: { batch_id: batch.id, start, end: last < today ? last : today } })
+          .then((s) => ({ ym, n: s.on_leave }))
+          .catch(() => ({ ym, n: 0 }));
+      }),
+    ).then((b) => live && setBars(b));
+    return () => {
+      live = false;
+    };
+  }, [lid, batch, today]);
+  const max = Math.max(1, ...(bars || []).map((b) => b.n));
+  const since = monthLabel(batch.start_date.slice(0, 7)).split(" ")[0].slice(0, 3);
   return (
-    <Box
-      role="status"
-      sx={(t) => ({ p: 4, borderRadius: `${t.radius.control}px`, bgcolor: state.ok ? "sunken" : t.tokens.status.absent.tint })}
-    >
-      <Typography variant="body1" sx={{ color: tone, fontWeight: 500 }}>
-        {state.ok
-          ? state.class_day_count
-            ? `Covers ${state.class_day_count} class ${state.class_day_count === 1 ? "day" : "days"}`
-            : "No class days in these dates"
-          : state.problem}
+    <Box sx={(t) => ({ bgcolor: "blue", borderRadius: { xs: `${t.radii.cardPhone}px`, lg: `${t.radii.card}px` }, p: { xs: "18px", lg: "22px 24px" }, height: "100%", display: "flex", flexDirection: "column", minHeight: { xs: 150, lg: 0 } })}>
+      <Typography sx={{ fontSize: 13, color: "muted2" }}>Leave days taken</Typography>
+      <Typography variant="h4" component="p" sx={{ mt: 0.5 }}>
+        {total} {total === 1 ? "day" : "days"}
       </Typography>
-      {state.ok && state.class_day_count > 0 && (
-        <Typography variant="body2" color="text.secondary" sx={{ mt: 1, textWrap: "pretty" }}>
-          {state.class_days.map((d) => nice(d)).join(" · ")}
-        </Typography>
+      <Typography sx={{ fontSize: 13, color: "muted2", mt: 0.5 }}>
+        across {requests} approved {requests === 1 ? "request" : "requests"} since {since}
+      </Typography>
+      {bars && bars.length > 0 && (
+        <Box role="list" aria-label="Leave days by month" sx={{ mt: "auto", pt: 3, display: "grid", gridTemplateColumns: `repeat(${bars.length}, minmax(0, 1fr))`, gap: 2, alignItems: "end" }}>
+          {bars.map((b, i) => (
+            <Box key={b.ym} role="listitem" aria-label={`${monthLabel(b.ym)}: ${b.n} ${b.n === 1 ? "day" : "days"}`} sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 1.5, justifyContent: "flex-end" }}>
+              <Box sx={{ width: "100%", height: b.n ? `${Math.max(10, (b.n / max) * 32)}px` : "4px", borderRadius: b.n ? "8px" : "2px", bgcolor: i === bars.length - 1 ? "chartLine" : "chartFill" }} />
+              <Typography component="span" sx={{ fontSize: 11, color: "muted2" }}>
+                {parseIso(`${b.ym}-01`).toLocaleDateString("en-IN", { month: "short" })}
+              </Typography>
+            </Box>
+          ))}
+        </Box>
       )}
     </Box>
-  );
-}
-
-function ApplySheet({ open, onClose, onDone }) {
-  const [type, setType] = useState("FULL_DAY");
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [reason, setReason] = useState("");
-  const [doc, setDoc] = useState("");
-  const [errors, setErrors] = useState({});
-  const { busy, run } = useAction();
-
-  useEffect(() => {
-    if (!open) return;
-    setType("FULL_DAY");
-    setFrom("");
-    setTo("");
-    setReason("");
-    setDoc("");
-    setErrors({});
-  }, [open]);
-
-  const half = type === "HALF_DAY";
-  const end = half ? from : to;
-
-  const submit = async () => {
-    const e = {};
-    if (!from) e.from = "Pick the first day.";
-    if (!half && !to) e.to = "Pick the last day.";
-    if (!half && from && to && to < from) e.to = "The last day can't be before the first.";
-    if (reason.trim().length < 5) e.reason = "Give a short reason (at least 5 characters).";
-    if (doc.trim() && !/^https?:\/\//i.test(doc.trim())) e.doc = "Paste a full link starting with https://";
-    setErrors(e);
-    if (Object.keys(e).length) return;
-    const res = await run(
-      () =>
-        api("/api/leaves", {
-          method: "POST",
-          body: { leave_type: type, from_date: from, to_date: end, reason: reason.trim(), document_url: doc.trim() || null },
-        }),
-      "Leave request sent",
-    );
-    if (res.ok) onDone();
-  };
-
-  return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      title="Apply for leave"
-      subline="Your trainer or the admin decides it. You'll get a notification."
-      actions={
-        <>
-          <Button variant="contained" onClick={submit} disabled={busy}>
-            {busy ? "Sending…" : "Send leave request"}
-          </Button>
-          <Button variant="outlined" onClick={onClose}>
-            Cancel
-          </Button>
-        </>
-      }
-    >
-      <Box sx={{ display: "flex", flexDirection: "column", gap: 5 }}>
-        <Segmented
-          label="Leave type"
-          value={type}
-          onChange={setType}
-          options={[
-            { value: "FULL_DAY", label: "Full day" },
-            { value: "HALF_DAY", label: "Half day" },
-          ]}
-        />
-        <Box sx={{ display: "grid", gridTemplateColumns: half ? "1fr" : "1fr 1fr", gap: 3 }}>
-          <TextField
-            label={half ? "Day" : "From"}
-            type="date"
-            value={from}
-            onChange={(e) => {
-              setFrom(e.target.value);
-              if (!to || to < e.target.value) setTo(e.target.value);
-            }}
-            error={Boolean(errors.from)}
-            helperText={errors.from}
-            fullWidth
-          />
-          {!half && (
-            <TextField
-              label="To"
-              type="date"
-              value={to}
-              onChange={(e) => setTo(e.target.value)}
-              slotProps={{ htmlInput: { min: from || undefined } }}
-              error={Boolean(errors.to)}
-              helperText={errors.to}
-              fullWidth
-            />
-          )}
-        </Box>
-        {half && (
-          <Typography variant="body2" color="text.secondary" sx={{ mt: -2 }}>
-            A half day doesn't change that day's mark. Your trainer still marks you.
-          </Typography>
-        )}
-        <Preview type={type} from={from} to={end} />
-        <TextField
-          label="Reason"
-          value={reason}
-          onChange={(e) => setReason(e.target.value)}
-          multiline
-          minRows={3}
-          fullWidth
-          error={Boolean(errors.reason)}
-          helperText={errors.reason}
-          slotProps={{ htmlInput: { maxLength: 1000 } }}
-        />
-        <TextField
-          label="Link to a document (optional)"
-          value={doc}
-          onChange={(e) => setDoc(e.target.value)}
-          fullWidth
-          error={Boolean(errors.doc)}
-          helperText={errors.doc || "A medical note or letter in Drive, for example."}
-          slotProps={{ htmlInput: { inputMode: "url", autoCapitalize: "none", spellCheck: false } }}
-        />
-      </Box>
-    </Sheet>
   );
 }
 
@@ -195,12 +91,21 @@ function LeaveSheet({ leave, onClose, onDone }) {
     if (res.ok) onDone();
   };
   const note = leave.status === "REVOKED" ? leave.revoke_reason : leave.decision_remarks;
+  const w = WORD[leave.status];
+  const rows = [
+    ["Dates", leave.from_date === leave.to_date ? nice(leave.from_date, { weekday: "long", day: "numeric", month: "long" }) : `${short(leave.from_date)} – ${short(leave.to_date)}`],
+    ["Length", leave.leave_type === "HALF_DAY" ? `Half day · ${halfWord(leave)}` : length(leave)],
+    ["Status", <StatusText key="s" tone={w.tone}>{w.word}</StatusText>],
+    leave.decided_by_name && [leave.status === "REVOKED" ? "Revoked by" : "Decided by", leave.decided_by_name],
+    ["Applied", short(leave.submitted_at.slice(0, 10))],
+    leave.document_url && ["Document", <Box key="d" component="a" href={leave.document_url} target="_blank" rel="noreferrer" sx={{ color: "ink", fontWeight: 600 }}>Open link</Box>],
+  ].filter(Boolean);
   return (
     <Sheet
       open
       onClose={onClose}
-      title={leaveWhen(leave)}
-      subline={`Applied ${nice(leave.submitted_at.slice(0, 10))}`}
+      title={`${when(leave)} · ${length(leave)}`}
+      sub={leave.batch_name}
       actions={
         leave.status === "PENDING" ? (
           <Button variant="outlined" onClick={cancel} disabled={busy}>
@@ -209,147 +114,211 @@ function LeaveSheet({ leave, onClose, onDone }) {
         ) : null
       }
     >
-      <Box sx={{ display: "flex", flexDirection: "column", gap: 5 }}>
-        <Box>
-          <Tag tone={LEAVE_TONE[leave.status]} label={LEAVE_STATUS[leave.status]} />
-          {leave.decided_by_name && (
-            <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
-              {leave.status === "REVOKED" ? "Revoked" : "Decided"} by {leave.decided_by_name}
+      <Box component="dl" sx={(t) => ({ m: 0, borderTop: `1px solid ${t.colors.line2}` })}>
+        {rows.map(([k, v]) => (
+          <Box key={k} sx={(t) => ({ display: "flex", justifyContent: "space-between", gap: 3, py: 3, borderBottom: `1px solid ${t.colors.line2}` })}>
+            <Typography component="dt" sx={{ fontSize: 14, color: "muted2" }}>
+              {k}
             </Typography>
-          )}
-        </Box>
-        <Box>
-          <Typography variant="body2" color="text.secondary">
-            Your reason
-          </Typography>
-          <Typography variant="body1" sx={{ mt: 0.5 }}>
-            {leave.reason}
-          </Typography>
-        </Box>
-        {note && (
-          <Box>
-            <Typography variant="body2" color="text.secondary">
-              Their note
-            </Typography>
-            <Typography variant="body1" sx={{ mt: 0.5 }}>
-              “{note}”
+            <Typography component="dd" sx={{ m: 0, fontSize: 14, fontWeight: 600, textAlign: "right" }}>
+              {v}
             </Typography>
           </Box>
-        )}
+        ))}
       </Box>
+      <Typography sx={{ fontSize: 13, color: "muted2", mt: 5 }}>Your reason</Typography>
+      <Typography sx={{ mt: 1, overflowWrap: "anywhere" }}>{leave.reason}</Typography>
+      {note && (
+        <>
+          <Typography sx={{ fontSize: 13, color: "muted2", mt: 4 }}>Their note</Typography>
+          <Typography sx={{ mt: 1, overflowWrap: "anywhere" }}>“{note}”</Typography>
+        </>
+      )}
     </Sheet>
   );
 }
 
 export default function LearnerLeaves() {
+  const mode = useMode();
+  const navigate = useNavigate();
+  const toast = useToast();
   const [params, setParams] = useSearchParams();
+  const openId = Number(useParams()["*"]) || null;
   const applying = params.get("apply") === "1";
-  const [open, setOpen] = useState(null);
   const list = useApi("/api/leaves");
+  const dash = useApi("/api/dashboard/learner");
+  const [scope, setScope] = useState("term");
+  const [only, setOnly] = useState("all");
 
-  useEffect(() => {
-    document.title = "Leaves · Calibo Attendance";
-  }, []);
-
+  const d = dash.data;
+  const batch = d?.batch;
+  const today = d?.date;
   const setApplying = (v) => setParams(v ? { apply: "1" } : {}, { replace: !v });
-  const upcoming = (list.data || []).filter((l) => l.to_date >= todayIso() || l.status === "PENDING");
-  const past = (list.data || []).filter((l) => !upcoming.includes(l));
+  const open = openId ? (list.data || []).find((l) => l.id === openId) : null;
 
-  const pending = (list.data || []).filter((l) => l.status === "PENDING").length;
-  const subline = !list.data
-    ? undefined
-    : pending
-      ? `${pending} ${pending === 1 ? "request is" : "requests are"} waiting for a decision`
-      : list.data.length
-        ? "Nothing waiting for a decision"
-        : undefined;
+  const all = list.data || [];
+  const term = batch ? all.filter((l) => l.to_date >= batch.start_date) : all;
+  const by = (st) => term.filter((l) => l.status === st);
+  const approved = by("APPROVED");
+  const waiting = by("PENDING");
+  const declined = by("REJECTED");
 
-  const table = (ls, label) => (
-    <DataTable
-      label={label}
-      rows={ls}
-      rowKey={(l) => l.id}
-      onRowClick={(l) => setOpen(l)}
-      columns={[
-        { key: "when", label: "When", render: (l) => <Box component="span" sx={{ fontWeight: 500 }}>{leaveWhen(l)}</Box> },
-        {
-          key: "reason",
-          label: "Reason",
-          render: (l) => (
-            <Typography component="span" variant="body2" color="text.secondary" sx={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", overflowWrap: "anywhere" }}>
-              {l.reason}
-            </Typography>
-          ),
-        },
-        { key: "applied", label: "Applied", nowrap: true, render: (l) => nice(l.submitted_at.slice(0, 10)) },
-        { key: "status", label: "Status", align: "right", render: (l) => <Tag tone={LEAVE_TONE[l.status]} label={LEAVE_STATUS[l.status]} /> },
-      ]}
-      card={(l) => ({
-        primary: (
-          <Typography variant="body1" sx={{ fontWeight: 500, textWrap: "pretty" }}>
-            {leaveWhen(l)}
-          </Typography>
-        ),
-        secondary: (
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", overflowWrap: "anywhere" }}>
-            {l.reason}
-          </Typography>
-        ),
-        end: <Tag tone={LEAVE_TONE[l.status]} label={LEAVE_STATUS[l.status]} />,
-      })}
-    />
+  const rows = useMemo(
+    () =>
+      (scope === "term" && batch ? all.filter((l) => l.to_date >= batch.start_date) : all)
+        .filter((l) => only === "all" || l.status === only)
+        .sort((a, b) => b.from_date.localeCompare(a.from_date)),
+    [all, scope, only, batch],
   );
+
+  const { who } = approversPhrase(d?.leave_approvers, batch?.trainers);
+  const sentTo = (l) => (l.decided_by_name ? shortName(l.decided_by_name) : who.replace("the academy admin", "Admin").replace(/^./, (c) => c.toUpperCase()));
+
+  const sent = (lv) => {
+    setApplying(false);
+    list.reload();
+    dash.reload();
+    toast("Leave request sent", {
+      action: {
+        label: "Undo",
+        onClick: () =>
+          api(`/api/leaves/${lv.id}/cancel`, { method: "POST" }).then(() => {
+            toast("Request cancelled");
+            list.reload();
+          }),
+      },
+    });
+  };
+
+  const applyBtn = (
+    <Button onClick={() => setApplying(true)} startIcon={<Icon as={Plus} size={18} />} size="large" fullWidth sx={{ mt: 4 }}>
+      Apply for leave
+    </Button>
+  );
+
+  const err = list.error || dash.error;
+  const loading = !list.data || !d;
 
   return (
     <>
-      <PageHeader
-        title="Leaves"
-        subline={subline}
-        actions={
-          <Button variant="contained" onClick={() => setApplying(true)} sx={{ width: { xs: "100%", sm: "auto" } }}>
-            Apply for leave
-          </Button>
-        }
-      />
-      <Async state={list} loading={<LoadingRows rows={3} />}>
-        {(all) =>
-          !all.length ? (
-            <EmptyState>Leave you apply for will appear here, with your trainer's or the admin's decision.</EmptyState>
-          ) : (
-            <Box>
-              {upcoming.length > 0 && (
-                <>
-                  <GroupTitle sx={{ mt: 0 }} count={upcoming.length} countUnit="upcoming or waiting">
-                    Upcoming and waiting
-                  </GroupTitle>
-                  {table(upcoming, "Upcoming and waiting leave")}
-                </>
-              )}
-              {past.length > 0 && (
-                <>
-                  <GroupTitle sx={upcoming.length ? undefined : { mt: 0 }} count={past.length} countUnit="past">
-                    Past
-                  </GroupTitle>
-                  {table(past, "Past leave")}
-                </>
-              )}
+      <PageHeader title="Leave" />
+      {err ? (
+        <ErrorState error={err} onRetry={() => { list.reload(); dash.reload(); }} />
+      ) : loading ? (
+        <Box sx={{ display: "flex", flexDirection: "column", gap: 6 }}>
+          <CardsSkeleton count={3} />
+          <TableSkeleton rows={3} />
+        </Box>
+      ) : !batch && !all.length ? (
+        <EmptyState title="No batch yet">You can apply for leave once the academy adds you to a batch.</EmptyState>
+      ) : (
+        <Box sx={{ display: "flex", flexDirection: "column", gap: { xs: 6, lg: 8.5 }, containerType: "inline-size" }}>
+          <Box component="section" aria-labelledby="term-h">
+            <SectionHead title="This term" id="term-h" />
+            <Box sx={{ display: "grid", gap: { xs: 3, lg: 3.5 }, gridTemplateColumns: "minmax(0, 1fr)", "@container (min-width: 900px)": { gridTemplateColumns: "minmax(0, 3fr) minmax(0, 1.65fr)", height: 200 } }}>
+              <PastelRow label="Leave this term" height={{ xs: 150, sm: 170 }} sx={{ "@container (min-width: 900px)": { height: "100%" } }}>
+                <PastelCard
+                  fill="lavender"
+                  value={approved.length}
+                  word="approved"
+                  sub={approved.length ? approved.slice(0, 2).map((l) => nice(l.from_date, { weekday: "short", day: "numeric", month: "short" })).join(", ") : "None yet"}
+                  mark="leave"
+                  note="this term"
+                />
+                <PastelCard
+                  fill="butter"
+                  value={waiting.length}
+                  word="waiting"
+                  sub={waiting.length ? `${short(waiting[0].from_date)}${waiting[0].leave_type === "HALF_DAY" ? " · ½ day" : ""}` : "Nothing waiting"}
+                  mark="waiting"
+                  note="pending"
+                />
+                <PastelCard
+                  fill="stone"
+                  value={declined.length}
+                  word="declined"
+                  sub={declined.length ? short(declined[0].from_date) : "None"}
+                  mark="declined"
+                  note="this term"
+                />
+              </PastelRow>
+              {batch && <DaysTaken lid={d.learner_id} batch={batch} today={today} total={d.summary?.on_leave ?? 0} requests={approved.length} />}
             </Box>
-          )
-        }
-      </Async>
-      <ApplySheet
-        open={applying}
-        onClose={() => setApplying(false)}
-        onDone={() => {
-          setApplying(false);
-          list.reload();
-        }}
-      />
+          </Box>
+
+          <Box sx={{ display: "grid", gap: { xs: 6, lg: 7 }, gridTemplateColumns: "minmax(0, 1fr)", "@container (min-width: 980px)": { gridTemplateColumns: "minmax(0, 1fr) minmax(340px, 0.42fr)" }, alignItems: "start" }}>
+            <Box component="section" aria-labelledby="req-h" sx={{ minWidth: 0 }}>
+              <SectionHead title="Your requests" id="req-h">
+                <DropdownPill label="Period" value={scope} onChange={setScope} options={[{ value: "term", label: "This term" }, { value: "all", label: "All time" }]} />
+                <DropdownPill
+                  label="Status"
+                  value={only}
+                  onChange={setOnly}
+                  options={[
+                    { value: "all", label: "All status" },
+                    { value: "PENDING", label: "Waiting" },
+                    { value: "APPROVED", label: "Approved" },
+                    { value: "REJECTED", label: "Not approved" },
+                    { value: "CANCELLED", label: "Cancelled" },
+                    { value: "REVOKED", label: "Revoked" },
+                  ]}
+                />
+              </SectionHead>
+              {!all.length ? (
+                <EmptyState
+                  title="No leave yet"
+                  action={mode === "phone" ? undefined : { label: "Apply for leave", onClick: () => setApplying(true) }}
+                  sx={{ py: { xs: 4, lg: 6 } }}
+                >
+                  Leave you apply for shows here, with the decision.
+                </EmptyState>
+              ) : (
+                <DataTable
+                  label="Your leave requests"
+                  rows={rows}
+                  onRowClick={(l) => navigate(`/learner/leaves/${l.id}`)}
+                  lead={(l) => ({
+                    icon: WORD[l.status].icon,
+                    title: mode === "phone" ? `${when(l)} · ${length(l)}` : when(l),
+                    sub: mode === "phone" ? l.reason : undefined,
+                  })}
+                  leadLabel="Date"
+                  leadWidth="1.5fr"
+                  trail="status"
+                  columns={[
+                    { key: "len", label: "Length", width: "0.8fr", render: (l) => (l.leave_type === "HALF_DAY" ? <span title={halfWord(l)}>½ day</span> : length(l)) },
+                    { key: "reason", label: "Reason", width: "1.7fr", render: (l) => <Box component="span" sx={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={l.reason}>{l.reason}</Box> },
+                    { key: "to", label: "Sent to", width: "1fr", hide: "hybrid", render: sentTo },
+                    { key: "status", label: "Status", width: "1.1fr", render: (l) => <StatusText tone={WORD[l.status].tone}>{WORD[l.status].word}</StatusText> },
+                  ]}
+                  empty={<EmptyLine>No requests match.</EmptyLine>}
+                />
+              )}
+              {mode === "phone" && batch && applyBtn}
+            </Box>
+            {mode !== "phone" && batch && (
+              <Box sx={{ maxWidth: 560, "@container (min-width: 980px)": { maxWidth: "none" } }}>
+                <DayOffCard mode={d.leave_approvers} trainers={batch.trainers} minHeight={{ xs: 196, lg: 290 }} />
+              </Box>
+            )}
+          </Box>
+        </Box>
+      )}
+      {batch && (
+        <ApplyLeave
+          open={applying}
+          onClose={() => setApplying(false)}
+          today={today}
+          approvers={d.leave_approvers}
+          trainers={batch.trainers}
+          onSent={sent}
+        />
+      )}
       <LeaveSheet
         leave={open}
-        onClose={() => setOpen(null)}
+        onClose={() => navigate("/learner/leaves", { replace: true })}
         onDone={() => {
-          setOpen(null);
+          navigate("/learner/leaves", { replace: true });
           list.reload();
         }}
       />

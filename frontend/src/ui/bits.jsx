@@ -284,7 +284,7 @@ export function Kebab({ to, label, sx }) {
       component={RouterLink}
       to={to}
       aria-label={label}
-      sx={[{ position: "absolute", right: 6, top: 8, width: 32, height: 32, color: "awayText", ...touchArea }, ...(Array.isArray(sx) ? sx : [sx])]}
+      sx={[{ ...touchArea, position: "absolute", right: 6, top: 8, width: 32, height: 32, color: "awayText" }, ...(Array.isArray(sx) ? sx : [sx])]}
     >
       <Icon as={EllipsisVertical} size={18} />
     </IconButton>

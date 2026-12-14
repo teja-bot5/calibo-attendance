@@ -31,6 +31,7 @@ from app.models import (
     Holiday,
     Learner,
     LearnerBatch,
+    LeaveHalf,
     LeaveType,
     Role,
     Trainer,
@@ -158,7 +159,7 @@ def main(reset: bool) -> None:
     rules_lenient = rules.__class__(**{**rules.__dict__, "past_leave_days_allowed": 365})
     admin = db.scalar(select(User).where(User.role == Role.ADMIN))
 
-    def leave(idx, offset_from, days, reason, decide=None, remarks=None, kind=LeaveType.FULL_DAY):
+    def leave(idx, offset_from, days, reason, decide=None, remarks=None, kind=LeaveType.FULL_DAY, half=None):
         u, lr, _ = learner_users[idx]
         db.refresh(u)
         f = today + timedelta(days=offset_from)
@@ -167,7 +168,7 @@ def main(reset: bool) -> None:
         while f not in working_dates(db, b, f, f):  # don't start a leave on a Sunday/holiday
             f += timedelta(days=1)
         lv = leave_service.apply_leave(db, u, leave_type=kind, from_date=f, to_date=f + timedelta(days=days - 1),
-                                       reason=reason, document_url=None, rules=rules_lenient)
+                                       reason=reason, document_url=None, rules=rules_lenient, half=half)
         if decide is not None:
             batch_trainer = trainer_user_for[lv.batch_id]
             leave_service.decide_leave(db, batch_trainer if idx % 2 else admin, lv.id, approve=decide,
@@ -179,7 +180,7 @@ def main(reset: bool) -> None:
     leave(12, 2, 3, "Family function in Hyderabad")                                 # pending
     leave(13, -8, 1, "Bike servicing", False, "Please plan this on a weekend")       # rejected
     leave(20, 1, 1, "College exam (semester supply)")                               # pending
-    leave(25, -3, 1, "Half day: bank KYC visit", True, None, LeaveType.HALF_DAY)
+    leave(25, -3, 1, "Half day: bank KYC visit", True, None, LeaveType.HALF_DAY, LeaveHalf.FIRST_HALF)
     leave(30, 6, 2, "Hackathon at VIT-AP")                                          # pending
     print(f"Seeded {len(learner_users)} learners in {len(batches)} batches. Password for everyone: {PASSWORD}")
     db.close()

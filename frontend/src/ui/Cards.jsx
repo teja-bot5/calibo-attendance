@@ -6,6 +6,7 @@ import Typography from "@mui/material/Typography";
 import { Lock } from "lucide-react";
 import PhaseMark from "./PhaseMark";
 import { Icon, Kebab } from "./bits";
+import { touchArea } from "../theme";
 
 /**
  * A pastel "asset" card: number + word, a sublabel, a 44px white square with a mark, a tiny note.
@@ -30,7 +31,7 @@ export function PastelCard({ fill = "mint", value, word, sub, mark, note, to, to
       ]}
     >
       {to && <Kebab to={to} label={toLabel || `Open ${word}`} />}
-      <Typography variant="h5" component="p" sx={{ pr: to ? 6 : 0, overflowWrap: "anywhere" }}>
+      <Typography variant="h5" component="p" sx={{ pr: to ? 6 : 0, overflowWrap: "anywhere", fontSize: { xs: 20, lg: 22 } }}>
         {value}{" "}
         <Box component="span" sx={{ fontWeight: 600 }}>
           {word}
@@ -138,7 +139,7 @@ export function DarkActionCard({ headline, body, action, minHeight, compact, sx 
         </Box>
         <Typography
           component="h2"
-          sx={{ position: "relative", fontWeight: 700, letterSpacing: "-0.02em", fontSize: { xs: 21, lg: 26 }, lineHeight: 1.3, textWrap: "balance" }}
+          sx={{ position: "relative", fontWeight: 700, letterSpacing: "-0.02em", fontSize: { xs: 21, lg: 26 }, lineHeight: 1.3, whiteSpace: "pre-line" }}
         >
           {before}
           {word && (
@@ -162,6 +163,8 @@ export function DarkActionCard({ headline, body, action, minHeight, compact, sx 
               {...(action.to ? { component: RouterLink, to: action.to } : { onClick: action.onClick })}
               disabled={action.disabled}
               sx={{
+                ...touchArea,
+                position: "relative",
                 height: 42,
                 px: 5.5,
                 fontSize: 14,

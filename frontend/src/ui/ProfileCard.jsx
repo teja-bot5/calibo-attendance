@@ -52,7 +52,7 @@ export default function ProfileCard({ name, handle, role, bellTo, stats = [], co
               component={RouterLink}
               to={bellTo}
               aria-label="Notifications"
-              sx={(t) => ({ width: 36, height: 36, borderRadius: "50%", border: `1px solid ${t.colors.field}`, display: "grid", placeItems: "center", position: "relative", "@media (pointer: coarse)": { "&::after": { content: '""', position: "absolute", inset: -4 } } })}
+              sx={(t) => ({ width: 36, height: 36, borderRadius: "50%", border: `1px solid ${t.colors.field}`, display: "grid", placeItems: "center", position: "relative", "@media (pointer: coarse)": { "&::after": { content: '""', position: "absolute", inset: -5 } } })}
             >
               <Icon as={Bell} size={16} />
             </ButtonBase>

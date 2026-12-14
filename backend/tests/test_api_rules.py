@@ -120,8 +120,8 @@ def test_leave_flow_apply_approve_reflects_in_attendance(client, as_priya, as_ra
 
     # overlapping application is refused
     r2 = client.post("/api/leaves", headers=as_priya, json={
-        "leave_type": "FULL_DAY", "from_date": lv["from_date"], "to_date": lv["from_date"], "reason": "dup dup dup"})
-    assert r2.status_code == 409
+        "leave_type": "FULL_DAY", "from_date": lv["from_date"], "to_date": lv["to_date"], "reason": "dup dup dup"})
+    assert r2.status_code == 409, r2.text
 
     # learner can't approve own leave
     assert client.post(f"/api/leaves/{lv['id']}/decision", json={"approve": True}, headers=as_priya).status_code == 403

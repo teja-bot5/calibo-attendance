@@ -169,6 +169,8 @@ theme.components = {
       body{-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;font-variant-numeric:tabular-nums;overflow-x:hidden}
       *{-webkit-tap-highlight-color:transparent}
       :focus-visible{outline:2px solid ${colors.ink};outline-offset:2px}
+      [tabindex="-1"]:focus-visible{outline:none}
+      button,input,textarea,select{font:inherit;color:inherit}
       @media (prefers-reduced-motion: reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
     `,
   },
@@ -233,7 +235,7 @@ theme.components = {
         "&.Mui-error fieldset": { borderColor: colors.warnBorder },
       },
       input: { padding: "14px 16px", minHeight: 20 },
-      multiline: { padding: "14px 16px" },
+      multiline: { padding: "14px 16px", "& textarea": { padding: 0 } },
     },
   },
   MuiSelect: { styleOverrides: { icon: { right: 12 } } },

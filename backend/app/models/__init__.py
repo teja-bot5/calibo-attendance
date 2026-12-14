@@ -24,6 +24,7 @@ from app.models.enums import (
     DayKind,
     LeaveActionType,
     LeaveStatus,
+    LeaveHalf,
     LeaveType,
     RequestStatus,
     RequestType,
@@ -37,7 +38,7 @@ from app.models.misc import AppSetting, Holiday, Notification
 from app.models.requests import AdminRequest, PasswordResetToken
 
 __all__ = [
-    "AttendanceStatus", "AuditSource", "BatchStatus", "DayKind", "LeaveActionType", "LeaveStatus", "LeaveType",
+    "AttendanceStatus", "AuditSource", "BatchStatus", "DayKind", "LeaveActionType", "LeaveHalf", "LeaveStatus", "LeaveType",
     "RequestStatus", "RequestType", "Role",
     "User", "Learner", "Trainer", "Batch", "BatchSchedule", "LearnerBatch", "TrainerBatch",
     "Attendance", "AttendanceAudit", "LeaveApplication", "LeaveAction",

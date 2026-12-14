@@ -16,8 +16,9 @@ export const addDays = (s, n) => {
   return iso(d);
 };
 
+// "Tue 15 Dec" (en-IN puts a comma after the weekday; the design doesn't).
 export const nice = (s, opts = { weekday: "short", day: "numeric", month: "short" }) =>
-  parseIso(s).toLocaleDateString("en-IN", opts);
+  parseIso(s).toLocaleDateString("en-IN", opts).replace(/^(\p{L}+),/u, "$1");
 
 export const span = (from, to) => (from === to ? nice(from) : `${nice(from)} – ${nice(to)}`);
 

@@ -69,7 +69,7 @@ def leave(client, w, as_admin, start, end, kind="FULL_DAY"):
     with settings(client, as_admin, past_leave_days_allowed=60):
         r = client.post("/api/leaves", headers=w["headers"], json={
             "leave_type": kind, "from_date": start.isoformat(), "to_date": end.isoformat(),
-            "reason": "Medical appointment"})
+            "reason": "Medical appointment", **({"half": "FIRST_HALF"} if kind == "HALF_DAY" else {})})
     assert r.status_code == 201, r.text
     d = client.post(f"/api/leaves/{r.json()['id']}/decision", json={"approve": True}, headers=as_admin)
     assert d.status_code == 200, d.text
@@ -261,6 +261,8 @@ def test_dashboards_by_role(client, as_admin, as_ravi, as_priya):
     assert {x["name"] for x in t["today"]} == {"DIET Path-1 Batch-1", "DIET Path-2 Batch-1"}
     lrn = client.get("/api/dashboard/learner", headers=as_priya).json()
     assert lrn["batch"]["name"] == "DIET Path-2 Batch-1" and len(lrn["recent"]) == 10
+    assert lrn["batch"]["class_start_time"] and lrn["batch"]["trainers"]
+    assert lrn["leave_approvers"] in ("trainer", "admin", "both")
     summary = client.get(f"/api/attendance/summary/{lrn['learner_id']}", headers=as_priya).json()
     assert lrn["summary"] == summary
     assert client.get("/api/dashboard/admin", headers=as_ravi).status_code == 403

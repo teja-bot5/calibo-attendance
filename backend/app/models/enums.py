@@ -27,6 +27,12 @@ class LeaveType(str, enum.Enum):
     HALF_DAY = "HALF_DAY"
 
 
+class LeaveHalf(str, enum.Enum):
+    """Which half of the day a HALF_DAY leave covers. NULL for a full-day leave."""
+    FIRST_HALF = "FIRST_HALF"
+    SECOND_HALF = "SECOND_HALF"
+
+
 class LeaveStatus(str, enum.Enum):
     PENDING = "PENDING"
     APPROVED = "APPROVED"

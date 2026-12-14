@@ -1,6 +1,7 @@
 // Controls: Segmented P/L/A (DESIGN.md §4.6), SegTabs (Full day / First half / Second half and the
 // screen's view tabs) and the SubmitBar (§4.8).
 import Box from "@mui/material/Box";
+import Portal from "@mui/material/Portal";
 import Button from "@mui/material/Button";
 import ButtonBase from "@mui/material/ButtonBase";
 import Typography from "@mui/material/Typography";
@@ -116,8 +117,10 @@ export function SegTabs({ value, onChange, options, label, fill, size = "md", sx
  * Hybrid/desk use their own summary card instead.
  */
 export function SubmitBar({ title, sub, actionLabel, onAction, disabled, busy }) {
+  // Portalled to <body>: the page content is a CSS query container, which would otherwise become the
+  // containing block of anything position: fixed inside it.
   return (
-    <>
+    <Portal>
       <Box aria-hidden sx={{ position: "fixed", left: 0, right: 0, bottom: 0, height: "calc(120px + env(safe-area-inset-bottom))", background: "linear-gradient(rgba(255,255,255,0), #fff 45%)", zIndex: 3, pointerEvents: "none" }} />
       <Box
         sx={(t) => ({
@@ -148,6 +151,6 @@ export function SubmitBar({ title, sub, actionLabel, onAction, disabled, busy })
           {busy ? "Saving…" : actionLabel}
         </Button>
       </Box>
-    </>
+    </Portal>
   );
 }

@@ -29,6 +29,7 @@ from app.models import (
     LeaveActionType,
     LeaveApplication,
     LeaveStatus,
+    LeaveHalf,
     LeaveType,
     Role,
     TrainerBatch,
@@ -135,15 +136,20 @@ def apply_leave(
     reason: str,
     document_url: str | None,
     rules: Rules,
+    half: LeaveHalf | None = None,
 ) -> LeaveApplication:
     reason = (reason or "").strip()
     if len(reason) < 5:
         raise Invalid("Please write a short reason (at least 5 characters)")
     batch, _ = check_dates(db, learner_user, leave_type, from_date, to_date, rules)
+    if leave_type == LeaveType.HALF_DAY and half is None:
+        raise Invalid("Choose which half of the day: first half or second half")
+    if leave_type == LeaveType.FULL_DAY and half is not None:
+        raise Invalid("Only a half-day leave has a first or second half")
     learner = learner_user.learner
 
     lv = LeaveApplication(
-        learner_id=learner.id, batch_id=batch.id, leave_type=leave_type, from_date=from_date,
+        learner_id=learner.id, batch_id=batch.id, leave_type=leave_type, half=half, from_date=from_date,
         to_date=to_date, reason=reason, document_url=document_url,
     )
     db.add(lv)

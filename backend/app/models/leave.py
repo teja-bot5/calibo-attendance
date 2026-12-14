@@ -4,7 +4,7 @@ from sqlalchemy import CheckConstraint, Date, DateTime, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
-from app.models.enums import LeaveActionType, LeaveStatus, LeaveType, db_enum
+from app.models.enums import LeaveActionType, LeaveHalf, LeaveStatus, LeaveType, db_enum
 from app.models.people import Learner, User, utcnow
 
 
@@ -16,6 +16,7 @@ class LeaveApplication(Base):
     learner_id: Mapped[int] = mapped_column(ForeignKey("learners.id", ondelete="CASCADE"), index=True)
     batch_id: Mapped[int] = mapped_column(ForeignKey("batches.id", ondelete="CASCADE"), index=True)
     leave_type: Mapped[LeaveType] = mapped_column(db_enum(LeaveType))
+    half: Mapped[LeaveHalf | None] = mapped_column(db_enum(LeaveHalf), nullable=True)  # HALF_DAY only
     from_date: Mapped[date] = mapped_column(Date)
     to_date: Mapped[date] = mapped_column(Date)
     reason: Mapped[str] = mapped_column(Text)
