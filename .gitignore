@@ -21,3 +21,6 @@ docs/inspo/
 # Agent skills (installed locally, not tracked)
 .claude/skills/
 .agents/
+
+# Design handoff (local reference)
+design/
