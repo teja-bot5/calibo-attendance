@@ -46,7 +46,7 @@ export default function TempPassword({ people, title, onClose }) {
     >
       {one ? (
         <>
-          <Typography sx={{ fontSize: 13, color: "muted2", mt: -2, textWrap: "pretty" }}>
+          <Typography sx={{ fontSize: 13, color: "muted2", textWrap: "pretty" }}>
             Share this temporary password with <b>{one.full_name}</b>. It is shown only once; {firstName(one.full_name)} sets a new one at first sign-in.
           </Typography>
           <Box sx={(t) => ({ mt: 4, bgcolor: "blue", borderRadius: `${t.radii.banner}px`, px: 4.5, py: 3.5, display: "flex", alignItems: "center", gap: 3 })}>
@@ -60,7 +60,7 @@ export default function TempPassword({ people, title, onClose }) {
         </>
       ) : (
         <>
-          <Typography sx={{ fontSize: 13, color: "muted2", mt: -2 }}>Shown only once. Each person sets a new one at first sign-in.</Typography>
+          <Typography sx={{ fontSize: 13, color: "muted2" }}>Shown only once. Each person sets a new one at first sign-in.</Typography>
           <Box sx={{ mt: 3 }}>
             {list.map((p) => (
               <Box key={p.email} sx={(t) => ({ display: "flex", alignItems: "center", gap: 3, py: 2.5, borderBottom: `1px solid ${t.colors.line2}` })}>
