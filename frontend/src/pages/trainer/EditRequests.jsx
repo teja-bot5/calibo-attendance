@@ -1,193 +1,202 @@
-// Trainer · Edit requests. "Did the admin fix the closed days I asked about?"
-// A day past the edit window can only be changed by the admin; the trainer asks here.
-// Arriving with ?batch=&date= (from History or Roll call) opens the form for that day.
-import { useEffect, useState } from "react";
+// Trainer · Requests (V5TRequests). "Ask the admin to fix a day outside my edit window, and see what came of it."
+// The form: batch, class day, optionally one learner and the mark they should have, and a note.
+// The API stores batch, date and a note, so the learner and mark are written into the note.
+// Arriving with ?batch=&date= (from History or a closed Roll call) fills the form for that day.
+// Data: /api/attendance/my-batches, /api/attendance/roster (who was marked what), /api/requests.
+import { useEffect, useId, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
-import TextField from "@mui/material/TextField";
+import OutlinedInput from "@mui/material/OutlinedInput";
 import Typography from "@mui/material/Typography";
-import PageHeader from "../../components/PageHeader";
-import EmptyState from "../../components/EmptyState";
-import Sheet from "../../components/Sheet";
-import Tag, { REQUEST_TONE } from "../../components/Tag";
-import { Async, LoadingRows } from "../../components/States";
-import DataTable, { CellStack } from "../../components/DataTable";
-import { BatchLabel } from "../../components/Chips";
-import { BatchSelect } from "../../components/Pickers";
+import { Check, Clock, X } from "lucide-react";
+import PageHeader from "../../ui/PageHeader";
+import { Segmented } from "../../ui/Controls";
+import { DatePill, DropdownPill, IconSquare, Initials, SectionHead, StatusText, Truncate } from "../../ui/bits";
+import { EmptyLine, ErrorState, TableSkeleton } from "../../ui/States";
 import { useApi } from "../../lib/useApi";
 import { api } from "../../lib/api";
 import { useAction } from "../../lib/toast";
-import { nice, todayIso, whenIst } from "../../lib/dates";
-import { REQUEST_STATUS } from "../../lib/labels";
+import { addDays, nice, timeAgo, todayIso } from "../../lib/dates";
 
-function AskSheet({ open, onClose, onDone, batches, initial }) {
-  const [batch, setBatch] = useState("");
-  const [date, setDate] = useState("");
+const WORD = { PRESENT: "Present", LATE: "Late", ABSENT: "Absent", ON_LEAVE: "On leave" };
+const STATE = {
+  PENDING: { word: "Waiting", tone: "late", icon: Clock },
+  RESOLVED: { word: "Done", tone: "here", icon: Check },
+  DISMISSED: { word: "Dismissed", tone: "away", icon: X },
+};
+
+function AskForm({ batches, initial, onSent }) {
+  const noteId = useId();
+  const [batch, setBatch] = useState(initial.batch || (batches[0] ? String(batches[0].id) : ""));
+  const [date, setDate] = useState(initial.date || addDays(todayIso(), -1));
+  const [who, setWho] = useState("");
+  const [mark, setMark] = useState("PRESENT");
   const [note, setNote] = useState("");
-  const [errors, setErrors] = useState({});
+  const [error, setError] = useState(null);
   const { busy, run } = useAction();
+  const roster = useApi(batch && date ? "/api/attendance/roster" : null, { batch_id: batch, date });
 
-  useEffect(() => {
-    if (!open) return;
-    setBatch(initial.batch || (batches[0] ? String(batches[0].id) : ""));
-    setDate(initial.date || "");
-    setNote("");
-    setErrors({});
-  }, [open, initial.batch, initial.date, batches]);
+  useEffect(() => setWho(""), [batch, date]);
+  const rows = useMemo(() => (roster.data?.rows || []).filter((r) => !r.approved_leave_id), [roster.data]);
+  const learner = rows.find((r) => String(r.learner_id) === who);
+  const notClassDay = roster.data && !roster.data.is_working_day;
 
-  const submit = async () => {
-    const e = {};
-    if (!batch) e.batch = "Pick the batch.";
-    if (!date) e.date = "Pick the class day.";
-    else if (date > todayIso()) e.date = "That day hasn't happened yet.";
-    if (note.trim().length < 3) e.note = "Say what needs changing, e.g. “Sai was late, not absent”.";
-    setErrors(e);
-    if (Object.keys(e).length) return;
-    const res = await run(
-      () => api("/api/requests/old-day-mark", { method: "POST", body: { batch_id: Number(batch), date, note: note.trim() } }),
-      "Sent to the admin",
-    );
-    if (res.ok) onDone();
+  const send = async () => {
+    const text = note.trim();
+    if (!batch) return setError("Pick the batch.");
+    if (date > todayIso()) return setError("That day hasn't happened yet.");
+    if (notClassDay) return setError("There was no class that day.");
+    if (!learner && text.length < 3) return setError("Say what needs changing, e.g. “Sai was late, not absent”.");
+    if (learner && learner.status === mark && !text) return setError(`${learner.full_name} is already ${WORD[mark]}. Pick the right mark.`);
+    const change = learner ? `${learner.full_name}: ${learner.status ? WORD[learner.status] : "not marked"} → ${WORD[mark]}.` : "";
+    const body = { batch_id: Number(batch), date, note: [change, text].filter(Boolean).join(" ").slice(0, 500) };
+    const res = await run(() => api("/api/requests/old-day-mark", { method: "POST", body }), "Sent to the admin");
+    if (res.ok) {
+      setNote("");
+      setWho("");
+      setError(null);
+      onSent();
+    }
   };
 
   return (
-    <Sheet
-      open={open}
-      onClose={onClose}
-      title="Ask for a correction"
-      subline="For a class day you can no longer change yourself."
-      actions={
-        <>
-          <Button variant="contained" onClick={submit} disabled={busy}>
-            {busy ? "Sending…" : "Send to the admin"}
-          </Button>
-          <Button variant="outlined" onClick={onClose}>
-            Cancel
-          </Button>
-        </>
-      }
-    >
-      <Box sx={{ display: "flex", flexDirection: "column", gap: 5 }}>
-        {batches.length > 1 && (
-          <BatchSelect batches={batches} value={batch} onChange={setBatch} sx={{ width: "100%" }} />
-        )}
-        <TextField
-          label="Class day"
-          type="date"
-          value={date}
-          onChange={(e) => setDate(e.target.value)}
-          slotProps={{ htmlInput: { max: todayIso() } }}
-          error={Boolean(errors.date)}
-          helperText={errors.date}
-          fullWidth
-        />
-        <TextField
-          label="What needs changing"
-          value={note}
-          onChange={(e) => setNote(e.target.value)}
-          multiline
-          minRows={3}
-          fullWidth
-          error={Boolean(errors.note)}
-          helperText={errors.note || "Name the learners and the right mark."}
-          slotProps={{ htmlInput: { maxLength: 500 } }}
-        />
+    <Box component="form" onSubmit={(e) => (e.preventDefault(), send())} sx={(t) => ({ border: `1px solid ${t.colors.line}`, borderRadius: `${t.radii.card}px`, p: { xs: 4, sm: 5 }, display: "grid", gap: 3.5 })}>
+      <Box sx={{ display: "flex", gap: 1.5, "& > *": { flex: 1, minWidth: 0 } }}>
+        {batches.length > 1 && <DropdownPill label="Batch" value={batch} onChange={setBatch} stretch options={batches.map((b) => ({ value: String(b.id), label: b.name }))} />}
+        <DatePill label="Class day" value={date} onChange={setDate} max={todayIso()} stretch display={nice(date)} />
       </Box>
-    </Sheet>
+      {roster.data?.is_working_day && rows.length > 0 && (
+        <DropdownPill
+          label="Learner"
+          value={who}
+          onChange={setWho}
+          stretch
+          options={[{ value: "", label: "Whole day / several learners" }, ...rows.map((r) => ({ value: String(r.learner_id), label: r.full_name }))]}
+        />
+      )}
+      {learner && (
+        <Box sx={{ display: "flex", alignItems: "center", gap: 3, flexWrap: "wrap" }}>
+          <Initials name={learner.full_name} size={34} />
+          <Box sx={{ flex: 1, minWidth: 120 }}>
+            <Typography sx={{ fontWeight: 600, fontSize: 15 }}>{learner.full_name}</Typography>
+            <Typography variant="caption" component="p">
+              Marked {learner.status ? WORD[learner.status] : "nothing"} →
+            </Typography>
+          </Box>
+          <Segmented name={learner.full_name} value={mark} onChange={setMark} />
+        </Box>
+      )}
+      {notClassDay && (
+        <Typography variant="body2" sx={{ color: "lateText" }}>
+          No class that day. Pick a class day.
+        </Typography>
+      )}
+      <Box>
+        <OutlinedInput
+          id={noteId}
+          value={note}
+          onChange={(e) => {
+            setNote(e.target.value);
+            setError(null);
+          }}
+          multiline
+          minRows={2}
+          fullWidth
+          error={Boolean(error)}
+          inputProps={{ maxLength: 400, "aria-label": "What needs changing" }}
+          placeholder={learner ? "Why, e.g. he came at 10:05, I marked him absent by mistake" : "What needs changing, e.g. Sai was late, not absent"}
+        />
+        {error && (
+          <Typography role="alert" sx={{ fontSize: 13, color: "warnText", mt: 1.5 }}>
+            {error}
+          </Typography>
+        )}
+      </Box>
+      <Button type="submit" variant="contained" size="large" fullWidth disabled={busy}>
+        {busy ? "Sending…" : "Send to admin"}
+      </Button>
+    </Box>
   );
 }
 
-function Note({ r, asked }) {
+function Sent({ list }) {
+  if (list.error) return <ErrorState error={list.error} onRetry={list.reload} />;
+  if (!list.data) return <TableSkeleton rows={3} />;
+  const rows = list.data.filter((r) => r.type === "OLD_DAY_MARK");
+  if (!rows.length) return <EmptyLine>Requests you send show here, with the admin&apos;s answer.</EmptyLine>;
   return (
-    <>
-      <Typography variant="body2" color="text.secondary" sx={{ mt: asked ? 0.5 : 0, textWrap: "pretty", overflowWrap: "anywhere" }}>
-        “{r.note}”{asked && ` · asked ${whenIst(r.created_at)}`}
-      </Typography>
-      {r.resolution_note && (
-        <Typography variant="body2" sx={{ mt: 0.5, overflowWrap: "anywhere" }}>
-          {r.resolved_by_name}: “{r.resolution_note}”
-        </Typography>
-      )}
-    </>
+    <Box component="ul" sx={{ m: 0, p: 0, listStyle: "none" }}>
+      {rows.map((r) => {
+        const s = STATE[r.status] || STATE.PENDING;
+        return (
+          <Box key={r.id} component="li" sx={(t) => ({ display: "flex", alignItems: "center", gap: 3, py: 2.5, borderBottom: `1px solid ${t.colors.line2}` })}>
+            <IconSquare icon={s.icon} size={36} tone={r.status === "PENDING" ? "ink" : r.status === "RESOLVED" ? "ink" : "stone"} />
+            <Box sx={{ flex: 1, minWidth: 0 }}>
+              <Truncate sx={{ fontWeight: 600, fontSize: 15 }} title={`${nice(r.target_date)} · ${r.batch_name || ""}`}>
+                {nice(r.target_date)} · {r.batch_name || "Batch"}
+              </Truncate>
+              <Truncate variant="caption" component="p" title={r.note}>
+                {r.note} · sent {timeAgo(r.created_at)}
+              </Truncate>
+              {r.resolution_note && (
+                <Typography variant="caption" component="p" sx={{ color: "ink2", overflowWrap: "anywhere" }}>
+                  {r.resolved_by_name || "Admin"}: “{r.resolution_note}”
+                </Typography>
+              )}
+            </Box>
+            <StatusText tone={s.tone} sx={{ fontSize: 13 }}>
+              {s.word}
+            </StatusText>
+          </Box>
+        );
+      })}
+    </Box>
   );
 }
 
 export default function EditRequests() {
   const [params, setParams] = useSearchParams();
-  const initial = { batch: params.get("batch") || "", date: params.get("date") || "" };
-  const [open, setOpen] = useState(Boolean(initial.date));
+  const initial = useMemo(() => ({ batch: params.get("batch") || "", date: params.get("date") || "" }), []); // eslint-disable-line react-hooks/exhaustive-deps
   const batches = useApi("/api/attendance/my-batches");
   const list = useApi("/api/requests");
+  const [formKey, setFormKey] = useState(0);
 
   useEffect(() => {
-    document.title = "Edit requests · Calibo Attendance";
-  }, []);
-
-  const close = () => {
-    setOpen(false);
-    if (initial.date) setParams({}, { replace: true });
-  };
+    if (params.get("date")) setParams({}, { replace: true });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <>
-      <PageHeader
-        title="Edit requests"
-        subline="The admin changes days past your edit window. You'll get a notification when it's done."
-        actions={
-          list.data?.length ? (
-            <Button variant="outlined" onClick={() => setOpen(true)}>
-              Ask for a correction
-            </Button>
-          ) : null
-        }
-      />
-      <Async state={list} loading={<LoadingRows rows={3} height={72} />}>
-        {(rows) =>
-          rows.length ? (
-            <DataTable
-              label="Edit requests"
-              rows={rows}
-              rowKey={(r) => r.id}
-              columns={[
-                {
-                  key: "day",
-                  label: "Class day",
-                  render: (r) => (
-                    <CellStack primary={<BatchLabel batchId={r.batch_id} name={r.batch_name || "Batch"} />} secondary={nice(r.target_date)} />
-                  ),
-                },
-                { key: "note", label: "What needs changing", render: (r) => <Note r={r} /> },
-                { key: "asked", label: "Asked", nowrap: true, render: (r) => whenIst(r.created_at) },
-                { key: "status", label: "Status", align: "right", render: (r) => <Tag tone={REQUEST_TONE[r.status]} label={REQUEST_STATUS[r.status]} /> },
-              ]}
-              card={(r) => ({
-                primary: (
-                  <Typography variant="body1" sx={{ fontWeight: 500 }}>
-                    <BatchLabel batchId={r.batch_id} name={`${r.batch_name || "Batch"} · ${nice(r.target_date)}`} />
-                  </Typography>
-                ),
-                secondary: <Note r={r} asked />,
-                end: <Tag tone={REQUEST_TONE[r.status]} label={REQUEST_STATUS[r.status]} />,
-              })}
-            />
+      <PageHeader title="Requests" />
+      <Typography variant="body2" sx={{ mt: { xs: -2.5, sm: -3.5 }, mb: 4 }}>
+        Ask the admin to fix a day outside your edit window
+      </Typography>
+      <Box sx={{ display: "grid", gap: 7, gridTemplateColumns: "minmax(0, 1fr)", "@container (min-width: 880px)": { gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", alignItems: "start" } }}>
+        <Box sx={{ minWidth: 0, maxWidth: 560 }}>
+          {batches.error ? (
+            <ErrorState error={batches.error} onRetry={batches.reload} />
+          ) : !batches.data ? (
+            <TableSkeleton rows={3} />
+          ) : !batches.data.length ? (
+            <EmptyLine>You aren&apos;t assigned to a batch yet. The academy admin assigns them.</EmptyLine>
           ) : (
-            <EmptyState action={{ label: "Ask for a correction", onClick: () => setOpen(true) }}>
-              Requests you send to change a closed class day will appear here.
-            </EmptyState>
-          )
-        }
-      </Async>
-      <AskSheet
-        open={open}
-        onClose={close}
-        batches={batches.data || []}
-        initial={initial}
-        onDone={() => {
-          close();
-          list.reload();
-        }}
-      />
+            <AskForm
+              key={formKey}
+              batches={batches.data}
+              initial={initial}
+              onSent={() => {
+                list.reload();
+                setFormKey((k) => k + 1);
+              }}
+            />
+          )}
+        </Box>
+        <Box component="section" aria-labelledby="sent-h" sx={{ minWidth: 0 }}>
+          <SectionHead title="Sent" id="sent-h" />
+          <Sent list={list} />
+        </Box>
+      </Box>
     </>
   );
 }
