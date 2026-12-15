@@ -2,9 +2,11 @@
 // batches, learners, this month's %), then links: requests to admin, notifications, reports,
 // change password. Wide screens add "Your details" and the batches taught.
 // Data: /api/batches, /api/dashboard/trainer (month_all from attendance_calc).
+import { useState } from "react";
 import Box from "@mui/material/Box";
+import Sheet from "../../ui/Sheet";
 import Typography from "@mui/material/Typography";
-import { BarChart3, Bell, KeyRound, LayoutGrid, PencilLine, UserRound } from "lucide-react";
+import { BarChart3, Bell, IdCard, KeyRound, LayoutGrid, PencilLine, UserRound } from "lucide-react";
 import PageHeader from "../../ui/PageHeader";
 import ProfileCard, { ProfileLinks } from "../../ui/ProfileCard";
 import { SectionHead } from "../../ui/bits";
@@ -38,7 +40,7 @@ function Details({ user, batches }) {
         ))}
       </Box>
       <Typography variant="body2" sx={{ mt: 4 }}>
-        Something wrong? Ask the admin.
+        To correct these details, contact the academy admin.
       </Typography>
     </>
   );
@@ -50,15 +52,17 @@ export default function TrainerProfile() {
   const batches = useApi("/api/batches");
   const dash = useApi("/api/dashboard/trainer");
   const wide = mode !== "phone";
+  const [details, setDetails] = useState(false);
 
 
   const active = (batches.data || []).filter((b) => b.status === "ACTIVE");
   const links = [
     { icon: PencilLine, label: "Requests to admin", to: "/trainer/requests" },
-    { icon: Bell, label: "Notifications", count: "11:00 reminder on", to: "/trainer/notifications" },
+    !wide && { icon: IdCard, label: "Your details", onClick: () => setDetails(true) },
+    { icon: Bell, label: "Notifications", to: "/trainer/notifications" },
     { icon: BarChart3, label: "Reports", count: "CSV · Excel", to: "/trainer/reports" },
     { icon: KeyRound, label: "Change password", to: "/account/password" },
-  ];
+  ].filter(Boolean);
 
   const error = batches.error || dash.error;
   return (
@@ -103,6 +107,9 @@ export default function TrainerProfile() {
           )}
         </Box>
       )}
+      <Sheet open={details} onClose={() => setDetails(false)} title="Your details">
+        <Details user={user} batches={active} />
+      </Sheet>
     </>
   );
 }

@@ -46,7 +46,7 @@ function Details({ p, user }) {
         ))}
       </Box>
       <Typography variant="body2" sx={{ mt: 4 }}>
-        Something wrong? The academy admin can correct it.
+        To correct these details, contact the academy admin.
       </Typography>
     </>
   );
@@ -96,9 +96,9 @@ export default function Profile() {
               role="Learner"
               bellTo="/learner/notifications"
               stats={[
-                { icon: Calendar, value: pct(s?.percentage ?? null), label: "Attendance" },
-                { icon: Leaf, value: s?.on_leave ?? 0, label: "Leave days" },
-                { icon: BarChart3, value: s?.countable_days ?? 0, label: "Class days" },
+                { icon: Calendar, value: pct(s?.percentage ?? null), label: "This term" },
+                { icon: Leaf, value: s?.on_leave ?? 0, label: "Leave days · term" },
+                { icon: BarChart3, value: s?.countable_days ?? 0, label: "Class days · term" },
               ]}
             />
             <ProfileLinks items={links} />
