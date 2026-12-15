@@ -2,19 +2,21 @@
 // Filters: search (learner name or code), Batch (All first), Month, and an optional Day.
 //   Month view: every learner in scope with the month's Present / Late / Absent / On leave and %.
 //   Day view:   every learner's mark on that day.
-//   A learner row opens that learner's month, day by day (?learner=).
+//   A learner row opens that learner's month, day by day (?learner=), with their leave in that month
+//   and a link to their whole leave history (Leaves page, ?learner=).
 // Summary card: overall %, best and lowest batch, total class days. CSV and Excel export what's on screen
 // (one batch → monthly or daily report; All → batch-wise, or one daily file per batch; a learner → theirs).
 // Trainers see only their batches (the API scopes every call). Every % comes from attendance_calc.
 // Data: /api/batches, /api/reports/{batch-wise|monthly|daily|individual}.
 import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link as RouterLink, useLocation, useSearchParams } from "react-router-dom";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
-import { Download, X } from "lucide-react";
+import { ArrowUpRight, Download, X } from "lucide-react";
 import PageHeader from "../../ui/PageHeader";
 import DataTable from "../../ui/DataTable";
-import { DatePill, DropdownPill, Pill, SectionHead, StatusText } from "../../ui/bits";
+import { DatePill, DropdownPill, Pill, SectionHead, StatusText, Truncate } from "../../ui/bits";
+import { LEAVE_WORD, leaveDates, leaveLength } from "../shared/LeaveRequest";
 import { EmptyState, ErrorState, HeroSkeleton, TableSkeleton } from "../../ui/States";
 import { useMode } from "../../ui/useMode";
 import { useApi } from "../../lib/useApi";
@@ -51,12 +53,13 @@ function useEach(path, ids, query) {
 }
 
 /** Table on the left, summary on the right (≥900px of page); summary first on narrow pages. */
-function ReportLayout({ head, table, side }) {
+function ReportLayout({ head, table, side, after }) {
   return (
     <Box sx={{ display: "grid", gap: { xs: 5, lg: 7 }, gridTemplateColumns: "minmax(0, 1fr)", "@container (min-width: 900px)": { gridTemplateColumns: "minmax(0, 1fr) minmax(300px, 0.42fr)", alignItems: "start" } }}>
       <Box sx={{ minWidth: 0, order: 2, "@container (min-width: 900px)": { order: 0 } }}>
         {head}
         {table}
+        {after}
       </Box>
       <Box sx={{ minWidth: 0, order: 1, "@container (min-width: 900px)": { order: 0, position: "sticky", top: 0 } }}>{side}</Box>
     </Box>
@@ -242,6 +245,37 @@ function DayView({ ids, date, batch, needle, onLearner, exportsEl }) {
 }
 
 /** One learner's month, day by day. */
+/** The learner's leave in the report's month, newest first, and a link to every leave they applied for. */
+function LeaveInMonth({ leaves = [], learnerId, month }) {
+  const base = useLocation().pathname.startsWith("/trainer") ? "/trainer" : "/admin";
+  return (
+    <Box component="section" aria-labelledby="rep-leave-h" sx={{ mt: 7 }}>
+      <SectionHead id="rep-leave-h" title={`Leave · ${monthLabel(month)}`} count={leaves.length}>
+        <Pill component={RouterLink} to={`${base}/leaves?learner=${learnerId}`} endIcon={ArrowUpRight}>
+          All leave history
+        </Pill>
+      </SectionHead>
+      {!leaves.length ? (
+        <Typography sx={{ fontSize: 14, color: "muted2" }}>No leave in {monthLabel(month)}.</Typography>
+      ) : (
+        <DataTable
+          label={`Leave in ${monthLabel(month)}`}
+          rows={leaves}
+          rowKey={(l) => l.id}
+          lead={(l) => ({ title: leaveDates(l), sub: leaveLength(l) })}
+          leadLabel="Dates"
+          leadWidth="1.1fr"
+          trail="status"
+          columns={[
+            { key: "reason", label: "Reason", width: "1.6fr", hide: "hybrid", render: (l) => <Truncate title={l.reason} sx={{ fontSize: 14 }}>{l.reason}</Truncate> },
+            { key: "status", label: "Status", width: "0.7fr", render: (l) => <StatusText tone={LEAVE_WORD[l.status]?.tone || "away"}>{LEAVE_WORD[l.status]?.word || l.status}</StatusText> },
+          ]}
+        />
+      )}
+    </Box>
+  );
+}
+
 function LearnerView({ learnerId, month, exportsEl }) {
   const state = useApi("/api/reports/individual", { learner_id: learnerId, month });
   if (state.error) return <ErrorState error={state.error} onRetry={state.reload} />;
@@ -251,6 +285,7 @@ function LearnerView({ learnerId, month, exportsEl }) {
   return (
     <ReportLayout
       head={<SectionHead title="Day by day" count={rep.history.length}>{exportsEl}</SectionHead>}
+      after={<LeaveInMonth leaves={rep.leaves} learnerId={learnerId} month={month} />}
       side={
         <SummaryCard
           label={`${rep.learner.full_name} · ${monthLabel(month)}`}
