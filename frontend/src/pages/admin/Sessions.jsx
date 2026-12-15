@@ -62,11 +62,14 @@ function SessionRow({ s, onOpen, showCollege }) {
         textAlign: "left",
         display: "grid",
         alignItems: "center",
-        gap: { xs: 1.5, md: 4 },
-        gridTemplateColumns: { xs: "minmax(0,1fr) auto", md: "150px 128px minmax(0,1fr) minmax(0,220px) 20px" },
-        gridTemplateAreas: { xs: `"type for" "title title" "time time"`, md: `"time type title for go"` },
-        px: { xs: 4, md: 5 },
-        py: { xs: 3.5, md: 3.5 },
+        // The wide row needs room for its title: switch on the content width, not the window
+        // (at 820px with the rail the content is about 680px).
+        gap: 1.5,
+        gridTemplateColumns: "minmax(0,1fr) auto",
+        gridTemplateAreas: `"type for" "title title" "time time"`,
+        px: 4,
+        py: 3.5,
+        "@container (min-width: 880px)": { gap: 4, px: 5, gridTemplateColumns: "150px 128px minmax(0,1fr) minmax(0,220px) 20px", gridTemplateAreas: `"time type title for go"` },
         minHeight: 64,
         borderRadius: `${t.radii.tile + 4}px`,
         border: `1px solid ${t.colors.line}`,
@@ -75,7 +78,7 @@ function SessionRow({ s, onOpen, showCollege }) {
         "&:focus-visible": { outline: `2px solid ${t.colors.ink}`, outlineOffset: 2 },
       })}
     >
-      <Typography sx={{ gridArea: "time", fontSize: 13, fontWeight: 600, color: { xs: "muted2", md: "ink" }, whiteSpace: "nowrap" }}>{timeSpan(s)}</Typography>
+      <Typography sx={{ gridArea: "time", fontSize: 13, fontWeight: 600, color: "muted2", whiteSpace: "nowrap", "@container (min-width: 880px)": { color: "ink" } }}>{timeSpan(s)}</Typography>
       <Box sx={{ gridArea: "type", minWidth: 0 }}>
         <TypeTag type={s.type} />
       </Box>
@@ -87,14 +90,14 @@ function SessionRow({ s, onOpen, showCollege }) {
           </Typography>
         )}
       </Box>
-      <Box sx={{ gridArea: "for", minWidth: 0, display: "flex", alignItems: "center", justifyContent: { xs: "flex-end", md: "flex-start" }, gap: 1.25, color: "muted2" }}>
+      <Box sx={{ gridArea: "for", minWidth: 0, display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 1.25, color: "muted2", "@container (min-width: 880px)": { justifyContent: "flex-start" } }}>
         {locked && <Icon as={Lock} size={13} />}
         <Typography noWrap sx={{ fontSize: 13, fontWeight: 500, color: "inherit" }}>
           {forLabel(s)}
           {showCollege && !s.batch_id ? ` · ${s.college}` : ""}
         </Typography>
       </Box>
-      <Box sx={{ gridArea: "go", display: { xs: "none", md: "flex" }, color: "awayText" }}>
+      <Box sx={{ gridArea: "go", display: "none", color: "awayText", "@container (min-width: 880px)": { display: "flex" } }}>
         <Icon as={ChevronRight} size={18} />
       </Box>
     </ButtonBase>

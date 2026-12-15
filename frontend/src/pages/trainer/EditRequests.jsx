@@ -17,7 +17,7 @@ import { EmptyLine, ErrorState, TableSkeleton } from "../../ui/States";
 import { useApi } from "../../lib/useApi";
 import { api } from "../../lib/api";
 import { useAction } from "../../lib/toast";
-import { addDays, nice, timeAgo, todayIso } from "../../lib/dates";
+import { addDays, nice, parseIso, timeAgo, todayIso } from "../../lib/dates";
 import { shortBatchName } from "../../lib/labels";
 
 const WORD = { PRESENT: "Present", LATE: "Late", ABSENT: "Absent", ON_LEAVE: "On leave" };
@@ -27,10 +27,26 @@ const STATE = {
   DISMISSED: { word: "Dismissed", tone: "away", icon: X },
 };
 
+/** The batch's last class day before today (weekdays: 0 = Monday), from its current schedule. */
+function lastClassDay(weekdays = []) {
+  for (let i = 1; i <= 7; i += 1) {
+    const d = addDays(todayIso(), -i);
+    if (weekdays.includes((parseIso(d).getDay() + 6) % 7)) return d;
+  }
+  return addDays(todayIso(), -1);
+}
+
 function AskForm({ batches, initial, onSent }) {
   const noteId = useId();
   const [batch, setBatch] = useState(initial.batch || (batches[0] ? String(batches[0].id) : ""));
   const [date, setDate] = useState(initial.date || addDays(todayIso(), -1));
+  // Until the trainer picks a date, start on the batch's last class day, not simply yesterday.
+  const [picked, setPicked] = useState(Boolean(initial.date));
+  const schedules = useApi(picked ? null : "/api/batches");
+  useEffect(() => {
+    const b = schedules.data?.find((x) => String(x.id) === batch);
+    if (!picked && b) setDate(lastClassDay(b.weekdays_today));
+  }, [schedules.data, batch, picked]);
   const [who, setWho] = useState("");
   const [mark, setMark] = useState("PRESENT");
   const [note, setNote] = useState("");
@@ -65,7 +81,7 @@ function AskForm({ batches, initial, onSent }) {
     <Box component="form" onSubmit={(e) => (e.preventDefault(), send())} sx={(t) => ({ border: `1px solid ${t.colors.line}`, borderRadius: `${t.radii.card}px`, p: { xs: 4, sm: 5 }, display: "grid", gap: 3.5 })}>
       <Box sx={{ display: "flex", gap: 1.5, "& > *": { flex: 1, minWidth: 0 } }}>
         {batches.length > 1 && <DropdownPill label="Batch" value={batch} onChange={setBatch} stretch options={batches.map((b) => ({ value: String(b.id), label: shortBatchName(b.name) }))} />}
-        <DatePill label="Class day" value={date} onChange={setDate} max={todayIso()} stretch display={nice(date)} />
+        <DatePill label="Class day" value={date} onChange={(d) => { setPicked(true); setDate(d); }} max={todayIso()} stretch display={nice(date)} />
       </Box>
       {roster.data?.is_working_day && rows.length > 0 && (
         <DropdownPill
