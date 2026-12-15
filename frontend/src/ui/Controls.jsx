@@ -175,7 +175,7 @@ export function SubmitBar({ title, sub, actionLabel, onAction, disabled, busy })
           pr: 2.5,
           py: 2.5,
           zIndex: 4,
-          [t.breakpoints.up("sm")]: { left: t.frame.railHybrid + 32, right: 32, maxWidth: 664, mx: "auto", bottom: "calc(32px + env(safe-area-inset-bottom))" },
+          [t.breakpoints.up("sm")]: { left: `calc(var(--side-w, ${t.frame.side}px) + 32px)`, right: 32, maxWidth: 664, mx: "auto", bottom: "calc(32px + env(safe-area-inset-bottom))" },
         })}
       >
         <Box sx={{ minWidth: 0 }}>

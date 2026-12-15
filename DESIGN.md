@@ -6,7 +6,7 @@ The design the app is built to. The code follows it in `frontend/src/theme.js` (
 
 ## 1. Direction in one line
 
-Layout inspired by the Coinview dashboard: a pale sky backdrop, a dark rounded frame with an icon rail, one big white panel, a pale-blue hero card with a chart, pastel cards that mean something, a clean table and one dark action card. On phone the same pieces stack, with a dark pill tab bar at the bottom.
+Layout inspired by the Coinview dashboard: the app fills the whole window, a dark collapsible sidebar on the left, one white page, a pale-blue hero card with a chart, pastel cards that mean something, a clean table and one dark action card. On phone the same pieces stack, with a dark pill tab bar at the bottom.
 
 Two exceptions are kept from earlier rounds because they were approved:
 - **Sign in, forgot password, set password:** a big green fluid-gradient card on top with a white form below (Host Grotesk font). This is the only place the gradient is a whole surface.
@@ -27,11 +27,10 @@ Two exceptions are kept from earlier rounds because they were approved:
 ### Colour
 | Token | Hex | Use |
 |---|---|---|
-| sky | #E5F1FD | page backdrop behind the frame (desktop), phone frame backdrop |
-| skyLine | #CFE3F8 | thin diagonal lines on the backdrop |
+| sky | #E5F1FD | quiet pale-blue fill |
 | paper | #FFFFFF | main panel, phone screen |
 | ink | #121212 | text, primary buttons, filled "P" |
-| ink2 | #1E1E1E | rail/frame, dark action card, phone tab bar |
+| ink2 | #1E1E1E | sidebar, dark action card, phone tab bar |
 | muted | #7C7C78 | labels, table headers |
 | muted2 | #55554F | secondary text on pastel cards |
 | line | #EDEDEA / #F2F2F0 | card borders, row dividers |
@@ -65,7 +64,7 @@ Two exceptions are kept from earlier rounds because they were approved:
 | Label / sublabel | 12–13 / 400 muted | |
 
 ### Shape
-- Desktop frame: outer 24px inset, radius 40, dark #1E1E1E, padding 14. The rail is 108px wide. The panel is white with radius 30 and padding 36–48.
+- No frame, backdrop or inset: the app fills the window. Sidebar ink2, collapsed 72px (icons), expanded 240px (icons + labels), 200ms width animation. The page is white with padding 24–48.
 - Cards: radius 24 (desktop), 22 (phone). Pastel cards have padding 18.
 - Pills: radius 999. Dropdown pill height 36, border 1px #E3E3E0, 13/500 text. Primary pill = ink background, white text.
 - Circle buttons: 44 (desktop), 40 (phone), stone background.
@@ -90,8 +89,8 @@ The marks are SVGs in `frontend/src/ui/`.
 
 ## 4. Components
 
-1. **AppFrame (desktop):** the backdrop with diagonal lines, then the dark frame, then the rail (logo tile in butter with the black mark, nav icons, a 3px white indicator on the left of the active icon, log-out at the bottom), then the white panel.
-   - **Header row:** page title and optional dropdown pills, then (right) search and bell circle buttons and an avatar pill (initials circle + name + chevron).
+1. **AppFrame:** full width and height of the window. Left sidebar (≥ 600): logo tile in butter with the black mark (+ "Calibo" when expanded), a collapse/expand toggle at the top, then the nav (icon + label; active = butter pill). Expanded/collapsed is remembered on laptops; tablets always start collapsed and expand over the page with a scrim. No sign out in the sidebar.
+   - **Header row:** page title and optional dropdown pills, then (right) search and bell circle buttons and an avatar pill (photo or initials + name + chevron). The avatar menu holds Profile, Change password and Sign out: the only place to sign out.
 2. **HeroCard (blue):** label, big number, one-line explanation, then a chart (an area line with a dark tooltip pill such as "Nov · 93%", or bars with % on top). Range tabs 1W/1M/3M/6M/ALL along the bottom. ⋮ at the top-right.
 3. **PastelCard ("asset" card):**
    - Number + word on top, sublabel under it.
@@ -116,18 +115,17 @@ The marks are SVGs in `frontend/src/ui/`.
 
 ## 5. Breakpoints (fluid, every width from 320 to 2560 works)
 - **< 600 (every phone):** stacked sections, horizontal-scroll pastel cards, dark pill tab bar (4 tabs per role), bottom sheets. 360 and below: 136px pastel cards and short labels.
-- **600–1023 (tablets in portrait, split-screen laptops):** hybrid. A slim 72px icon rail on the left (no dark frame), white page, content in 2 columns where it fits, tables full width below. Sheets become centred modals; no bottom tab bar.
-- **1024–1599 (tablets in landscape, laptops):** the full AppFrame (backdrop, dark frame, 108px rail, white panel).
-- **1600 and wider:** the same frame, content up to 1760px and centred; columns grow, no new elements.
+- **600–1023 (tablets in portrait, split-screen laptops):** the sidebar starts collapsed (72px) and expands over the page. Content in 2 columns where it fits, tables full width below. Sheets become centred modals; no bottom tab bar.
+- **1024 and wider:** the sidebar at the width the person last chose (240px expanded by default), content up to 1760px and centred; columns grow, no new elements.
 - Tables become cards below 600 and drop low-priority columns at 600–1023. Long names wrap or truncate. Phone landscape stays usable. Touch targets are at least 44px; phone inputs are 16px.
 
 ## 6. Navigation per role
 
-| Role | Phone tabs | Desktop rail |
+| Role | Phone tabs | Sidebar |
 |---|---|---|
 | Learner | Overview · Calendar · Leave · Profile | Overview, Calendar, Leave, Profile |
 | Trainer | Overview · Roll call/History · Approvals (✓) · Profile | Overview, Roll call, Approvals, Reports, Profile |
-| Admin | Today · Calendar · Leaves · Profile (phone is a light companion) | Today, Batches, Learners, Trainers, Holidays & class days, Attendance, Leaves & requests, Requests, Reports, Rules & settings |
+| Admin | Today · Calendar · Leaves · Profile (phone is a light companion) | Today, Batches, Learners, Trainers, Holidays & class days, Attendance, Leaves & requests, Reports, Rules & settings |
 
 ## 7. Screen map (route → what's on it)
 
