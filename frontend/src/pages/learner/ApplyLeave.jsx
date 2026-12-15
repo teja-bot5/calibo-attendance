@@ -1,21 +1,22 @@
 // Apply for leave (V5LApply, V5LApplyT, V5LApplyDesk): phone = whole-screen sheet, tablet = centred
 // modal, desktop = side sheet inside the frame. From → To on a blue card with a day strip, what the
 // dates cover (POST /api/leaves/preview), Full day / First half / Second half, reason, an optional
-// document link, who it goes to, Send request.
+// document link, who it goes to, Send request. Days further back than the academy's backdated-leave
+// setting (past_leave_days_allowed, GET /api/settings) are greyed out; the API rejects them too (422).
 import { useEffect, useId, useRef, useState } from "react";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import ButtonBase from "@mui/material/ButtonBase";
 import OutlinedInput from "@mui/material/OutlinedInput";
 import Typography from "@mui/material/Typography";
-import { ArrowRight, Link2, UserRound } from "lucide-react";
+import { ArrowRight, CalendarDays, Link2, UserRound } from "lucide-react";
 import Sheet from "../../ui/Sheet";
 import { SegTabs } from "../../ui/Controls";
 import { Icon, IconSquare } from "../../ui/bits";
 import { api } from "../../lib/api";
 import { useAction } from "../../lib/toast";
 import { addDays, nice, parseIso } from "../../lib/dates";
-import { approversPhrase } from "./shared";
+import { approversPhrase, dayRange } from "./shared";
 
 const HOW_LONG = [
   { value: "FULL", label: "Full day" },
@@ -54,13 +55,11 @@ function Preview({ type, from, to }) {
     <Typography role="status" sx={{ fontSize: 13, color: "muted2", minHeight: 20, textWrap: "pretty" }}>
       {n ? (
         <>
-          Covers{" "}
           <Box component="b" sx={{ color: "ink", fontWeight: 700 }}>
             {n} class {n === 1 ? "day" : "days"}
           </Box>
           {" · "}
-          {state.class_days.slice(0, 6).map((d) => nice(d, { weekday: "short", day: "numeric", month: "short" })).join(", ")}
-          {state.class_days.length > 6 ? "…" : ""}
+          {dayRange(state.class_days[0], state.class_days[state.class_days.length - 1])}
         </>
       ) : (
         "No class days in these dates"
@@ -70,8 +69,9 @@ function Preview({ type, from, to }) {
 }
 
 /** "From Fri 18 December": a big date that opens the native date picker. */
-function DateBlock({ label, value, onChange, min, align = "left", disabled }) {
-  const input = useRef(null);
+function DateBlock({ label, value, onChange, min, align = "left", disabled, inputRef }) {
+  const own = useRef(null);
+  const input = inputRef || own;
   const d = parseIso(value);
   return (
     <Box sx={{ position: "relative", minWidth: 0, textAlign: align }}>
@@ -121,7 +121,7 @@ function DateBlock({ label, value, onChange, min, align = "left", disabled }) {
 }
 
 /** Seven days from the Monday of the From week (Sundays left out); tap to set the range. */
-function DayStrip({ from, to, onPick }) {
+function DayStrip({ from, to, onPick, min }) {
   const start = addDays(from, -((parseIso(from).getDay() + 6) % 7));
   const days = [];
   for (let i = 0; days.length < 7; i += 1) {
@@ -133,10 +133,12 @@ function DayStrip({ from, to, onPick }) {
       {days.map((d) => {
         const on = d >= from && d <= to;
         const dt = parseIso(d);
+        const off = Boolean(min) && d < min;
         return (
           <ButtonBase
             key={d}
             onClick={() => onPick(d)}
+            disabled={off}
             aria-pressed={on}
             aria-label={nice(d, { weekday: "long", day: "numeric", month: "long" })}
             sx={(t) => ({
@@ -152,6 +154,7 @@ function DayStrip({ from, to, onPick }) {
               justifyContent: "center",
               minWidth: 0,
               "&:focus-visible": { outline: `2px solid ${t.colors.ink}`, outlineOffset: 2 },
+              "&.Mui-disabled": { bgcolor: "transparent", color: "placeholder" },
             })}
           >
             <Box component="span" sx={{ fontSize: 10, lineHeight: 1.1, opacity: on ? 0.7 : 1, color: on ? "inherit" : "muted" }}>
@@ -201,8 +204,19 @@ export default function ApplyLeave({ open, onClose, today, approvers, trainers, 
   const [doc, setDoc] = useState("");
   const [showDoc, setShowDoc] = useState(false);
   const [errors, setErrors] = useState({});
+  const [sendError, setSendError] = useState(null);
+  const [pastDays, setPastDays] = useState(0);
+  const fromInput = useRef(null);
   const { busy, run } = useAction();
   const ids = { reason: useId(), doc: useId() };
+  // Backdated leave (BRD 5.4): how many days back the academy allows; older days are greyed out.
+  useEffect(() => {
+    if (!open) return;
+    api("/api/settings", { quiet: true })
+      .then((s) => setPastDays(Number(s.past_leave_days_allowed) || 0))
+      .catch(() => setPastDays(0));
+  }, [open]);
+  const minDay = addDays(today, -pastDays);
 
   useEffect(() => {
     if (!open) return;
@@ -213,6 +227,7 @@ export default function ApplyLeave({ open, onClose, today, approvers, trainers, 
     setDoc("");
     setShowDoc(false);
     setErrors({});
+    setSendError(null);
   }, [open, today]);
 
   const half = howLong !== "FULL";
@@ -222,10 +237,17 @@ export default function ApplyLeave({ open, onClose, today, approvers, trainers, 
   const [first, ...rest] = who.split(" and ");
 
   const pickFrom = (d) => {
+    setSendError(null);
+    if (d < minDay) {
+      setErrors((e) => ({ ...e, from: pastDays ? `Leave can start at most ${pastDays} ${pastDays === 1 ? "day" : "days"} back.` : "Leave can't start in the past." }));
+      return;
+    }
+    setErrors((e) => ({ ...e, from: undefined }));
     setFrom(d);
     if (to < d) setTo(d);
   };
   const pickStrip = (d) => {
+    setSendError(null);
     if (half || from !== to || d < from) {
       setFrom(d);
       setTo(d);
@@ -235,6 +257,7 @@ export default function ApplyLeave({ open, onClose, today, approvers, trainers, 
   const submit = async () => {
     const e = {};
     if (!from) e.from = "Pick the first day.";
+    else if (from < minDay) e.from = pastDays ? `Leave can start at most ${pastDays} ${pastDays === 1 ? "day" : "days"} back.` : "Leave can't start in the past.";
     if (!half && to < from) e.to = "The last day can't be before the first.";
     if (reason.trim().length < 5) e.reason = "Give a short reason (at least 5 characters).";
     if (doc.trim() && !/^https?:\/\//i.test(doc.trim())) e.doc = "Paste a full link starting with https://";
@@ -251,9 +274,11 @@ export default function ApplyLeave({ open, onClose, today, approvers, trainers, 
           reason: reason.trim(),
           document_url: doc.trim() || null,
         },
+        quiet: true,
       }),
     );
     if (res.ok) onSent(res.data);
+    else setSendError(res.error?.message || "The request couldn't be sent. Try again.");
   };
 
   return (
@@ -274,19 +299,32 @@ export default function ApplyLeave({ open, onClose, today, approvers, trainers, 
         <Box>
           <Box sx={(t) => ({ bgcolor: "blue", borderRadius: `${t.radii.card}px`, p: { xs: "18px 18px", sm: "20px 18px" } })}>
             <Box sx={{ display: "grid", gridTemplateColumns: "minmax(0,1fr) auto minmax(0,1fr)", alignItems: "center", gap: 2 }}>
-              <DateBlock label="From" value={from} onChange={pickFrom} />
+              <DateBlock label="From" value={from} onChange={pickFrom} min={minDay} inputRef={fromInput} />
               <Box aria-hidden sx={{ width: 36, height: 36, borderRadius: "50%", bgcolor: "paper", display: "grid", placeItems: "center" }}>
                 <Icon as={ArrowRight} size={16} />
               </Box>
               <DateBlock label="To" value={end} onChange={setTo} min={from} align="right" disabled={half} />
             </Box>
             <Box sx={(t) => ({ borderTop: `1px solid ${t.colors.blueLine}`, mt: 3.5, pt: 3.5 })}>
-              <DayStrip from={from} to={end} onPick={pickStrip} />
+              <DayStrip from={from} to={end} onPick={pickStrip} min={minDay} />
+              <ButtonBase
+                onClick={() => {
+                  try {
+                    fromInput.current?.showPicker();
+                  } catch {
+                    fromInput.current?.focus();
+                  }
+                }}
+                sx={(t) => ({ mt: 3, gap: 2, fontSize: 13, fontWeight: 600, minHeight: 36, px: 3, borderRadius: 999, bgcolor: "paper", "@media (pointer: coarse)": { minHeight: 44 }, "&:focus-visible": { outline: `2px solid ${t.colors.ink}` } })}
+              >
+                <Icon as={CalendarDays} size={16} />
+                Pick on calendar
+              </ButtonBase>
             </Box>
           </Box>
-          {(errors.from || errors.to) && (
+          {(errors.from || errors.to || sendError) && (
             <Typography role="alert" sx={{ fontSize: 13, color: "warnText", mt: 1.5 }}>
-              {errors.from || errors.to}
+              {errors.from || errors.to || sendError}
             </Typography>
           )}
           <Box sx={{ mt: 2.5 }}>
@@ -310,7 +348,10 @@ export default function ApplyLeave({ open, onClose, today, approvers, trainers, 
           <OutlinedInput
             id={ids.reason}
             value={reason}
-            onChange={(e) => setReason(e.target.value)}
+            onChange={(e) => {
+              setReason(e.target.value);
+              if (errors.reason) setErrors((x) => ({ ...x, reason: undefined }));
+            }}
             multiline
             minRows={3}
             fullWidth
@@ -326,7 +367,10 @@ export default function ApplyLeave({ open, onClose, today, approvers, trainers, 
             <OutlinedInput
               id={ids.doc}
               value={doc}
-              onChange={(e) => setDoc(e.target.value)}
+              onChange={(e) => {
+                setDoc(e.target.value);
+                if (errors.doc) setErrors((x) => ({ ...x, doc: undefined }));
+              }}
               fullWidth
               autoFocus
               placeholder="https://"
