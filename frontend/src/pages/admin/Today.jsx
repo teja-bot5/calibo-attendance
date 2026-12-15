@@ -177,7 +177,7 @@ export default function AdminToday() {
         disabled={busy}
         sx={{ ...touchArea, height: 40, px: 4.5, fontSize: 14, fontWeight: 600, bgcolor: "skyBtn", color: "ink", "&:hover": { bgcolor: "skyBtnHover" }, "&.Mui-disabled": { bgcolor: "darkDisabled", color: "railIcon" } }}
       >
-        {busy ? "Nudging…" : "Nudge trainers"}
+        {busy ? "Nudging…" : "Nudge"}
       </Button>
     </Box>
   ) : null;
@@ -195,7 +195,7 @@ export default function AdminToday() {
               label="Batches not marked yet"
               rows={ny.not_marked_batches}
               rowKey={(b) => b.batch_id}
-              lead={(b) => ({ icon: Layers, title: b.name, sub: `${b.trainers.join(", ") || "No trainer"} · ${clockLabel(b.class_start_time)}` })}
+              lead={(b) => ({ icon: Layers, title: b.name, sub: `${b.trainers.map(firstName).join(", ") || "No trainer"} · ${clockLabel(b.class_start_time)}` })}
               trail="act"
               dividers={false}
               columns={[

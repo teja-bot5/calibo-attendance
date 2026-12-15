@@ -8,7 +8,6 @@ import Typography from "@mui/material/Typography";
 import { Lock } from "lucide-react";
 import Sheet from "../../../ui/Sheet";
 import { Icon, Pill } from "../../../ui/bits";
-import { firstName } from "./bits";
 
 function CopyPill({ text, label = "Copy" }) {
   const [done, setDone] = useState(false);
@@ -47,7 +46,7 @@ export default function TempPassword({ people, title, onClose }) {
       {one ? (
         <>
           <Typography sx={{ fontSize: 13, color: "muted2", textWrap: "pretty" }}>
-            Share this temporary password with <b>{one.full_name}</b>. It is shown only once; {firstName(one.full_name)} sets a new one at first sign-in.
+            Share with <b>{one.full_name}</b>. Shown only once.
           </Typography>
           <Box sx={(t) => ({ mt: 4, bgcolor: "blue", borderRadius: `${t.radii.banner}px`, px: 4.5, py: 3.5, display: "flex", alignItems: "center", gap: 3 })}>
             <Typography sx={{ ...mono, flex: 1, fontSize: { xs: 20, sm: 24 } }}>{one.temp_password}</Typography>
@@ -60,12 +59,12 @@ export default function TempPassword({ people, title, onClose }) {
         </>
       ) : (
         <>
-          <Typography sx={{ fontSize: 13, color: "muted2" }}>Shown only once. Each person sets a new one at first sign-in.</Typography>
+          <Typography sx={{ fontSize: 13, color: "muted2" }}>Shown only once.</Typography>
           <Box sx={{ mt: 3 }}>
             {list.map((p) => (
               <Box key={p.email} sx={(t) => ({ display: "flex", alignItems: "center", gap: 3, py: 2.5, borderBottom: `1px solid ${t.colors.line2}` })}>
                 <Box sx={{ flex: 1, minWidth: 0 }}>
-                  <Typography sx={{ fontSize: 14, fontWeight: 600 }} noWrap>
+                  <Typography sx={{ fontSize: 14, fontWeight: 600, overflowWrap: "anywhere" }}>
                     {p.full_name}
                   </Typography>
                   <Typography sx={{ ...mono, fontSize: 15, mt: 0.5 }}>{p.temp_password}</Typography>

@@ -86,7 +86,7 @@ export default function RequestSheet({ req, onClose, onDone }) {
           </Pill>
         )}
         {!isReset && pending && (
-          <Typography variant="body2">Make the change in the register first (it asks for a reason), then mark this done. The trainer is told.</Typography>
+          <Typography variant="body2">Fix it in the register, then mark done.</Typography>
         )}
         {pending ? (
           <TextField

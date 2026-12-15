@@ -79,7 +79,7 @@ export default function TrainerHistory() {
   const pills =
     list.length > 0 ? (
       <>
-        <DropdownPill label="Batch" value={batch} onChange={setBatch} stretch={mode === "phone"} options={list.map((b) => ({ value: String(b.id), label: b.name }))} />
+        <DropdownPill label="Batch" value={batch} onChange={setBatch} stretch={mode === "phone"} options={list.map((b) => ({ value: String(b.id), label: mode === "phone" ? b.name.replace(/^DIET\s+/i, "") : b.name }))} />
         <DropdownPill label="Month" value={month} onChange={setMonth} stretch={mode === "phone"} options={months} />
       </>
     ) : null;
@@ -89,11 +89,11 @@ export default function TrainerHistory() {
 
   let body;
   if (batches.error) body = <ErrorState error={batches.error} onRetry={batches.reload} />;
-  else if (batches.data && !list.length) body = <EmptyState title="No batches yet">The academy admin assigns trainers to batches.</EmptyState>;
+  else if (batches.data && !list.length) body = <EmptyState title="No batches yet">The admin assigns your batches.</EmptyState>;
   else if (hist.error) body = <ErrorState error={hist.error} onRetry={hist.reload} />;
   else if (!hist.data) body = <TableSkeleton rows={6} />;
   else if (!hist.data.days.length)
-    body = <EmptyState title="No class days yet">Class days in {monthLabel(month)} show here as they happen. Try an earlier month.</EmptyState>;
+    body = <EmptyState title="No class days yet">Try an earlier month.</EmptyState>;
   else
     body = (
       <DataTable

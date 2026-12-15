@@ -83,7 +83,7 @@ function PickBatch() {
         </>
       ) : (
         <EmptyState title="No class today" action={{ label: "See my batches", to: "/trainer/batches" }}>
-          None of your batches has class today. Pick a day from the history to change an earlier one.
+          None of your batches has class today.
         </EmptyState>
       )}
     </>
@@ -100,7 +100,7 @@ function ConflictSheet({ rc }) {
       open={Boolean(c)}
       onClose={rc.dismissConflict}
       title={`${self ? "You" : who} saved a newer version`}
-      sub={`${self ? "From another device" : "Co-trainer"} · saved at ${c?.at || "just now"}, after you opened this`}
+      sub={`${self ? "Another device" : "Co-trainer"} · saved at ${c?.at || "just now"}`}
       lead={c?.by ? <Initials name={c.by} size={40} fill="blue" /> : null}
       actions={
         <>
@@ -129,7 +129,7 @@ function ConflictSheet({ rc }) {
           {c.changes.length > 8 && <Typography sx={{ fontSize: 12, color: "muted", py: 2 }}>and {c.changes.length - 8} more</Typography>}
         </Box>
       ) : (
-        <Typography variant="body2">Their marks match yours. Keep mine saves your version as it is.</Typography>
+        <Typography variant="body2">Their marks match yours.</Typography>
       )}
     </Sheet>
   );
@@ -158,7 +158,7 @@ function SummaryCard({ rc, date, onSubmit, closed, countdown, askAdmin }) {
       </Typography>
       {locked.length > 0 && (
         <Typography sx={{ fontSize: 13, color: "muted2", mt: 0.5 }}>
-          {locked.length === 1 ? `${locked[0].name.split(" ")[0]} is` : `${locked.length} learners are`} on approved leave, locked
+          {locked.length === 1 ? `${locked[0].name.split(" ")[0]} is` : `${locked.length} are`} On leave, locked
         </Typography>
       )}
       <Box component="dl" sx={(t) => ({ m: 0, mt: 4, borderTop: `1px solid ${t.colors.blueLine}` })}>
@@ -176,10 +176,10 @@ function SummaryCard({ rc, date, onSubmit, closed, countdown, askAdmin }) {
       </Box>
       <Typography sx={{ fontSize: 12, color: "muted2", mt: 4, lineHeight: 1.5 }}>
         {closed
-          ? `The edit window closed on ${short(r.trainer_edit_deadline)}. Only the admin can change this day now.`
+          ? `Closed ${short(r.trainer_edit_deadline)}. Only the admin can change it.`
           : rc.submitted
-            ? `Submitted${rc.lastSaved ? ` ${rc.lastSaved.at}${rc.lastSaved.by ? ` by ${rc.lastSaved.by === rc.me ? "you" : shortName(rc.lastSaved.by)}` : ""}` : ""}. You can still edit until ${short(r.trainer_edit_deadline)} (${countdown} left).`
-            : `After you submit, you can still edit until ${short(r.trainer_edit_deadline)}. After that, ask the admin.`}
+            ? `Editable until ${short(r.trainer_edit_deadline)} · ${countdown} left`
+            : `Editable until ${short(r.trainer_edit_deadline)} after you submit`}
       </Typography>
       <Box sx={{ mt: "auto", pt: 6 }}>{action}</Box>
     </Box>
@@ -214,9 +214,9 @@ function Register({ batchId, date }) {
         stretch={!desk}
         value={batchId}
         onChange={(b) => go(b, date)}
-        options={(batches.data || []).map((b) => ({ value: String(b.id), label: b.name })).concat(batches.data?.some((b) => String(b.id) === String(batchId)) ? [] : [{ value: String(batchId), label: r?.batch_name || "Batch" }])}
+        options={(batches.data || []).map((b) => ({ value: String(b.id), label: desk ? b.name : b.name.replace(/^DIET\s+/i, "") })).concat(batches.data?.some((b) => String(b.id) === String(batchId)) ? [] : [{ value: String(batchId), label: r?.batch_name || "Batch" }])}
       />
-      <DatePill label="Date" stretch={!desk} value={date} max={todayIso()} onChange={(d) => go(batchId, d)} display={`${short(date)}${r ? ` · ${clockLabel(r.class_start_time)}` : ""}`} />
+      <DatePill label="Date" stretch={!desk} value={date} max={todayIso()} onChange={(d) => go(batchId, d)} display={`${short(date)}${r && desk ? ` · ${clockLabel(r.class_start_time)}` : ""}`} />
     </>
   );
   const header = (
@@ -249,7 +249,7 @@ function Register({ batchId, date }) {
       <>
         {header}
         <EmptyState title={r.is_future ? "Not yet" : "No class this day"} action={{ label: "Back to overview", to: "/trainer" }}>
-          {r.is_future ? "This day hasn't happened yet. Roll call opens on the day." : "This isn't a class day for this batch, so there's nothing to mark."}
+          {r.is_future ? "Roll call opens on the day." : "Not a class day for this batch."}
         </EmptyState>
       </>
     );
@@ -259,7 +259,7 @@ function Register({ batchId, date }) {
       <>
         {header}
         <EmptyState title="No learners" action={{ label: "Back to overview", to: "/trainer" }}>
-          No active learners were in this batch on this day.
+          No active learners that day.
         </EmptyState>
       </>
     );
@@ -301,7 +301,7 @@ function Register({ batchId, date }) {
       ) : (
         <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 3, mb: 1.5, mt: 1 }}>
           <Typography sx={{ fontSize: 13, color: "muted2" }}>
-            {rc.learners.length} learners · tap only the exceptions
+            {rc.learners.length} learners
           </Typography>
           {!closed && (
             <Pill dark onClick={rc.markAll}>
@@ -360,7 +360,7 @@ function Register({ batchId, date }) {
           </Box>
           {list}
           {closed ? (
-            <SubmitBar title="Need a change?" sub="Send a correction request with a reason" actionLabel="Ask admin" onAction={askAdmin} />
+            <SubmitBar title="Need a change?" sub="Send a correction request" actionLabel="Ask admin" onAction={askAdmin} />
           ) : rc.submitted ? (
             <SubmitBar
               title={rc.changed ? `${rc.changed} ${rc.changed === 1 ? "change" : "changes"}` : "No changes yet"}
