@@ -1,12 +1,14 @@
 // The app shell (the responsive rules in DESIGN.md §5). Full width and height of the window, no frame.
 //   ≥ 600   a dark sidebar on the left: collapsed 72px (icons) or expanded 240px (icons + labels).
 //           A toggle at the top switches it (200ms width animation); the choice is remembered.
+//           The sidebar is a sticky column in the page's own flow, so on laptops the page is laid out
+//           beside it and moves with it: it can never sit under the sidebar, whatever the timing.
 //           600–1023 always starts collapsed and expands over the page (with a scrim) instead of
 //           pushing it, so the page keeps its width.
 //   < 600   white page, dark pill tab bar at the bottom (hidden on task screens).
 // Sign out lives in the avatar menu (PageHeader), never in the sidebar.
 // One DOM tree for every width so crossing a breakpoint (rotation, split screen) never remounts the page.
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import Box from "@mui/material/Box";
 import ButtonBase from "@mui/material/ButtonBase";
@@ -95,9 +97,9 @@ function useSidebar() {
   return { open, desk, toggle, close };
 }
 
-const sideTransition = (t) => ({
-  "@media (prefers-reduced-motion: no-preference)": { transition: `width ${t.frame.sideMs}ms ${t.transitions.easing.easeOut}, padding ${t.frame.sideMs}ms ${t.transitions.easing.easeOut}` },
-});
+// No animation when a breakpoint is crossed (resize, rotation, split screen): the sidebar just takes its size.
+const sideTransition = (t, animate) =>
+  animate ? { "@media (prefers-reduced-motion: no-preference)": { transition: `width ${t.frame.sideMs}ms ${t.transitions.easing.easeOut}` } } : { transition: "none" };
 
 function SideLink({ item, role, active, open, onNavigate }) {
   const link = (
@@ -153,24 +155,37 @@ function SideLink({ item, role, active, open, onNavigate }) {
   );
 }
 
-function Sidebar({ role, current, side }) {
+function Sidebar({ role, current, side, reserve, animate }) {
   const { open, desk, toggle, close } = side;
   const items = railFor(role);
   return (
     <>
       {/* Tablet: the expanded sidebar floats over the page; tap outside to close. */}
       {!desk && open && <Box aria-hidden onClick={close} sx={{ display: { xs: "none", sm: "block", lg: "none" }, position: "fixed", inset: 0, bgcolor: "scrim", zIndex: (t) => t.zIndex.drawer - 1 }} />}
+      {/* The column the page flows around: as wide as the sidebar on laptops, 72px on tablets. */}
+      <Box
+        sx={(t) => ({
+          display: { xs: "none", sm: "block" },
+          position: "sticky",
+          top: 0,
+          alignSelf: "flex-start",
+          flex: "none",
+          height: "100dvh",
+          zIndex: t.zIndex.drawer,
+          width: `calc(${reserve}px + env(safe-area-inset-left))`,
+          ...sideTransition(t, animate),
+        })}
+      >
       <Box
         component="nav"
         aria-label="Main"
         sx={(t) => ({
-          display: { xs: "none", sm: "flex" },
+          display: "flex",
           flexDirection: "column",
-          position: "fixed",
+          position: "absolute",
           left: 0,
           top: 0,
           bottom: 0,
-          zIndex: t.zIndex.drawer,
           width: `calc(${open ? t.frame.sideOpen : t.frame.side}px + env(safe-area-inset-left))`,
           bgcolor: "ink2",
           pl: "calc(12px + env(safe-area-inset-left))",
@@ -178,7 +193,7 @@ function Sidebar({ role, current, side }) {
           pt: "max(16px, env(safe-area-inset-top))",
           pb: "max(16px, env(safe-area-inset-bottom))",
           overflow: "hidden",
-          ...sideTransition(t),
+          ...sideTransition(t, animate),
         })}
       >
         <Box sx={{ display: "flex", alignItems: "center", gap: 2, height: 48, flex: "none" }}>
@@ -254,6 +269,7 @@ function Sidebar({ role, current, side }) {
             <SideLink key={item.path} item={item} role={role} active={current?.path === item.path} open={open} onNavigate={desk ? undefined : close} />
           ))}
         </Box>
+      </Box>
       </Box>
     </>
   );
@@ -343,6 +359,12 @@ export default function AppFrame({ role }) {
   // Width the page gives the sidebar: tablets always reserve the collapsed width (expanded floats over).
   const sideW = side.desk && side.open ? t.frame.sideOpen : t.frame.side;
   const scroller = useCallback(() => window, []);
+  // Animate only the person's own toggle, not a jump across a breakpoint.
+  const lastDesk = useRef(side.desk);
+  const animate = lastDesk.current === side.desk;
+  useEffect(() => {
+    lastDesk.current = side.desk;
+  });
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -359,13 +381,15 @@ export default function AppFrame({ role }) {
     <FrameContext.Provider value={ctx}>
       <TaskContext.Provider value={setTask}>
         <SkipLink />
-        <Sidebar role={role} current={current} side={side} />
+        <Box sx={{ display: { xs: "block", sm: "flex" }, minHeight: "100dvh", bgcolor: "paper" }}>
+        <Sidebar role={role} current={current} side={side} reserve={sideW} animate={animate} />
         <Box
           component="main"
           id={MAIN_ID}
           tabIndex={-1}
           sx={(t) => ({
             outline: "none",
+            flex: "1 1 0",
             minWidth: 0,
             minHeight: "100dvh",
             bgcolor: "paper",
@@ -375,18 +399,17 @@ export default function AppFrame({ role }) {
             pt: "max(20px, env(safe-area-inset-top))",
             pb: task ? 8 : t.frame.clearTabs,
             [t.breakpoints.up("sm")]: {
-              ml: `calc(${sideW}px + env(safe-area-inset-left))`,
               px: "clamp(24px, 3.3vw, 48px)",
               pr: "max(clamp(24px, 3.3vw, 48px), env(safe-area-inset-right))",
               pt: "max(clamp(24px, 4vh, 40px), env(safe-area-inset-top))",
               pb: 10,
-              "@media (prefers-reduced-motion: no-preference)": { transition: `margin-left ${t.frame.sideMs}ms ${t.transitions.easing.easeOut}` },
             },
           })}
         >
           <Box sx={{ maxWidth: (t) => t.frame.contentMax, mx: "auto", minWidth: 0, containerType: "inline-size", containerName: "page" }}>
             <Outlet />
           </Box>
+        </Box>
         </Box>
         {!task && <TabBar role={role} current={current} />}
         <InstallSheet />
