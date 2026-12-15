@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useRef } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import AppFrame from "./ui/AppFrame";
-import NotFound from "./pages/NotFound";
+import NotFound, { PublicNotFound } from "./pages/NotFound";
 import Login from "./pages/auth/Login";
 import ForgotPassword from "./pages/auth/ForgotPassword";
 import ResetPassword from "./pages/auth/ResetPassword";
@@ -57,6 +57,26 @@ function Home() {
   const { search } = useLocation();
   if (!ready || (import.meta.env.DEV && roleFromQuery(search))) return null;
   return <Navigate to={user ? homeFor(user) : "/login"} replace />;
+}
+
+/** /account on its own: set the password (forced) or the role's profile; never a blank page. */
+function AccountIndex() {
+  const { user } = useAuth();
+  return <Navigate to={user?.must_change_password ? "/account/password" : `${homeFor(user)}/profile`} replace />;
+}
+
+/** A path that matches nothing: "Page not found" (inside the app when signed in), never a silent redirect. */
+function UnknownRoute() {
+  const { user, ready } = useAuth();
+  const { search } = useLocation();
+  if (!ready || (import.meta.env.DEV && roleFromQuery(search))) return null;
+  if (!user) return <PublicNotFound />;
+  const role = ROLE_PATH[user.role];
+  return (
+    <AppFrame role={role}>
+      <NotFound role={role} />
+    </AppFrame>
+  );
 }
 
 function AccountRoute() {
@@ -116,10 +136,11 @@ export default function App() {
             </RequireAuth>
           }
         >
+          <Route index element={<AccountIndex />} />
           <Route path="password" element={<ChangePassword />} />
         </Route>
 
-        <Route path="*" element={<Home />} />
+        <Route path="*" element={<UnknownRoute />} />
       </Routes>
     </>
   );

@@ -73,7 +73,7 @@ export default function Profile() {
 
   return (
     <>
-      <PageHeader title="Profile" hideBell />
+      <PageHeader title="Profile" />
       {state.error || dash.error ? (
         <ErrorState error={state.error || dash.error} onRetry={() => { state.reload(); dash.reload(); }} />
       ) : !p || !d ? (

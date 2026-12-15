@@ -106,7 +106,7 @@ export default function Notifications() {
 
   return (
     <>
-      <PageHeader title="Notifications" hideBell action={markRead} />
+      <PageHeader title="Notifications" action={markRead} />
       <Box sx={{ maxWidth: 840 }}>{body}</Box>
     </>
   );

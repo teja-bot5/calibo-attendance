@@ -2,6 +2,7 @@
 import PageHeader from "../ui/PageHeader";
 import { EmptyState } from "../ui/States";
 import { hrefFor, itemsFor } from "../nav";
+import { AuthFrame, GoButton } from "../ui/Auth";
 
 export default function NotFound({ role }) {
   const home = itemsFor(role)[0];
@@ -12,5 +13,14 @@ export default function NotFound({ role }) {
         The link may be old or mistyped.
       </EmptyState>
     </>
+  );
+}
+
+/** Signed out: the same message on the sign-in look, with the way to sign in. */
+export function PublicNotFound() {
+  return (
+    <AuthFrame headline={"Page not\nfound"} title="Page not found" sub="The link may be old or mistyped.">
+      <GoButton to="/login">Go to sign in</GoButton>
+    </AuthFrame>
   );
 }

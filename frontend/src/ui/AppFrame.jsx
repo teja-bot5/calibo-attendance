@@ -416,7 +416,7 @@ export function useTaskScreen(on = true) {
   }, [on, set]);
 }
 
-export default function AppFrame({ role }) {
+export default function AppFrame({ role, children }) {
   const { pathname } = useLocation();
   const current = activeItem(role, pathname);
   const [unread, refreshUnread] = useUnread(pathname);
@@ -474,7 +474,7 @@ export default function AppFrame({ role }) {
           })}
         >
           <Box sx={{ maxWidth: (t) => t.frame.contentMax, mx: "auto", minWidth: 0, containerType: "inline-size", containerName: "page" }}>
-            <Outlet />
+            {children ?? <Outlet />}
           </Box>
         </Box>
         </Box>
