@@ -1,11 +1,11 @@
-// Admin · Rules & settings (V5ASettings). Steppers for the trainer edit window, backdated leave and
-// late grace (PUT /api/settings, stored as strings); class start time per batch (PATCH /api/batches/{id});
-// who approves leave (server config LEAVE_APPROVERS, read-only, no toggle); reset anyone's password
-// (POST /api/users/{id}/reset-password, temporary password shown once).
+// Admin · Rules & settings (V5ASettings). Each panel has its own Save:
+//   the three steppers (trainer edit window, backdated leave, late grace) in one PUT /api/settings;
+//   class start time per batch (pill picker, PATCH /api/batches/{id} with "HH:MM");
+//   who approves leave (leave_approvers in /api/settings: trainer | admin | both);
+//   reset anyone's password (POST /api/users/{id}/reset-password, temporary password shown once).
 import { useEffect, useMemo, useState } from "react";
 import Autocomplete from "@mui/material/Autocomplete";
 import Box from "@mui/material/Box";
-import InputBase from "@mui/material/InputBase";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
 import { LayoutGrid, Search } from "lucide-react";
@@ -20,6 +20,8 @@ import { api } from "../../lib/api";
 import { useAction, useToast } from "../../lib/toast";
 import { clockLabel } from "../../lib/dates";
 import Stepper from "./_parts/Stepper";
+import ClockPicker from "./_parts/ClockPicker";
+import { SegTabs } from "../../ui/Controls";
 import ConfirmSheet from "./_parts/ConfirmSheet";
 import TempPassword from "./_parts/TempPassword";
 import { plural } from "./_parts/bits";
@@ -29,12 +31,12 @@ const RULES = [
   { key: "past_leave_days_allowed", title: "Backdated leave", help: "Days back a learner can apply for leave.", unit: (n) => (n === 1 ? "day" : "days"), max: 60 },
   { key: "late_grace_minutes", title: "Late grace time", help: "A hint only. Trainers still decide.", unit: "min", max: 120 },
 ];
-// LEAVE_APPROVERS (read-only) in words, with what it means for the admin (leave_service.assert_can_decide).
-const APPROVERS = { trainer: "Trainers", admin: "Admins", both: "Trainers and admins" };
+// leave_approvers in words, with what it means for the admin (leave_service.assert_can_decide).
+const APPROVERS = { trainer: "Trainers", admin: "Admin", both: "Both" };
 const APPROVER_NOTE = {
-  trainer: "You decide only if a batch has no trainer.",
-  admin: "Only admins decide.",
-  both: "Either can decide. You can revoke.",
+  trainer: "The batch's trainers decide. You decide only when a batch has no trainer.",
+  admin: "Only the academy admin decides.",
+  both: "A trainer or the academy admin can decide. You can revoke.",
 };
 const addMinutes = (hhmm, m) => {
   const [h, mm] = hhmm.split(":").map(Number);
@@ -131,6 +133,43 @@ function ResetPassword() {
   );
 }
 
+// One Save at the foot of a panel: "Not saved yet" on the left once something changed.
+function SaveRow({ dirty, busy, onSave, label, note }) {
+  return (
+    <Box sx={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 3, mt: 4, flexWrap: "wrap" }}>
+      {dirty && <Typography sx={{ fontSize: 12, color: "muted", mr: "auto" }}>{note || "Not saved yet"}</Typography>}
+      <Pill dark height={40} disabled={!dirty || busy} onClick={onSave}>
+        {busy ? "Saving…" : label}
+      </Pill>
+    </Box>
+  );
+}
+
+function Approvers({ settings }) {
+  const stored = settings.data?.leave_approvers;
+  const [pick, setPick] = useState(stored);
+  const { busy, run } = useAction();
+  useEffect(() => setPick(stored), [stored]);
+  const save = async () => {
+    const res = await run(() => api("/api/settings", { method: "PUT", body: { values: { leave_approvers: pick } } }), "Leave approvers saved");
+    if (res.ok) settings.reload();
+  };
+  return (
+    <Panel sx={{ p: { xs: 4, lg: 5 } }}>
+      <CardHead title="Who approves leave" help="Applies to every batch from the next decision." />
+      {stored ? (
+        <>
+          <SegTabs fill label="Who approves leave" value={pick} onChange={setPick} options={Object.entries(APPROVERS).map(([value, label]) => ({ value, label }))} />
+          <Typography sx={{ fontSize: 13, color: "muted2", mt: 2, textWrap: "pretty" }}>{APPROVER_NOTE[pick]}</Typography>
+          <SaveRow dirty={pick !== stored} busy={busy} onSave={save} label="Save approvers" />
+        </>
+      ) : (
+        <Typography sx={{ fontSize: 14, color: "muted2" }}>Not reported by the server</Typography>
+      )}
+    </Panel>
+  );
+}
+
 export default function AdminRules() {
   const mode = useMode();
   const toast = useToast();
@@ -138,7 +177,8 @@ export default function AdminRules() {
   const batchesState = useApi("/api/batches");
   const [values, setValues] = useState(null);
   const [times, setTimes] = useState({});
-  const { busy, run } = useAction();
+  const rulesAction = useAction();
+  const timesAction = useAction();
   useEffect(() => {
     if (settings.data) setValues({ ...settings.data });
   }, [settings.data]);
@@ -147,28 +187,23 @@ export default function AdminRules() {
   const batches = (batchesState.data || []).filter((b) => b.status !== "INACTIVE");
   const grace = values?.late_grace_minutes ?? settings.data?.late_grace_minutes ?? 0;
   const rulesDirty = Boolean(values && settings.data && RULES.some((r) => String(values[r.key]) !== String(settings.data[r.key])));
-  const changedTimes = batches.filter((b) => times[b.id] && times[b.id] !== b.class_start_time);
-  const dirty = rulesDirty || changedTimes.length > 0;
+  const startOf = (b) => (b.class_start_time || "09:30").slice(0, 5);
+  const changedTimes = batches.filter((b) => times[b.id] && times[b.id] !== startOf(b));
 
-  const save = async () => {
-    if (rulesDirty) {
-      const res = await run(() => api("/api/settings", { method: "PUT", body: { values: Object.fromEntries(RULES.map((r) => [r.key, String(values[r.key])])) } }), null);
-      if (!res.ok) return;
-      settings.reload();
-    }
-    for (const b of changedTimes) {
-      const res = await run(() => api(`/api/batches/${b.id}`, { method: "PATCH", body: { class_start_time: times[b.id] } }), null);
-      if (!res.ok) return;
-    }
-    if (changedTimes.length) batchesState.reload();
-    toast("Changes saved");
+  // The three steppers go in one request.
+  const saveRules = async () => {
+    const body = { values: Object.fromEntries(RULES.map((r) => [r.key, String(values[r.key])])) };
+    const res = await rulesAction.run(() => api("/api/settings", { method: "PUT", body }), "Rules saved");
+    if (res.ok) settings.reload();
   };
-
-  const saveBtn = (
-    <Pill dark height={40} disabled={!dirty || busy} onClick={save}>
-      {busy ? "Saving…" : "Save changes"}
-    </Pill>
-  );
+  const saveTimes = async () => {
+    for (const b of changedTimes) {
+      const res = await timesAction.run(() => api(`/api/batches/${b.id}`, { method: "PATCH", body: { class_start_time: times[b.id] } }), null);
+      if (!res.ok) return;
+    }
+    batchesState.reload();
+    toast(changedTimes.length === 1 ? "Start time saved" : "Start times saved");
+  };
 
   return (
     <>
@@ -179,19 +214,20 @@ export default function AdminRules() {
         <TableSkeleton rows={5} />
       ) : (
         <Box sx={{ display: "flex", flexDirection: "column", gap: { xs: 3, lg: 5 } }}>
-          <Box sx={{ display: "grid", gap: { xs: 3, lg: 5 }, gridTemplateColumns: "minmax(0, 1fr)", "@container (min-width: 700px)": { gridTemplateColumns: "repeat(3, minmax(0, 1fr))" } }}>
-            {RULES.map((r) => (
-              <Panel key={r.key} sx={{ p: { xs: 4, lg: 5 } }}>
-                <CardHead title={r.title} help={r.help} />
-                <Stepper label={r.title} value={values[r.key]} onChange={(n) => setValues((v) => ({ ...v, [r.key]: String(n) }))} unit={r.unit} max={r.max} />
-              </Panel>
-            ))}
-          </Box>
+          <Panel sx={{ p: { xs: 4, lg: 5 } }}>
+            <Box sx={{ display: "grid", gap: { xs: 5, lg: 6 }, gridTemplateColumns: "minmax(0, 1fr)", "@container (min-width: 700px)": { gridTemplateColumns: "repeat(3, minmax(0, 1fr))" } }}>
+              {RULES.map((r) => (
+                <Box key={r.key}>
+                  <CardHead title={r.title} help={r.help} />
+                  <Stepper label={r.title} value={values[r.key]} onChange={(n) => setValues((v) => ({ ...v, [r.key]: String(n) }))} unit={r.unit} max={r.max} />
+                </Box>
+              ))}
+            </Box>
+            <SaveRow dirty={rulesDirty} busy={rulesAction.busy} onSave={saveRules} label="Save rules" />
+          </Panel>
 
           <Panel sx={{ p: { xs: 4, lg: 5 } }}>
-            <CardHead title="Class start time per batch" help={mode === "phone" ? undefined : "Late hint = class start + grace time."}>
-              {mode !== "phone" && saveBtn}
-            </CardHead>
+            <CardHead title="Class start time per batch" help="Late hint = class start + grace time." />
             {batchesState.error ? (
               <ErrorState error={batchesState.error} onRetry={batchesState.reload} />
             ) : (
@@ -202,44 +238,43 @@ export default function AdminRules() {
                 rowKey={(b) => b.id}
                 lead={(b) => ({ icon: LayoutGrid, title: mode === "phone" ? <Box component="span" sx={{ whiteSpace: "normal" }}>{b.name}</Box> : b.name, sub: b.status === "ACTIVE" ? b.code : `${b.code} · closed` })}
                 leadLabel="Batch"
-                leadWidth="1.6fr"
-                trail="start"
+                leadWidth="1.4fr"
+                phoneExtra={(b) =>
+                  b.status === "ACTIVE" && (
+                    <Box sx={{ display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap", mt: 2 }}>
+                      <ClockPicker label={`Class start for ${b.name}`} value={times[b.id] || startOf(b)} changed={Boolean(times[b.id] && times[b.id] !== startOf(b))} onChange={(v) => setTimes((t) => ({ ...t, [b.id]: v }))} />
+                      <Typography sx={{ fontSize: 12, color: "muted" }}>Late after {clockLabel(addMinutes(times[b.id] || startOf(b), grace))}</Typography>
+                    </Box>
+                  )
+                }
                 columns={[
                   {
                     key: "start",
                     label: "Class starts",
-                    width: "1fr",
+                    width: "1.3fr",
+                    hide: "phone",
                     render: (b) =>
                       b.status === "ACTIVE" ? (
-                        <InputBase
-                          type="time"
-                          value={times[b.id] || b.class_start_time}
-                          onChange={(e) => e.target.value && setTimes((t) => ({ ...t, [b.id]: e.target.value }))}
-                          inputProps={{ "aria-label": `Class start for ${b.name}`, step: 300 }}
-                          sx={(t) => ({ height: { xs: 44, lg: 36 }, px: 3, borderRadius: 999, border: `1px solid ${times[b.id] && times[b.id] !== b.class_start_time ? t.colors.ink : t.colors.field}`, fontSize: 14, fontWeight: 600, width: { xs: 112, sm: 132 } })}
-                        />
+                        <ClockPicker label={`Class start for ${b.name}`} value={times[b.id] || startOf(b)} changed={Boolean(times[b.id] && times[b.id] !== startOf(b))} onChange={(v) => setTimes((t) => ({ ...t, [b.id]: v }))} />
                       ) : (
-                        clockLabel(b.class_start_time)
+                        clockLabel(startOf(b))
                       ),
                   },
-                  { key: "late", label: "Late hint after", width: "0.8fr", hide: "hybrid", render: (b) => <Box component="span" sx={{ fontSize: 14 }}>{clockLabel(addMinutes(times[b.id] || b.class_start_time, grace))}</Box> },
+                  { key: "late", label: "Late hint after", width: "0.7fr", hide: "phone", render: (b) => <Box component="span" sx={{ fontSize: 14 }}>{clockLabel(addMinutes(times[b.id] || startOf(b), grace))}</Box> },
                 ]}
               />
             )}
-            {mode === "phone" && <Box sx={{ mt: 4, display: "grid" }}>{saveBtn}</Box>}
-            {dirty && (
-              <Typography sx={{ fontSize: 12, color: "muted", mt: 3 }}>
-                {[rulesDirty && "Rules changed", changedTimes.length && `${plural(changedTimes.length, "start time")} changed`].filter(Boolean).join(" · ")}. Not saved yet.
-              </Typography>
-            )}
+            <SaveRow
+              dirty={changedTimes.length > 0}
+              busy={timesAction.busy}
+              onSave={saveTimes}
+              label="Save start times"
+              note={`${plural(changedTimes.length, "start time")} changed. Not saved yet.`}
+            />
           </Panel>
 
           <Box sx={{ display: "grid", gap: { xs: 3, lg: 5 }, gridTemplateColumns: "minmax(0, 1fr)", "@container (min-width: 700px)": { gridTemplateColumns: "repeat(2, minmax(0, 1fr))" } }}>
-            <Panel sx={{ p: { xs: 4, lg: 5 } }}>
-              <CardHead title="Who approves leave" help="Set on the server (LEAVE_APPROVERS)." />
-              <Typography sx={{ fontSize: 15, fontWeight: 700 }}>{APPROVERS[settings.data?.leave_approvers] || "Not reported by the server"}</Typography>
-              {APPROVER_NOTE[settings.data?.leave_approvers] && <Typography sx={{ fontSize: 13, color: "muted2", mt: 1, textWrap: "pretty" }}>{APPROVER_NOTE[settings.data.leave_approvers]}</Typography>}
-            </Panel>
+            <Approvers settings={settings} />
             <ResetPassword />
           </Box>
         </Box>
