@@ -1,5 +1,5 @@
-// Admin · Learners (V5ALearners). The learner table with checkboxes and the bulk bar (Transfer to batch /
-// Reset password / Deactivate), Import CSV with its result card (added, rejected rows + reasons,
+// Admin · Learners (V5ALearners). Batch tabs with counts ("All" first), the learner table with checkboxes
+// and the bulk bar (Transfer to batch / Reset password / Deactivate), Import CSV with its result card (added, rejected rows + reasons,
 // download rejected rows), and the transfer card (history stays with the old batch). A row opens the
 // learner's sheet (details, move batch, reset password, deactivate). "This month" is each learner's %
 // from /api/reports/monthly (attendance_calc).
@@ -11,11 +11,12 @@ import Checkbox from "@mui/material/Checkbox";
 import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { Plus, Upload } from "lucide-react";
+import { Download, Plus, Upload } from "lucide-react";
 import PageHeader from "../../ui/PageHeader";
 import DataTable from "../../ui/DataTable";
 import Sheet from "../../ui/Sheet";
-import { DropdownPill, Initials, Pill, SectionHead, StatusText } from "../../ui/bits";
+import { SegTabs } from "../../ui/Controls";
+import { DropdownPill, Initials, Pill, StatusText } from "../../ui/bits";
 import { EmptyLine, EmptyState, ErrorState } from "../../ui/States";
 import { useMode } from "../../ui/useMode";
 import { useApi } from "../../lib/useApi";
@@ -28,6 +29,7 @@ import TempPassword from "./_parts/TempPassword";
 import { plural } from "./_parts/bits";
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const visuallyHidden = { position: "absolute", width: "1px", height: "1px", m: "-1px", p: 0, border: 0, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" };
 
 function BatchField({ batches, value, onChange, label, none, exclude }) {
   return (
@@ -97,93 +99,65 @@ function AddLearnerSheet({ open, onClose, onCreated, batches }) {
   );
 }
 
+/** Import panel: what the file needs, a sample, and one button that picks the file and imports it. */
 function ImportSheet({ open, onClose, onDone, batches }) {
-  const [csv, setCsv] = useState("");
-  const [fileName, setFileName] = useState("");
-  const [batch, setBatch] = useState("");
   const [error, setError] = useState(null);
   const { busy, run } = useAction();
   useEffect(() => {
-    if (open) {
-      setCsv("");
-      setFileName("");
-      setBatch("");
-      setError(null);
-    }
+    if (open) setError(null);
   }, [open]);
+  const sample = () => {
+    const code = batches.find((b) => b.status === "ACTIVE")?.code || "";
+    const blob = new Blob([`name,email,mobile,batch\nPriya Sharma,priya@college.edu,9848000001,${code}\n`], { type: "text/csv" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "learners_sample.csv";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
   const pick = async (e) => {
     const f = e.target.files?.[0];
+    e.target.value = "";
     if (!f) return;
-    setFileName(f.name);
-    setCsv(await f.text());
-  };
-  const submit = async () => {
+    const csv = await f.text();
     const lines = csv.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
-    if (lines.length < 2) return setError("Add a header row (name, email, mobile) and at least one learner under it.");
+    if (lines.length < 2) return setError("The file needs a header row and at least one learner.");
     setError(null);
     const form = new FormData();
-    form.append("file", new Blob([csv], { type: "text/csv" }), fileName || "learners.csv");
-    if (batch) form.append("batch_id", batch);
+    form.append("file", new Blob([csv], { type: "text/csv" }), f.name);
     const res = await run(() => api("/api/learners/import", { method: "POST", form, quiet: true }));
-    if (res.ok) onDone({ ...res.data, fileName: fileName || "pasted rows", lines: csv.split(/\r?\n/), rows: lines.length - 1 });
-    else setError(res.error?.message || "The file couldn't be imported. Check the columns and try again.");
+    if (res.ok) onDone({ ...res.data, fileName: f.name, lines: csv.split(/\r?\n/), rows: lines.length - 1 });
+    else setError(res.error?.message || "That file couldn't be imported. Check the columns.");
   };
   return (
     <Sheet
       open={open}
       onClose={onClose}
       title="Import learners"
-      sub="A CSV with the columns name, email, mobile and, if you like, batch."
+      sub="Columns: name, email, mobile, batch"
       desk="side"
       actions={
-        <>
-          <Button variant="outlined" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button disabled={busy || !csv.trim()} onClick={submit}>
-            {busy ? "Importing…" : "Import"}
-          </Button>
-        </>
+        <Button component="label" disabled={busy} startIcon={<Upload size={18} />}>
+          {busy ? "Importing…" : "Import"}
+          <input type="file" accept=".csv,text/csv" hidden onChange={pick} />
+        </Button>
       }
     >
-      <Box sx={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        <Box>
-          <Pill component="label" icon={Upload} height={44}>
-            {fileName ? "Choose another file" : "Choose a CSV file"}
-            <input type="file" accept=".csv,text/csv" hidden onChange={pick} />
-          </Pill>
-          {fileName && <Typography sx={{ mt: 2, fontSize: 13, color: "muted2", overflowWrap: "anywhere" }}>{fileName}</Typography>}
-        </Box>
-        <TextField label="Or paste the rows" value={csv} onChange={(e) => setCsv(e.target.value)} multiline minRows={6} placeholder={"name, email, mobile\nPriya Sharma, priya@college.edu, 9848000001"} fullWidth />
-        <BatchField batches={batches} value={batch} onChange={setBatch} label="Batch for rows without one" none="Leave them out of a batch" />
-        {error && (
-          <Typography role="alert" sx={{ color: "warnText", fontSize: 13 }}>
-            {error}
-          </Typography>
-        )}
+      <Box component="button" type="button" onClick={sample} sx={(t) => ({ all: "unset", cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 1.5, minHeight: 44, fontSize: 14, fontWeight: 600, textDecoration: "underline", textUnderlineOffset: 3, "&:focus-visible": { outline: `2px solid ${t.colors.ink}`, outlineOffset: 2 } })}>
+        <Download size={16} aria-hidden /> Download sample CSV
       </Box>
+      {error && (
+        <Typography role="alert" sx={{ color: "warnText", fontSize: 13, mt: 2 }}>
+          {error}
+        </Typography>
+      )}
     </Sheet>
   );
 }
 
 /** Blue card: what the last import did (V5ALearners right column). */
-function ImportCard({ result, onPasswords, onImport }) {
-  if (!result) {
-    return (
-      <Box sx={(t) => ({ bgcolor: "blue", borderRadius: `${t.radii.card}px`, p: 5.5 })}>
-        <Typography variant="caption" component="p" sx={{ color: "muted2" }}>
-          Import
-        </Typography>
-        <Typography sx={{ fontSize: 22, fontWeight: 700, letterSpacing: "-0.02em", mt: 0.5 }}>Add a whole batch at once</Typography>
-        <Typography sx={{ fontSize: 13, color: "muted2", mt: 1, textWrap: "pretty" }}>
-          A CSV with name, email, mobile and batch. Good rows are added; rows with a problem come back with the reason, so you can fix them and upload again.
-        </Typography>
-        <Button onClick={onImport} fullWidth sx={{ mt: 5 }}>
-          Import CSV
-        </Button>
-      </Box>
-    );
-  }
+function ImportCard({ result, onPasswords }) {
+  if (!result) return null;
   const added = result.created.length;
   const bad = result.rejected.length;
   const total = added + bad || 1;
@@ -400,7 +374,8 @@ export default function AdminLearners() {
   const [bulkOff, setBulkOff] = useState(false);
   const { busy, run } = useAction();
 
-  const list = useApi("/api/learners", { batch_id: batch || undefined, active: status === "ALL" ? undefined : status === "ACTIVE", q: q.trim() || undefined });
+  // Every learner for the status and search; the batch tabs split them on the page, so each tab shows its count.
+  const list = useApi("/api/learners", { active: status === "ALL" ? undefined : status === "ACTIVE", q: q.trim() || undefined });
   const batches = useApi("/api/batches");
   const active = useMemo(() => (batches.data || []).filter((b) => b.status === "ACTIVE" && (!batch || String(b.id) === batch)), [batches.data, batch]);
   const [month, setMonth] = useState({});
@@ -417,7 +392,18 @@ export default function AdminLearners() {
     };
   }, [active]);
 
-  const rows = useMemo(() => list.data || [], [list.data]);
+  const everyone = useMemo(() => list.data || [], [list.data]);
+  const rows = useMemo(() => (!batch ? everyone : batch === "none" ? everyone.filter((l) => !l.batch_id) : everyone.filter((l) => String(l.batch_id) === batch)), [everyone, batch]);
+  const tabs = useMemo(() => {
+    const n = {};
+    everyone.forEach((l) => (n[l.batch_id || "none"] = (n[l.batch_id || "none"] || 0) + 1));
+    const named = (batches.data || []).filter((b) => b.status !== "INACTIVE" && (n[b.id] || String(b.id) === batch));
+    return [
+      { value: "", label: `All · ${everyone.length}` },
+      ...named.map((b) => ({ value: String(b.id), label: `${b.name} · ${n[b.id] || 0}` })),
+      ...(n.none || batch === "none" ? [{ value: "none", label: `No batch · ${n.none || 0}` }] : []),
+    ];
+  }, [everyone, batches.data, batch]);
   const chosen = rows.filter((r) => picked.has(r.learner_id));
   const selectable = status !== "INACTIVE";
   const setParam = (k, v, fallback) => {
@@ -457,13 +443,10 @@ export default function AdminLearners() {
     }
   };
 
-  const noun = status === "ACTIVE" ? "learner" : status === "INACTIVE" ? "inactive learner" : "learner";
-  const batchOptions = [{ value: "", label: "All batches" }, ...(batches.data || []).filter((b) => b.status !== "INACTIVE").map((b) => ({ value: String(b.id), label: b.name }))];
 
   const table = (
     <Box component="section" aria-labelledby="lr-h" sx={{ minWidth: 0 }}>
-      <SectionHead title={list.data ? plural(rows.length, noun) : "Learners"} id="lr-h">
-        <DropdownPill label="Batch" value={batch} onChange={(v) => setParam("batch", v)} options={batchOptions} />
+      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 2, flexWrap: "wrap", mb: 4 }}>
         <DropdownPill
           label="Status"
           value={status}
@@ -474,15 +457,17 @@ export default function AdminLearners() {
             { value: "ALL", label: "All" },
           ]}
         />
-        {mode !== "phone" && (
-          <Pill icon={Upload} onClick={() => setImporting(true)}>
-            Import CSV
-          </Pill>
-        )}
+        <Pill icon={Upload} onClick={() => setImporting(true)}>
+          Import CSV
+        </Pill>
         <Pill dark icon={Plus} onClick={() => setAdding(true)}>
           Add learner
         </Pill>
-      </SectionHead>
+      </Box>
+      <Box component="h2" id="lr-h" sx={visuallyHidden}>
+        Learners by batch
+      </Box>
+      <SegTabs label="Batch" chips value={batch} onChange={(v) => setParam("batch", v)} options={tabs} sx={{ mb: 5 }} />
 
       {chosen.length > 0 && (
         <Box role="region" aria-label="Bulk actions" sx={(t) => ({ bgcolor: "stone", borderRadius: `${t.radii.banner}px`, px: 4, py: 2.5, mb: 3, display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap" })}>
@@ -539,17 +524,17 @@ export default function AdminLearners() {
           })}
           trail="month"
           columns={[
-            { key: "batch", label: "Batch", width: "1.1fr", render: (l) => l.batch_name || <StatusText tone="away" sx={{ fontWeight: 500 }}>Not in a batch</StatusText> },
+            !batch && { key: "batch", label: "Batch", width: "1.1fr", render: (l) => l.batch_name || <StatusText tone="away" sx={{ fontWeight: 500 }}>Not in a batch</StatusText> },
             { key: "status", label: "Status", width: "0.7fr", hide: "hybrid", render: (l) => <StatusText tone={l.is_active ? "here" : "away"}>{l.is_active ? "Active" : "Inactive"}</StatusText> },
             { key: "month", label: "This month", width: "0.7fr", render: (l) => <Box component="span" sx={{ fontWeight: 700 }}>{pct(l.batch_id ? month[`${l.batch_id}:${l.learner_id}`] ?? null : null)}</Box> },
-          ]}
+          ].filter(Boolean)}
           empty={
             q.trim() || batch ? (
-              <EmptyState title="No learners match" action={{ label: "Clear search and batch", onClick: () => { setQ(""); setParam("batch", ""); } }}>
-                Check the spelling, or look in all batches.
+              <EmptyState title="No learners match" action={{ label: "Show everyone", onClick: () => { setQ(""); setParam("batch", ""); } }}>
+                Check the spelling or pick All.
               </EmptyState>
             ) : status === "INACTIVE" ? (
-              <EmptyLine>Learners you deactivate show here, with a way to bring them back.</EmptyLine>
+              <EmptyLine>Deactivated learners show here.</EmptyLine>
             ) : (
               <EmptyState title="No learners yet" action={{ label: "Add learner", onClick: () => setAdding(true) }}>
                 Add them one by one or import a CSV.
@@ -563,7 +548,7 @@ export default function AdminLearners() {
 
   const side = (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
-      <ImportCard result={imported} onImport={() => setImporting(true)} onPasswords={() => setPasswords(imported.created.map((c) => ({ full_name: c.full_name, email: c.email, temp_password: c.temp_password })))} />
+      <ImportCard result={imported} onPasswords={() => setPasswords(imported.created.map((c) => ({ full_name: c.full_name, email: c.email, temp_password: c.temp_password })))} />
       {moved && <TransferCard t={moved} />}
     </Box>
   );
@@ -577,9 +562,9 @@ export default function AdminLearners() {
           {table}
         </Box>
       ) : (
-        <Box sx={{ display: "grid", gap: 7, alignItems: "start", gridTemplateColumns: "minmax(0, 1fr)", "@container (min-width: 1000px)": { gridTemplateColumns: "minmax(0, 1fr) minmax(340px, 0.55fr)" } }}>
+        <Box sx={{ display: "grid", gap: 7, alignItems: "start", gridTemplateColumns: "minmax(0, 1fr)", "@container (min-width: 1000px)": { gridTemplateColumns: imported || moved ? "minmax(0, 1fr) minmax(340px, 0.55fr)" : "minmax(0, 1fr)" } }}>
           {table}
-          {side}
+          {(imported || moved) && side}
         </Box>
       )}
 

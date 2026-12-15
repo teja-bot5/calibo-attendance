@@ -8,7 +8,9 @@ import Box from "@mui/material/Box";
 import { Layers } from "lucide-react";
 import PageHeader from "../../ui/PageHeader";
 import HeroCard from "../../ui/HeroCard";
-import { DarkActionCard, PastelCard, PastelRow } from "../../ui/Cards";
+import Button from "@mui/material/Button";
+import { PastelCard, PastelRow } from "../../ui/Cards";
+import { touchArea } from "../../theme";
 import DataTable from "../../ui/DataTable";
 import { KeepWords, Pill, SectionHead, StatusText } from "../../ui/bits";
 import { EmptyLine, ErrorState, ScreenSkeleton } from "../../ui/States";
@@ -42,12 +44,6 @@ function rollCall(b) {
   return { tone: "late", text: marked ? `${marked} of ${b.counts.expected} marked` : "Not marked" };
 }
 
-/** Two lines at most; the whole list is one tap away. */
-const Clamp = ({ children }) => (
-  <Box component="span" title={typeof children === "string" ? children : undefined} sx={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
-    {children}
-  </Box>
-);
 
 export default function AdminToday() {
   const mode = useMode();
@@ -136,7 +132,7 @@ export default function AdminToday() {
           fill="butter"
           value={ny.not_marked_batches.length}
           word={phone ? "to mark" : "not marked"}
-          sub={<Clamp>{ny.not_marked_batches.length ? ny.not_marked_batches.map((b) => b.name).join(", ") : "Every class today is marked"}</Clamp>}
+          sub={ny.not_marked_batches.length ? "Roll call due" : "All marked"}
           mark={ny.not_marked_batches.length ? "waiting" : "present"}
           note={ny.not_marked_batches.length ? (phone ? "today" : early ? "before 11:00" : "past 11:00") : "all done"}
           to={`/admin/attendance?date=${d.date}`}
@@ -146,7 +142,7 @@ export default function AdminToday() {
           fill="lavender"
           value={ny.pending_leaves}
           word={phone ? (ny.pending_leaves === 1 ? "leave" : "leaves") : `${ny.pending_leaves === 1 ? "leave" : "leaves"} waiting`}
-          sub={oldest ? `oldest from ${nice(oldest)}` : "Nothing to decide"}
+          sub={oldest ? `From ${nice(oldest, { day: "numeric", month: "short" })}` : "Nothing to decide"}
           mark="leave"
           note={phone ? "waiting" : waiting.length ? plural(new Set(waiting.map((l) => l.batch_id)).size, "batch", "batches") : ""}
           to="/admin/leaves"
@@ -156,23 +152,34 @@ export default function AdminToday() {
           fill="stone"
           value={ny.pending_requests}
           word={ny.pending_requests === 1 ? "request" : "requests"}
-          sub={ny.pending_requests ? [fixes && plural(fixes, "correction"), resets && plural(resets, "password")].filter(Boolean).join(", ") : "No requests open"}
+          sub={ny.pending_requests ? [fixes && plural(fixes, "fix", "fixes"), resets && plural(resets, "password")].filter(Boolean).join(" · ") : "None open"}
           mark="declined"
           note={phone ? "" : "from trainers"}
-          to="/admin/requests"
+          to="/admin/leaves?tab=corrections"
           toLabel="Open requests"
         />
       </PastelRow>
     </Box>
   );
 
+  // One line: how many batches are late, and the one action.
   const dark = late.length ? (
-    <DarkActionCard
-      headline={["Roll call isn't done for", late[0].code || late[0].name, late.length > 1 ? `and ${plural(late.length - 1, "more batch", "more batches")}` : ""]}
-      body={`${andList(late.flatMap((b) => b.trainers))} ${late.flatMap((b) => b.trainers).length > 1 ? "haven't" : "hasn't"} marked yet. The app reminds trainers once a day at 11:00; you can nudge them now or mark it yourself.`}
-      action={{ label: busy ? "Nudging…" : "Nudge trainers", onClick: () => nudge(late), disabled: busy }}
-      minHeight={{ xs: 196, lg: 270 }}
-    />
+    <Box
+      role="region"
+      aria-label="Roll call reminder"
+      sx={(t) => ({ bgcolor: "ink2", color: "paper", borderRadius: `${t.radii.banner}px`, pl: 5, pr: 2, py: 2, display: "flex", alignItems: "center", gap: 3, flexWrap: "wrap", minWidth: 0 })}
+    >
+      <Box component="p" sx={{ m: 0, flex: "1 1 auto", fontSize: 15, fontWeight: 700, letterSpacing: "-0.01em" }}>
+        {plural(late.length, "batch", "batches")} not marked yet
+      </Box>
+      <Button
+        onClick={() => nudge(late)}
+        disabled={busy}
+        sx={{ ...touchArea, height: 40, px: 4.5, fontSize: 14, fontWeight: 600, bgcolor: "skyBtn", color: "ink", "&:hover": { bgcolor: "skyBtnHover" }, "&.Mui-disabled": { bgcolor: "darkDisabled", color: "railIcon" } }}
+      >
+        {busy ? "Nudging…" : "Nudge trainers"}
+      </Button>
+    </Box>
   ) : null;
 
   if (phone) {
@@ -211,6 +218,7 @@ export default function AdminToday() {
 
   const table = (
     <Box component="section" aria-labelledby="tb-h" sx={{ minWidth: 0 }}>
+      {dark && <Box sx={{ mb: 5 }}>{dark}</Box>}
       <SectionHead title="Today's batches" id="tb-h">
         <PillChoice
           label="Show"
@@ -262,10 +270,7 @@ export default function AdminToday() {
           {hero}
           {needs}
         </Box>
-        <Box sx={{ display: "grid", gap: { xs: 6, lg: 7 }, alignItems: "start", gridTemplateColumns: "minmax(0, 1fr)", "@container (min-width: 980px)": { gridTemplateColumns: dark ? "minmax(0, 1fr) minmax(340px, 0.5fr)" : "minmax(0, 1fr)" } }}>
-          {table}
-          {dark && <Box sx={{ maxWidth: 560, "@container (min-width: 980px)": { maxWidth: "none", mt: 13 } }}>{dark}</Box>}
-        </Box>
+        {table}
       </Box>
     </>
   );

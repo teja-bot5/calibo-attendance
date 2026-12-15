@@ -33,3 +33,36 @@ The "bugs + phone polish" part of the earlier prompt was **not** done. Its text 
 ## Working alongside the other session
 
 At the time of writing, another session ("Admin and trainer frontend refinements") owns `pages/admin/*` (except `Profile.jsx`), `pages/admin/_parts/*`, and trainer `Today`, `RollCall`, `History`, `MyBatches`, `EditRequests` and `useRollCall.js`. Its uncommitted edits to `pages/admin/Today.jsx` and `Learners.jsx` were left alone. Stage files by name; never `git add -A`.
+
+---
+
+# Integration notes: admin and trainer refinements (paused 15 Dec 2026)
+
+Brief: six items (admin Today, Learners, Leaves & requests, Reports, admin clutter pass, trainer spacing). Stopped on request after items 1 and 2. Nothing is pushed. Only `pages/admin/Today.jsx`, `pages/admin/Learners.jsx` and this file were changed.
+
+## Done and committed
+
+- **1. Today: nudge in one line.** The big dark card ("Roll call isn't done for B004 and 2 more…" plus a paragraph) is now a slim ink strip above "Today's batches": "4 batches not marked yet" on the left and the sky "Nudge trainers" button on the right. It uses the same tokens as `DarkActionCard` (`ink2`, `skyBtn`, `banner` radius). The "Needs you" sublines are one short line each ("Roll call due", "From 16 Dec", "1 fix · 1 password"). The requests card's ⋮ now opens `/admin/leaves?tab=corrections`. **That tab does not exist yet (item 3)**, so for now it lands on the Leaves screen. Checked at 375 and 1440 with no sideways scroll and no clipped text. The 768 screenshot was taken but not reviewed.
+- **2. Learners: grouped by batch, simpler import.**
+  - Batch tabs (chips) with counts, "All · 36" first, then one per batch, plus "No batch · n" when someone has none. The tab is kept in `?batch=`. The list is fetched once per status and search, then split on the page, so every count matches the search. The Batch column hides when one batch is picked.
+  - Import CSV opens a side panel with only the title "Import learners", one line "Columns: name, email, mobile, batch", a "Download sample CSV" link (built in the browser from the first active batch's code) and one **Import** button. The button opens the file picker and imports straight away. The paste box and the "batch for rows without one" field are gone; the CSV's `batch` column covers that.
+  - The blue "Add a whole batch at once" card is gone; the result card appears only after an import. Import CSV now shows on phone too.
+  - Checked at 375 and 1440 (also the panel at 1440).
+- `pytest -q`: 98 passed. `npm run build`: clean.
+
+## Things to look at
+
+- At 1440, on long pages such as Learners, the full-page screenshot showed the sidebar covering the left about 100px of the content (the page title read "arners"). Today did not do this. I did not find the cause. It could be the new frame (`AppFrame` / `--side-w`) or something in the page. Whoever owns the frame should check it at 1440 on `/admin/learners`.
+- Phone (375): the Learners batch chips wrap onto four rows. A one-row horizontal scroll, or shorter labels (batch code), would be tidier.
+
+## Not started
+
+- **3. Leaves & requests as tabs:** "Leave requests (n) · Correction requests (n) · Password requests (n)", each with a one-line explanation. Planned in `pages/admin/Leaves.jsx`, with the tab in `?tab=leave|corrections|passwords` (Today already links to `corrections`). `pages/admin/Requests.jsx` should become a redirect to `/admin/leaves?tab=corrections`. `nav.js` already has `requests` as `parent: "leaves"` (done by the other session).
+- **4. Reports:** search (learner name or code), batch and month filters, a learner drill-down (row → that learner's month), CSV/Excel kept, and a summary card with overall %, best and lowest batch, and total class days. The shared `pages/shared/Reports.jsx` is used by trainers too, so the plan was to build the admin version inside `pages/admin/Reports.jsx` (reusing the shared report endpoints) rather than editing the shared file.
+- **5. Admin clutter pass** on Batches, Trainers, Holidays, Attendance and Rules: no paragraph longer than one line, no duplicate titles.
+- **6. Trainer refinements** (Today, RollCall, History, MyBatches, EditRequests): spacing, no truncated text, check at 375/768/1440/1920.
+- **College filter** (agreed with the other session): add a College dropdown pill to `Batches.jsx` and `Learners.jsx` once `college` is on the batch JSON and `?college=` is on the list endpoints.
+
+## How I checked
+
+My own backend on port 8011 with a scratch SQLite DB (`DATABASE_URL=...`, `seed.py --reset`) and my own Vite on 5181 with `VITE_API_URL=http://localhost:8011` (the local `.env.local` points to 8001). Playwright screenshots used `?role=admin`. The other session's servers were not touched.
