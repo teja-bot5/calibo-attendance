@@ -25,11 +25,11 @@ staff = require_roles(Role.ADMIN, Role.TRAINER)
 
 
 @router.get("", response_model=list[BatchOut])
-def list_batches(status: BatchStatus | None = None, q: str | None = None,
+def list_batches(status: BatchStatus | None = None, q: str | None = None, college: str | None = None,
                  user: User = Depends(staff), db: Session = Depends(get_db)):
-    """Admin: every batch. Trainer: only the batches they are assigned to."""
+    """Admin: every batch. Trainer: only the batches they are assigned to. ?college= narrows to one college."""
     only = trainer_batch_ids(db, user) if user.role == Role.TRAINER else None
-    return [svc.batch_out(db, b) for b in svc.list_batches(db, status=status, q=q, only_ids=only)]
+    return [svc.batch_out(db, b) for b in svc.list_batches(db, status=status, q=q, only_ids=only, college=college)]
 
 
 @router.post("", response_model=BatchDetail, status_code=201)

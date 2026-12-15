@@ -4,6 +4,7 @@ from datetime import date
 from pydantic import BaseModel, EmailStr, Field, field_validator
 
 from app.models import BatchStatus, DayKind
+from app.models.batches import DEFAULT_COLLEGE
 from app.schemas.common import ORM
 
 TIME_PATTERN = r"^([01]\d|2[0-3]):[0-5]\d$"
@@ -20,6 +21,7 @@ def _weekdays(v: list[int]) -> list[int]:
 class BatchCreate(BaseModel):
     name: str = Field(min_length=3, max_length=120)
     course_name: str = Field(min_length=2, max_length=120)
+    college: str = Field(default=DEFAULT_COLLEGE, min_length=2, max_length=160)
     start_date: date
     end_date: date
     class_start_time: str = Field(default="09:30", pattern=TIME_PATTERN)
@@ -32,6 +34,7 @@ class BatchCreate(BaseModel):
 class BatchUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=3, max_length=120)
     course_name: str | None = Field(default=None, min_length=2, max_length=120)
+    college: str | None = Field(default=None, min_length=2, max_length=160)
     start_date: date | None = None
     end_date: date | None = None
     class_start_time: str | None = Field(default=None, pattern=TIME_PATTERN)
@@ -74,6 +77,7 @@ class BatchOut(BaseModel):
     code: str
     name: str
     course_name: str
+    college: str
     start_date: date
     end_date: date
     class_start_time: str

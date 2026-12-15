@@ -16,6 +16,7 @@ Table map (matches BRD section 9):
     app_settings           admin-configurable rules -> AppSetting
     password_reset_tokens  email reset links (hashed) -> PasswordResetToken
     admin_requests         password-reset / old-day-correction requests -> AdminRequest
+    class_sessions         posted classes / revision / masterclass / office day -> ClassSession
 """
 from app.models.enums import (
     AttendanceStatus,
@@ -36,11 +37,12 @@ from app.models.attendance import Attendance, AttendanceAudit
 from app.models.leave import LeaveAction, LeaveApplication
 from app.models.misc import AppSetting, Holiday, Notification
 from app.models.requests import AdminRequest, PasswordResetToken
+from app.models.sessions import ClassSession, SessionType
 
 __all__ = [
     "AttendanceStatus", "AuditSource", "BatchStatus", "DayKind", "LeaveActionType", "LeaveHalf", "LeaveStatus", "LeaveType",
     "RequestStatus", "RequestType", "Role",
     "User", "Learner", "Trainer", "Batch", "BatchSchedule", "LearnerBatch", "TrainerBatch",
     "Attendance", "AttendanceAudit", "LeaveApplication", "LeaveAction",
-    "Holiday", "Notification", "AppSetting", "PasswordResetToken", "AdminRequest",
+    "Holiday", "Notification", "AppSetting", "PasswordResetToken", "AdminRequest", "ClassSession", "SessionType",
 ]
