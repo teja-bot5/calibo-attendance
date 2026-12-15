@@ -80,7 +80,7 @@ function CorrectSheet({ fix, batchName, date, onClose, onSaved }) {
         minRows={3}
         fullWidth
         slotProps={{ htmlInput: { maxLength: 500, "aria-required": true } }}
-        helperText="Saved to the audit log with your name and the time."
+        helperText="Saved to the audit log."
         sx={{ mt: 5, "& .MuiInputLabel-root": { color: "ink", fontWeight: 700, fontSize: 14 } }}
       />
     </Sheet>
@@ -129,12 +129,12 @@ function ByDay({ batch, batchObj, date, onAudit }) {
   if (roster.error) return <ErrorState error={roster.error} onRetry={roster.reload} />;
   if (!roster.data) return <TableSkeleton rows={6} />;
   const r = roster.data;
-  if (r.is_future) return <EmptyState title="Not yet">This day hasn&apos;t happened yet. Its register opens on the day.</EmptyState>;
-  if (!r.is_working_day) return <EmptyState title="No class that day">It isn&apos;t a class day for this batch, so there&apos;s no register. Pick another day.</EmptyState>;
+  if (r.is_future) return <EmptyState title="Not yet">Its register opens on the day.</EmptyState>;
+  if (!r.is_working_day) return <EmptyState title="No class that day">Pick another day.</EmptyState>;
   if (!r.rows.length)
     return (
       <EmptyState title="No learners" action={{ label: "Add learners", to: `/admin/learners?batch=${batch}` }}>
-        No active learners were in this batch on {nice(date)}.
+        Nobody was in this batch that day.
       </EmptyState>
     );
 
@@ -216,8 +216,8 @@ function ByDay({ batch, batchObj, date, onAudit }) {
             hide: "hybrid",
             render: (x) =>
               x.approved_leave_id ? (
-                <Typography component={RouterLink} to="/admin/leaves?status=APPROVED" sx={{ fontSize: 13, color: "muted", textDecoration: "underline", textDecorationColor: "transparent", "&:hover": { textDecorationColor: "currentColor" } }}>
-                  Revoke the leave to change it
+                <Typography component={RouterLink} to="/admin/leaves?view=approved" sx={{ fontSize: 13, color: "muted", textDecoration: "underline", textDecorationColor: "transparent", "&:hover": { textDecorationColor: "currentColor" } }}>
+                  On leave · revoke to change
                 </Typography>
               ) : x.status ? (
                 <Typography sx={{ fontSize: 13, color: "muted" }} noWrap>
@@ -237,13 +237,13 @@ function ByDay({ batch, batchObj, date, onAudit }) {
 
   const side = (
     <Box component="section" aria-labelledby="aud-h" sx={{ minWidth: 0 }}>
-      <SectionHead title="Audit log" id="aud-h">
+      <SectionHead title="Recent changes" id="aud-h">
         <ButtonBase onClick={onAudit} sx={{ ...touchArea, fontSize: 13, color: "muted", borderRadius: 999, px: 1, minHeight: 32 }}>
           before → after
         </ButtonBase>
       </SectionHead>
       {audit.data && !recent.length ? (
-        <EmptyLine>Every change to a saved mark shows here: who, when and why.</EmptyLine>
+        <EmptyLine>No changes yet.</EmptyLine>
       ) : (
         <Box sx={{ display: "flex", flexDirection: "column", gap: 2.5 }}>
           {recent.map((a) => (
@@ -287,7 +287,7 @@ function ReasonSheet({ open, onClose, onSave, busy }) {
   useEffect(() => setReason(""), [open]);
   return (
     <Sheet open={open} onClose={onClose} title="Why mark a closed batch?" width={460} actions={<Button disabled={busy || reason.trim().length < 3} onClick={() => onSave(reason.trim())}>{busy ? "Saving…" : "Save marks"}</Button>}>
-      <TextField label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} multiline minRows={3} fullWidth helperText="Saved to the audit log with your name and the time." />
+      <TextField label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} multiline minRows={3} fullWidth helperText="Saved to the audit log." />
     </Sheet>
   );
 }
@@ -311,7 +311,7 @@ function ByLearner({ rep, q }) {
         { key: "lv", label: "On leave", width: "0.6fr", hide: "hybrid", render: (l) => l.summary.on_leave },
         { key: "pct", label: "Attendance", width: "0.7fr", render: (l) => <Box component="span" sx={{ fontWeight: 700 }}>{pct(l.summary.percentage)}</Box> },
       ]}
-      empty={<EmptyLine>{needle ? "No learner matches that name." : "Learners in this batch show here with their month's totals."}</EmptyLine>}
+      empty={<EmptyLine>{needle ? "No learner matches that name." : "No learners in this batch."}</EmptyLine>}
     />
   );
 }
@@ -319,7 +319,7 @@ function ByLearner({ rep, q }) {
 function ByMonth({ rep, q, onPickDate }) {
   const needle = q.trim().toLowerCase();
   const learners = rep.learners.filter((l) => !needle || l.full_name.toLowerCase().includes(needle));
-  if (!rep.class_days.length) return <EmptyLine>Class days up to today show here, one column per day. This month has none yet.</EmptyLine>;
+  if (!rep.class_days.length) return <EmptyLine>No class days this month yet.</EmptyLine>;
   const days = rep.class_days.map(String);
   const grid = `minmax(150px, 260px) repeat(${days.length}, 36px)`;
   return (
@@ -410,7 +410,7 @@ function AuditLog({ batch, q }) {
         { key: "by", label: "By", width: "0.8fr", render: (a) => a.changed_by_name || "System" },
         { key: "when", label: "When", width: "0.8fr", hide: "hybrid", render: (a) => <Box component="span" sx={{ fontSize: 13, color: "muted" }}>{whenIst(a.changed_at)}</Box> },
       ]}
-      empty={<EmptyLine>{needle ? "Nothing in the log matches that." : "Every change to a saved mark shows here: who changed it, when, and why."}</EmptyLine>}
+      empty={<EmptyLine>{needle ? "Nothing in the log matches that." : "Changes to saved marks show here."}</EmptyLine>}
     />
   );
 }
@@ -484,7 +484,7 @@ export default function AdminAttendance() {
         <TableSkeleton rows={6} />
       ) : !batches.length ? (
         <EmptyState title="No batches yet" action={{ label: "Open batches", to: "/admin/batches" }}>
-          The register shows here once a batch has learners.
+          Create a batch first.
         </EmptyState>
       ) : tab === "day" ? (
         <ByDay key={`${batch}-${date}`} batch={batch} batchObj={batchObj} date={date} onAudit={() => set({ tab: "audit" })} />

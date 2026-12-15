@@ -12,7 +12,7 @@ import Typography from "@mui/material/Typography";
 import { Check, Clock, X } from "lucide-react";
 import PageHeader from "../../ui/PageHeader";
 import { Segmented } from "../../ui/Controls";
-import { DatePill, DropdownPill, IconSquare, Initials, SectionHead, StatusText, Truncate } from "../../ui/bits";
+import { DatePill, DropdownPill, IconSquare, Initials, SectionHead, StatusText } from "../../ui/bits";
 import { EmptyLine, ErrorState, TableSkeleton } from "../../ui/States";
 import { useApi } from "../../lib/useApi";
 import { api } from "../../lib/api";
@@ -63,7 +63,7 @@ function AskForm({ batches, initial, onSent }) {
   return (
     <Box component="form" onSubmit={(e) => (e.preventDefault(), send())} sx={(t) => ({ border: `1px solid ${t.colors.line}`, borderRadius: `${t.radii.card}px`, p: { xs: 4, sm: 5 }, display: "grid", gap: 3.5 })}>
       <Box sx={{ display: "flex", gap: 1.5, "& > *": { flex: 1, minWidth: 0 } }}>
-        {batches.length > 1 && <DropdownPill label="Batch" value={batch} onChange={setBatch} stretch options={batches.map((b) => ({ value: String(b.id), label: b.name }))} />}
+        {batches.length > 1 && <DropdownPill label="Batch" value={batch} onChange={setBatch} stretch options={batches.map((b) => ({ value: String(b.id), label: b.name.replace(/^DIET\s+/i, "") }))} />}
         <DatePill label="Class day" value={date} onChange={setDate} max={todayIso()} stretch display={nice(date)} />
       </Box>
       {roster.data?.is_working_day && rows.length > 0 && (
@@ -105,7 +105,7 @@ function AskForm({ batches, initial, onSent }) {
           fullWidth
           error={Boolean(error)}
           inputProps={{ maxLength: 400, "aria-label": "What needs changing" }}
-          placeholder={learner ? "Why, e.g. he came at 10:05, I marked him absent by mistake" : "What needs changing, e.g. Sai was late, not absent"}
+          placeholder={learner ? "Why? e.g. came at 10:05" : "What needs changing?"}
         />
         {error && (
           <Typography role="alert" sx={{ fontSize: 13, color: "warnText", mt: 1.5 }}>
@@ -124,21 +124,21 @@ function Sent({ list }) {
   if (list.error) return <ErrorState error={list.error} onRetry={list.reload} />;
   if (!list.data) return <TableSkeleton rows={3} />;
   const rows = list.data.filter((r) => r.type === "OLD_DAY_MARK");
-  if (!rows.length) return <EmptyLine>Requests you send show here, with the admin&apos;s answer.</EmptyLine>;
+  if (!rows.length) return <EmptyLine>Your requests show here.</EmptyLine>;
   return (
     <Box component="ul" sx={{ m: 0, p: 0, listStyle: "none" }}>
       {rows.map((r) => {
         const s = STATE[r.status] || STATE.PENDING;
         return (
-          <Box key={r.id} component="li" sx={(t) => ({ display: "flex", alignItems: "center", gap: 3, py: 2.5, borderBottom: `1px solid ${t.colors.line2}` })}>
+          <Box key={r.id} component="li" sx={(t) => ({ display: "flex", alignItems: "flex-start", gap: 3, py: 3, borderBottom: `1px solid ${t.colors.line2}` })}>
             <IconSquare icon={s.icon} size={36} tone={r.status === "PENDING" ? "ink" : r.status === "RESOLVED" ? "ink" : "stone"} />
             <Box sx={{ flex: 1, minWidth: 0 }}>
-              <Truncate sx={{ fontWeight: 600, fontSize: 15 }} title={`${nice(r.target_date)} · ${r.batch_name || ""}`}>
+              <Typography sx={{ fontWeight: 600, fontSize: 15, overflowWrap: "anywhere" }}>
                 {nice(r.target_date)} · {r.batch_name || "Batch"}
-              </Truncate>
-              <Truncate variant="caption" component="p" title={r.note}>
+              </Typography>
+              <Typography variant="caption" component="p" sx={{ overflowWrap: "anywhere" }}>
                 {r.note} · sent {timeAgo(r.created_at)}
-              </Truncate>
+              </Typography>
               {r.resolution_note && (
                 <Typography variant="caption" component="p" sx={{ color: "ink2", overflowWrap: "anywhere" }}>
                   {r.resolved_by_name || "Admin"}: “{r.resolution_note}”
@@ -170,7 +170,7 @@ export default function EditRequests() {
     <>
       <PageHeader title="Requests" />
       <Typography variant="body2" sx={{ mt: { xs: -2.5, sm: -3.5 }, mb: 4 }}>
-        Ask the admin to fix a day outside your edit window
+        Ask the admin to fix a closed day
       </Typography>
       <Box sx={{ display: "grid", gap: 7, gridTemplateColumns: "minmax(0, 1fr)", "@container (min-width: 880px)": { gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", alignItems: "start" } }}>
         <Box sx={{ minWidth: 0, maxWidth: 560 }}>
@@ -179,7 +179,7 @@ export default function EditRequests() {
           ) : !batches.data ? (
             <TableSkeleton rows={3} />
           ) : !batches.data.length ? (
-            <EmptyLine>You aren&apos;t assigned to a batch yet. The academy admin assigns them.</EmptyLine>
+            <EmptyLine>No batch assigned yet.</EmptyLine>
           ) : (
             <AskForm
               key={formKey}

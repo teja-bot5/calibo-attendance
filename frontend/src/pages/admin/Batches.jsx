@@ -114,7 +114,7 @@ function CreateBatchSheet({ open, onClose, onDone, trainers }) {
       open={open}
       onClose={onClose}
       title="New batch"
-      sub="You can change class days later; each change has a start date."
+      sub="Class days can change later."
       desk="side"
       actions={
         <>
@@ -156,7 +156,7 @@ function EditBatchSheet({ batch, onClose, onDone }) {
         open={Boolean(batch) && !deactivate}
         onClose={onClose}
         title={`Edit ${batch?.name || "batch"}`}
-        sub={batch ? `${batch.code} · class days change from the panel` : undefined}
+        sub={batch ? batch.code : undefined}
         desk="side"
         actions={
           <>
@@ -173,7 +173,7 @@ function EditBatchSheet({ batch, onClose, onDone }) {
         {batch && (
           <Box sx={(t) => ({ mt: 6, pt: 5, borderTop: `1px solid ${t.colors.line}`, display: "flex", gap: 2, flexWrap: "wrap", alignItems: "center" })}>
             <Typography sx={{ fontSize: 13, color: "muted2", flex: "1 1 200px" }}>
-              {batch.status === "INACTIVE" ? "Inactive: trainers don't see it." : "Deactivate hides the batch from trainers. Its attendance stays in reports."}
+              {batch.status === "INACTIVE" ? "Inactive: trainers don't see it." : "Hides it from trainers. Reports keep it."}
             </Typography>
             {batch.status === "INACTIVE" ? (
               <Pill disabled={busy} onClick={() => setStatus("ACTIVE", "Batch reopened")}>
@@ -191,7 +191,7 @@ function EditBatchSheet({ batch, onClose, onDone }) {
         open={deactivate}
         onClose={() => setDeactivate(false)}
         title={`Deactivate ${batch?.name}?`}
-        body="Trainers won't see it in Today or Roll call anymore. Its attendance stays in reports."
+        body="Trainers won't see it. Reports keep it."
         confirmLabel="Deactivate"
         busy={busy}
         onConfirm={() => setStatus("INACTIVE", "Batch deactivated")}
@@ -276,7 +276,7 @@ function BatchPanel({ id, trainers, onChanged, onEdit, inSheet }) {
         </>
       )}
       {readOnly && (
-        <Banner tone="stone" title={b.status === "COMPLETED" ? "Closed · read-only" : "Inactive"} sub={b.status === "COMPLETED" ? `Ended ${longDate(b.end_date)}. The register stays in reports.` : "Trainers don't see it. Reopen it from Edit."} sx={{ mt: 4, bgcolor: "paper" }} />
+        <Banner tone="stone" title={b.status === "COMPLETED" ? "Closed · read-only" : "Inactive"} sub={b.status === "COMPLETED" ? `Ended ${longDate(b.end_date)}` : "Hidden from trainers"} sx={{ mt: 4, bgcolor: "paper" }} />
       )}
 
       <Box sx={{ mt: 5 }}>
@@ -301,7 +301,7 @@ function BatchPanel({ id, trainers, onChanged, onEdit, inSheet }) {
             </Box>
           ))
         ) : (
-          <Typography sx={{ fontSize: 13, color: "muted2" }}>No trainer yet. Any assigned trainer can take roll call.</Typography>
+          <Typography sx={{ fontSize: 13, color: "muted2" }}>No trainer yet.</Typography>
         )}
         {!readOnly && (
           <Box sx={{ mt: 3 }}>
@@ -361,7 +361,7 @@ function BatchPanel({ id, trainers, onChanged, onEdit, inSheet }) {
       <Box sx={{ mt: 5 }}>
         <Typography sx={h3}>Learners · {b.learners.length}</Typography>
         <Typography sx={{ fontSize: 13, color: "muted2" }}>
-          {b.learners.length ? b.learners.slice(0, 4).map((l) => l.full_name).join(", ") + (b.learners.length > 4 ? ` and ${b.learners.length - 4} more` : "") : "No learners yet. Add them from Learners."}
+          {b.learners.length ? b.learners.slice(0, 2).map((l) => l.full_name.split(" ")[0]).join(", ") + (b.learners.length > 2 ? ` and ${b.learners.length - 2} more` : "") : "No learners yet."}
         </Typography>
       </Box>
 
@@ -381,7 +381,7 @@ function BatchPanel({ id, trainers, onChanged, onEdit, inSheet }) {
         open={closing}
         onClose={() => setClosing(false)}
         title={`Close ${b.name}?`}
-        body="The batch finishes: its register becomes read-only and trainers can't mark it. Reports keep every day."
+        body="Its register becomes read-only. Reports keep it."
         confirmLabel="Close batch"
         busy={busy}
         onConfirm={() => setStatus("COMPLETED", "Batch closed")}
@@ -477,7 +477,7 @@ export default function AdminBatches() {
               <EmptyState action={{ label: "Clear search", onClick: () => setQ("") }} title={`No batches match “${q.trim()}”`} />
             ) : status === "ACTIVE" || status === "ALL" ? (
               <EmptyState title="No batches yet" action={{ label: "New batch", onClick: () => setCreating(true) }}>
-                Batches show here with their class days, trainers and learners.
+                Create one to start taking roll call.
               </EmptyState>
             ) : (
               <EmptyLine>{status === "COMPLETED" ? "Batches you close show here." : "Batches you deactivate show here."}</EmptyLine>

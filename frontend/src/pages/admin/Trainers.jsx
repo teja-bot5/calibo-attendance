@@ -53,7 +53,7 @@ function AddTrainerSheet({ open, onClose, onCreated }) {
       open={open}
       onClose={onClose}
       title="Add trainer"
-      sub="They get a temporary password and choose their own at first sign-in."
+      sub="They set their own password at first sign-in."
       desk="side"
       actions={
         <>
@@ -70,7 +70,7 @@ function AddTrainerSheet({ open, onClose, onCreated }) {
         <TextField label="Full name" value={v.name} onChange={set("name")} error={Boolean(errors.name)} helperText={errors.name} fullWidth />
         <TextField label="Email" type="email" value={v.email} onChange={set("email")} error={Boolean(errors.email)} helperText={errors.email} fullWidth />
         <TextField label="Mobile (optional)" type="tel" inputMode="tel" value={v.mobile} onChange={set("mobile")} fullWidth />
-        <TextField label="Username (optional)" value={v.username} onChange={set("username")} autoCapitalize="none" spellCheck={false} helperText="They can sign in with this or their email." fullWidth />
+        <TextField label="Username (optional)" value={v.username} onChange={set("username")} autoCapitalize="none" spellCheck={false} helperText="Signs in with this or their email." fullWidth />
         <button type="submit" hidden />
       </Box>
     </Sheet>
@@ -126,7 +126,7 @@ function TrainerSheet({ trainer, onClose, onChanged, onPassword }) {
         <Box sx={(t) => ({ mt: 6, pt: 5, borderTop: `1px solid ${t.colors.line}` })}>
           <Typography sx={{ fontSize: 14, fontWeight: 700, mb: 2 }}>Batches</Typography>
           <Typography sx={{ fontSize: 13, color: "muted2" }}>
-            {trainer.batches?.length ? trainer.batches.map((b) => `${b.name}${b.is_primary ? " (primary)" : ""}`).join(", ") : "Not on a batch yet. Add trainers to a batch from Batches."}
+            {trainer.batches?.length ? trainer.batches.map((b) => `${b.name}${b.is_primary ? " (primary)" : ""}`).join(", ") : "No batch yet. Assign one in Batches."}
           </Typography>
         </Box>
         <Box sx={(t) => ({ mt: 6, pt: 5, borderTop: `1px solid ${t.colors.line}`, display: "flex", gap: 2, flexWrap: "wrap" })}>
@@ -150,7 +150,7 @@ function TrainerSheet({ trainer, onClose, onChanged, onPassword }) {
         open={deactivating}
         onClose={() => setDeactivating(false)}
         title={`Deactivate ${trainer.full_name}?`}
-        body="They can't sign in or take roll call. Their past roll calls stay, and you can reactivate them later."
+        body="They can't sign in. Past roll calls stay."
         confirmLabel="Deactivate"
         busy={busy}
         onConfirm={toggle}
@@ -214,7 +214,10 @@ export default function AdminTrainers() {
             rows={rows}
             rowKey={(t) => t.trainer_id}
             onRowClick={(t) => setOpen(t)}
-            lead={(t) => ({ name: t.full_name, title: t.full_name, muted: !t.is_active, sub: mode === "phone" ? (t.batches.map((b) => b.name).join(", ") || "No batch yet") : t.email })}
+            lead={(t) => ({ name: t.full_name, title: t.full_name, muted: !t.is_active, sub: mode === "phone" ? undefined : t.email })}
+            phoneExtra={(t) => (
+              <Typography sx={{ fontSize: 12, color: "muted", pl: "46px", overflowWrap: "anywhere" }}>{t.batches.map((b) => b.name).join(", ") || "No batch yet"}</Typography>
+            )}
             leadLabel="Trainer"
             leadWidth="1.8fr"
             trail="act"
@@ -246,10 +249,10 @@ export default function AdminTrainers() {
               q.trim() ? (
                 <EmptyState title={`No trainers match “${q.trim()}”`} action={{ label: "Clear search", onClick: () => setQ("") }} />
               ) : active === "false" ? (
-                <EmptyLine>Trainers you deactivate show here, with a way to bring them back.</EmptyLine>
+                <EmptyLine>Deactivated trainers show here.</EmptyLine>
               ) : (
                 <EmptyState title="No trainers yet" action={{ label: "Add trainer", onClick: () => setAdding(true) }}>
-                  Add a trainer, then put them on a batch from Batches.
+                  Add one, then assign a batch.
                 </EmptyState>
               )
             }

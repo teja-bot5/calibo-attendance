@@ -25,16 +25,16 @@ import TempPassword from "./_parts/TempPassword";
 import { plural } from "./_parts/bits";
 
 const RULES = [
-  { key: "trainer_correction_window_days", title: "Trainer edit window", help: "How long after a class day trainers can still change its roll call.", unit: (n) => (n === 1 ? "day" : "days"), max: 60 },
-  { key: "past_leave_days_allowed", title: "Backdated leave", help: "How many days back a learner can apply for leave. 0 means today on.", unit: (n) => (n === 1 ? "day" : "days"), max: 60 },
-  { key: "late_grace_minutes", title: "Late grace time", help: "A hint only: rows show “late” after this. Trainers still decide.", unit: "min", max: 120 },
+  { key: "trainer_correction_window_days", title: "Trainer edit window", help: "Days trainers can still edit a roll call.", unit: (n) => (n === 1 ? "day" : "days"), max: 60 },
+  { key: "past_leave_days_allowed", title: "Backdated leave", help: "Days back a learner can apply for leave.", unit: (n) => (n === 1 ? "day" : "days"), max: 60 },
+  { key: "late_grace_minutes", title: "Late grace time", help: "A hint only. Trainers still decide.", unit: "min", max: 120 },
 ];
 // LEAVE_APPROVERS (read-only) in words, with what it means for the admin (leave_service.assert_can_decide).
 const APPROVERS = { trainer: "Trainers", admin: "Admins", both: "Trainers and admins" };
 const APPROVER_NOTE = {
-  trainer: "The batch's trainers decide. You decide only when a batch has no active trainer; you can always revoke.",
-  admin: "Only admins decide. Trainers see each request and your decision.",
-  both: "A batch's trainers and any admin can decide. You can also revoke an approved leave.",
+  trainer: "You decide only if a batch has no trainer.",
+  admin: "Only admins decide.",
+  both: "Either can decide. You can revoke.",
 };
 const addMinutes = (hhmm, m) => {
   const [h, mm] = hhmm.split(":").map(Number);
@@ -81,7 +81,7 @@ function ResetPassword() {
   };
   return (
     <Panel sx={{ p: { xs: 4, lg: 5 } }}>
-      <CardHead title="Reset a password" help="For a trainer or learner who can't reach their email. They choose a new password at first sign-in." />
+      <CardHead title="Reset a password" help="For someone who can't reach their email." />
       <Box sx={{ display: "flex", gap: 2, alignItems: "center" }}>
         <Autocomplete
           options={people}
@@ -121,7 +121,7 @@ function ResetPassword() {
         open={asking}
         onClose={() => setAsking(false)}
         title={who ? `Reset ${who.name}'s password?` : ""}
-        body="Their current password stops working. You'll see a temporary password once, to share with them."
+        body="Their old password stops working."
         confirmLabel="Reset password"
         busy={busy}
         onConfirm={reset}
@@ -189,7 +189,7 @@ export default function AdminRules() {
           </Box>
 
           <Panel sx={{ p: { xs: 4, lg: 5 } }}>
-            <CardHead title="Class start time per batch" help={mode === "phone" ? undefined : "The late hint starts after class start plus the grace time."}>
+            <CardHead title="Class start time per batch" help={mode === "phone" ? undefined : "Late hint = class start + grace time."}>
               {mode !== "phone" && saveBtn}
             </CardHead>
             {batchesState.error ? (
@@ -200,7 +200,7 @@ export default function AdminRules() {
                 loading={!batchesState.data}
                 rows={batches}
                 rowKey={(b) => b.id}
-                lead={(b) => ({ icon: LayoutGrid, title: b.name, sub: b.status === "ACTIVE" ? b.code : `${b.code} · closed` })}
+                lead={(b) => ({ icon: LayoutGrid, title: mode === "phone" ? <Box component="span" sx={{ whiteSpace: "normal" }}>{b.name}</Box> : b.name, sub: b.status === "ACTIVE" ? b.code : `${b.code} · closed` })}
                 leadLabel="Batch"
                 leadWidth="1.6fr"
                 trail="start"
@@ -236,7 +236,7 @@ export default function AdminRules() {
 
           <Box sx={{ display: "grid", gap: { xs: 3, lg: 5 }, gridTemplateColumns: "minmax(0, 1fr)", "@container (min-width: 700px)": { gridTemplateColumns: "repeat(2, minmax(0, 1fr))" } }}>
             <Panel sx={{ p: { xs: 4, lg: 5 } }}>
-              <CardHead title="Who approves leave" help="Set on the server (LEAVE_APPROVERS), not on this screen. Whoever runs the server can change it." />
+              <CardHead title="Who approves leave" help="Set on the server (LEAVE_APPROVERS)." />
               <Typography sx={{ fontSize: 15, fontWeight: 700 }}>{APPROVERS[settings.data?.leave_approvers] || "Not reported by the server"}</Typography>
               {APPROVER_NOTE[settings.data?.leave_approvers] && <Typography sx={{ fontSize: 13, color: "muted2", mt: 1, textWrap: "pretty" }}>{APPROVER_NOTE[settings.data.leave_approvers]}</Typography>}
             </Panel>

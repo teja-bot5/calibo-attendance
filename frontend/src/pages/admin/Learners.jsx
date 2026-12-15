@@ -74,7 +74,7 @@ function AddLearnerSheet({ open, onClose, onCreated, batches }) {
       open={open}
       onClose={onClose}
       title="Add learner"
-      sub="They get a temporary password and choose their own at first sign-in."
+      sub="They set their own password at first sign-in."
       desk="side"
       actions={
         <>
@@ -221,7 +221,7 @@ function TransferCard({ t }) {
         {t.from || "No batch"} → {t.to}
       </Typography>
       <Typography sx={{ fontSize: 13, color: "muted2", mt: 0.5 }}>
-        From {nice(t.date)}. {t.from ? `The ${t.from} history stays as it is.` : "Earlier days don't count for them."}
+        From {nice(t.date)}. Past days stay with the old batch.
       </Typography>
     </Box>
   );
@@ -254,7 +254,7 @@ function TransferSheet({ learners, batches, onClose, onDone }) {
       open={Boolean(learners?.length)}
       onClose={onClose}
       title={learners?.length === 1 ? `Move ${learners[0].full_name}` : `Move ${plural(learners?.length || 0, "learner")}`}
-      sub="Their attendance so far stays with the old batch."
+      sub="Past days stay with the old batch."
       width={460}
       actions={
         <>
@@ -347,7 +347,7 @@ function LearnerSheet({ learner, onClose, onChanged, onPassword, onMove }) {
         open={deactivating}
         onClose={() => setDeactivating(false)}
         title={`Deactivate ${learner.full_name}?`}
-        body="They can't sign in and drop off roll call from today. Their past attendance stays, and you can reactivate them later."
+        body="They can't sign in. Past attendance stays."
         confirmLabel="Deactivate"
         busy={busy}
         onConfirm={toggle}
@@ -400,10 +400,10 @@ export default function AdminLearners() {
     const named = (batches.data || []).filter((b) => b.status !== "INACTIVE" && (n[b.id] || String(b.id) === batch));
     return [
       { value: "", label: `All · ${everyone.length}` },
-      ...named.map((b) => ({ value: String(b.id), label: `${b.name} · ${n[b.id] || 0}` })),
+      ...named.map((b) => ({ value: String(b.id), label: `${mode === "phone" ? b.name.replace(/^DIET\s+/i, "") : b.name} · ${n[b.id] || 0}` })),
       ...(n.none || batch === "none" ? [{ value: "none", label: `No batch · ${n.none || 0}` }] : []),
     ];
-  }, [everyone, batches.data, batch]);
+  }, [everyone, batches.data, batch, mode]);
   const chosen = rows.filter((r) => picked.has(r.learner_id));
   const selectable = status !== "INACTIVE";
   const setParam = (k, v, fallback) => {
@@ -620,7 +620,7 @@ export default function AdminLearners() {
         open={bulkOff}
         onClose={() => setBulkOff(false)}
         title={`Deactivate ${plural(chosen.length, "learner")}?`}
-        body="They can't sign in and drop off roll call. Past attendance stays; you can reactivate them one by one later."
+        body="They can't sign in. Past attendance stays."
         confirmLabel="Deactivate"
         busy={busy}
         onConfirm={bulkDeactivate}

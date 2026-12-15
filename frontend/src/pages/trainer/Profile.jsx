@@ -38,7 +38,7 @@ function Details({ user, batches }) {
         ))}
       </Box>
       <Typography variant="body2" sx={{ mt: 4 }}>
-        Something wrong? The academy admin can correct it.
+        Something wrong? Ask the admin.
       </Typography>
     </>
   );

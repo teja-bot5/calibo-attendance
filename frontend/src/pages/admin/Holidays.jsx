@@ -12,7 +12,7 @@ import Typography from "@mui/material/Typography";
 import { TriangleAlert } from "lucide-react";
 import PageHeader from "../../ui/PageHeader";
 import { SegTabs } from "../../ui/Controls";
-import { DatePill, DropdownPill, Icon, SectionHead } from "../../ui/bits";
+import { DatePill, DropdownPill, Icon } from "../../ui/bits";
 import { ErrorState, TableSkeleton } from "../../ui/States";
 import { useMode } from "../../ui/useMode";
 import { useApi } from "../../lib/useApi";
@@ -122,9 +122,10 @@ export default function AdminHolidays() {
 
   const calendar = (
     <Box component="section" aria-labelledby="cal-h" sx={{ minWidth: 0 }}>
-      <SectionHead title={monthLabel(month).split(" ")[0]} id="cal-h">
-        {phone ? monthPill : <Legend />}
-      </SectionHead>
+      <Box component="h2" id="cal-h" sx={{ position: "absolute", width: "1px", height: "1px", overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap", m: "-1px", p: 0, border: 0 }}>
+        {monthLabel(month)}
+      </Box>
+      <Box sx={{ display: "flex", alignItems: "center", justifyContent: phone ? "flex-start" : "flex-end", minHeight: 36, mb: { xs: 3, lg: 4 } }}>{phone ? monthPill : <Legend />}</Box>
       {list.error ? (
         <ErrorState error={list.error} onRetry={list.reload} />
       ) : !list.data ? (
@@ -181,8 +182,8 @@ export default function AdminHolidays() {
                       </Typography>
                       {(e || draft) && !phone && (
                         <Box sx={{ mt: "auto", minWidth: 0, width: "100%" }}>
-                          <Typography noWrap sx={{ fontSize: 11, fontWeight: 600, color: off || draft ? "warnText" : "ink" }}>
-                            {draft ? (kind === "OFF" ? "New holiday?" : "New class?") : extra && !off ? `Extra class · ${extra.batch_name || "all"}` : e.name}
+                          <Typography noWrap title={e ? e.name : undefined} sx={{ fontSize: 11, fontWeight: 600, color: off || draft ? "warnText" : "ink" }}>
+                            {draft ? (kind === "OFF" ? "Holiday?" : "Class?") : extra && !off ? `Extra class · ${extra.batch_name || "all"}` : e.name}
                           </Typography>
                           <Typography noWrap sx={{ fontSize: 10, color: off || draft ? "warnText" : "muted2", opacity: 0.85 }}>
                             {draft ? (batch ? batchName(batch) : "All batches") : off ? (off.batch_name ? `${off.batch_name} only` : "All batches") : extra.name}
@@ -262,7 +263,7 @@ export default function AdminHolidays() {
             <Typography sx={{ fontSize: 16, fontWeight: 700 }}>This affects {plural(warn, "mark")}</Typography>
           </Box>
           <Typography sx={{ fontSize: 13, color: "muted2", mt: 2.5, textWrap: "pretty" }}>
-            {longDate(date)} is already marked in {batch ? batchName(batch) : "every batch with class that day"}. Those marks will no longer count; they stay saved and count again if you remove the holiday.
+            Those marks stop counting until you remove it.
           </Typography>
           <Box sx={{ display: "flex", gap: 2, mt: 4, "& > *": { flex: 1 } }}>
             <Button disabled={busy} onClick={() => submit(true)}>
@@ -290,7 +291,7 @@ export default function AdminHolidays() {
         title={`Remove ${removing?.name}?`}
         body={
           removing &&
-          `${longDate(removing.date)} · ${removing.batch_name || "all batches"}. ${removing.kind === "OFF" ? "It becomes a normal day again; any marks saved on it count again." : "It stops being a class day; marks on it stop counting."}`
+          `${nice(removing.date)} · ${removing.kind === "OFF" ? "marks on it count again" : "marks on it stop counting"}`
         }
         confirmLabel="Remove"
         busy={busy}

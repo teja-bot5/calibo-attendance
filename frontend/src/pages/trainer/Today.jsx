@@ -28,9 +28,9 @@ function batchCard(b) {
     return { fill: "lavender", sub: "no class today", mark: "waiting", note: "off" };
   }
   if (b.fully_marked) {
-    return { fill: "mint", sub: `${n} learners · done`, mark: "present", note: `${b.counts.present + b.counts.late} in` };
+    return { fill: "mint", sub: `${n} learners · done`, mark: "present", note: `${b.counts.present + b.counts.late} present` };
   }
-  return { fill: "butter", sub: `${n} learners · ${clockLabel(b.class_start_time)}`, mark: "waiting", note: "due", to: `/trainer/roll-call/${b.batch_id}` };
+  return { fill: "butter", sub: `${n} learners · ${clockLabel(b.class_start_time).replace(" ", "\u00a0")}`, mark: "waiting", note: "due", to: `/trainer/roll-call/${b.batch_id}` };
 }
 
 export default function TrainerToday() {
@@ -89,7 +89,7 @@ export default function TrainerToday() {
           })}
         </PastelRow>
       ) : (
-        <EmptyLine>You have no active batches. The academy admin assigns them.</EmptyLine>
+        <EmptyLine>No active batches yet.</EmptyLine>
       )}
     </Box>
   );
@@ -97,7 +97,7 @@ export default function TrainerToday() {
   const dark = next ? (
     <DarkActionCard
       headline={["Roll call for", next.code || next.name, startedBy(next) ? "is due now" : `\nstarts at ${clockLabel(next.class_start_time)}`]}
-      body={`${next.counts.expected} learners. Everyone starts as present, you only tap the late and absent ones.`}
+      body={`${next.counts.expected} learners · tap only Late and Absent`}
       action={{ label: "Take roll call", to: `/trainer/roll-call/${next.batch_id}` }}
       minHeight={{ xs: 196, lg: 290 }}
     />
@@ -153,7 +153,7 @@ export default function TrainerToday() {
               ),
           },
         ]}
-        empty={<EmptyLine>No leave waiting. Requests from your batches show here.</EmptyLine>}
+        empty={<EmptyLine>No leave waiting.</EmptyLine>}
       />
     </Box>
   );

@@ -24,6 +24,7 @@ const when = (b) => [weekdaysLabel(b.weekdays_today), clockLabel(b.class_start_t
 
 function BatchList({ rows }) {
   const navigate = useNavigate();
+  const phone = useMode() === "phone";
   return (
     <>
       <PageHeader title="Batches" />
@@ -31,7 +32,7 @@ function BatchList({ rows }) {
         label="Your batches"
         rows={rows}
         onRowClick={(b) => navigate(`/trainer/batches/${b.id}`)}
-        lead={(b) => ({ icon: Users, tone: "stone", title: b.name, sub: `${b.code} · ${b.course_name}` })}
+        lead={(b) => ({ icon: Users, tone: "stone", title: b.name, sub: phone ? b.code : `${b.code} · ${b.course_name}` })}
         leadLabel="Batch"
         trail="learners"
         columns={[
@@ -147,7 +148,7 @@ function BatchDetail({ id, back }) {
   ) : !report.data ? (
     <TableSkeleton rows={6} />
   ) : !rows.length ? (
-    <EmptyState title={q ? "No match" : "No learners yet"}>{q ? `No learner matches “${q}”.` : "The academy admin adds learners to this batch."}</EmptyState>
+    <EmptyState title={q ? "No match" : "No learners yet"}>{q ? `No learner matches “${q}”.` : "The admin adds learners here."}</EmptyState>
   ) : (
     <DataTable
       label="Learners"
@@ -225,7 +226,7 @@ export default function MyBatches() {
     return (
       <>
         <PageHeader title="Batches" />
-        <EmptyState title="No batches yet">Batches you teach show here. The academy admin assigns trainers to batches.</EmptyState>
+        <EmptyState title="No batches yet">The admin assigns your batches.</EmptyState>
       </>
     );
   if (list.data.length === 1) return <BatchDetail id={list.data[0].id} back="/trainer" />;
