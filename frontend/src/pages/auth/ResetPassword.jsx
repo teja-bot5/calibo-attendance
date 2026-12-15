@@ -51,7 +51,7 @@ export default function ResetPassword() {
   if (done) {
     return (
       <AuthFrame headline={"Password\nchanged"} title="Password changed" sub="Sign in with your new password.">
-        <GoButton type="button" href="/login">
+        <GoButton to="/login">
           Sign in
         </GoButton>
       </AuthFrame>
@@ -81,7 +81,7 @@ export default function ResetPassword() {
           (link === "missing" ? "The link is incomplete. Open it again from the email, or ask for a new one." : "Reset links work once and expire after 30 minutes. Ask for a new one.")
         }
       >
-        <GoButton type="button" href="/forgot-password">
+        <GoButton to="/forgot-password">
           Send a new link
         </GoButton>
         <AuthLinks>
@@ -95,11 +95,17 @@ export default function ResetPassword() {
   return (
     <AuthFrame headline={"Set a new\npassword"} title="Set a new password" sub="After this, the link stops working. Any other reset links we sent you stop working too.">
       <Box component="form" noValidate onSubmit={submit}>
-        <AuthPassword label="New password" value={pw} onChange={(e) => setPw(e.target.value)} autoComplete="new-password" autoFocus error={fieldErrors.pw} />
+        <AuthPassword label="New password" value={pw} onChange={(e) => {
+            setPw(e.target.value);
+            setFieldErrors((f) => ({ ...f, pw: undefined }));
+          }} autoComplete="new-password" autoFocus error={fieldErrors.pw} />
         <AuthPassword
           label="Type it again"
           value={confirm}
-          onChange={(e) => setConfirm(e.target.value)}
+          onChange={(e) => {
+            setConfirm(e.target.value);
+            setFieldErrors((f) => ({ ...f, confirm: undefined }));
+          }}
           autoComplete="new-password"
           error={fieldErrors.confirm}
           note={confirm && confirm === pw ? <MatchNote /> : undefined}

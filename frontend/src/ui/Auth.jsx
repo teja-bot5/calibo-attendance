@@ -7,7 +7,8 @@ import Box from "@mui/material/Box";
 import ButtonBase from "@mui/material/ButtonBase";
 import InputBase from "@mui/material/InputBase";
 import Typography from "@mui/material/Typography";
-import { ArrowRight, Check, ChevronLeft } from "lucide-react";
+import CircularProgress from "@mui/material/CircularProgress";
+import { Check, ChevronLeft } from "lucide-react";
 import fluidDesk from "../assets/fluid-desk.jpg";
 import fluidPhone from "../assets/fluid-phone.jpg";
 import logoW from "../assets/logo-lockup-w.png";
@@ -15,11 +16,12 @@ import { AUTH_FONT } from "../theme";
 import { Icon } from "./bits";
 
 // Split (card left, form right) from 1024px, and on any landscape screen 600px+ wide.
-const BRAND_LINE = "Every class day.\nIn one place.";
+// The one small factual line on the green card (no slogan).
+const BRAND_LINE = "Calibo AI Academy · Attendance & Leave";
 const SPLIT = "@media (min-width:1024px), (min-width:600px) and (orientation: landscape)";
 
 /**
- * headline: the words on the green card ("Every class day.\nIn one place.").
+ * headline: the big words on the green card on phone ("Reset your\npassword"); none → the factual line.
  * title/sub: the form's heading. Shown beside the card when split; on phone the card's headline carries it
  *   (the h1 stays for screen readers) unless `phoneTitle`, which shows it under the card (sign in).
  * back: a path → a translucent back circle on the card.
@@ -33,6 +35,7 @@ export function AuthFrame({ headline, title, sub, back, children, docTitle, topL
   return (
     <Box
       sx={{
+        position: "relative",
         fontFamily: AUTH_FONT,
         bgcolor: "authGround",
         minHeight: "100dvh",
@@ -43,6 +46,24 @@ export function AuthFrame({ headline, title, sub, back, children, docTitle, topL
         [SPLIT]: { display: "grid", gridTemplateColumns: "minmax(300px, 50%) minmax(0, 1fr)", gap: 0 },
       }}
     >
+      {/* "Need help?" comes first in the tab order and shows at every width. */}
+      {topLink && (
+        <Box
+          sx={{
+            position: "absolute",
+            zIndex: 2,
+            right: 22,
+            top: "calc(max(10px, env(safe-area-inset-top)) + 44px)",
+            "& a": { color: "paper", bgcolor: "onImage", borderRadius: 999, px: 3.5, minHeight: 40, textDecoration: "none", fontSize: 14, "&:hover": { color: "paper", bgcolor: "rgba(255,255,255,.28)" } },
+            "@media (min-width:600px) and (orientation: portrait)": { top: 48, right: "max(36px, calc((100% - 680px) / 2 + 16px))" },
+            [SPLIT]: { right: 52, top: 35, "& a": { color: "authMuted", bgcolor: "transparent", px: 1, minHeight: 44, "&:hover": { color: "ink", bgcolor: "transparent" } } },
+          }}
+        >
+          <AuthLink to={topLink.to} plain>
+            {topLink.label}
+          </AuthLink>
+        </Box>
+      )}
       <Box
         component="section"
         aria-label="Calibo AI Academy"
@@ -95,43 +116,54 @@ export function AuthFrame({ headline, title, sub, back, children, docTitle, topL
           alt="Calibo AI Academy"
           sx={{
             position: "absolute",
-            height: 28,
+            height: 33,
+            width: "auto",
             opacity: 0.9,
-            top: { xs: 60, sm: 32 },
+            top: { xs: 58, sm: 30 },
             ...(back ? { right: 22 } : { left: 22 }),
-            [SPLIT]: { height: 30, top: 44, left: 48, right: "auto" },
+            // Desktop: with Back shown the logo sits to its right, so Back is never covered.
+            [SPLIT]: { height: 35, top: back ? 38 : 42, left: back ? 96 : 48, right: "auto" },
           }}
         />
+        {headline && (
+          <Typography
+            component="p"
+            aria-hidden={Boolean(title)}
+            sx={{
+              position: "absolute",
+              left: 22,
+              right: 20,
+              bottom: 28,
+              fontWeight: 500,
+              fontSize: "clamp(34px, 10.8vw, 42px)",
+              lineHeight: 1,
+              letterSpacing: "-0.045em",
+              whiteSpace: "pre-line",
+              textWrap: "balance",
+              [SPLIT]: { display: "none" },
+            }}
+          >
+            {headline}
+          </Typography>
+        )}
         <Typography
           component="p"
-          aria-hidden={Boolean(title)}
           sx={{
             position: "absolute",
             left: 22,
-            right: 20,
-            bottom: 28,
-            fontWeight: 500,
-            fontSize: "clamp(34px, 10.8vw, 42px)",
-            lineHeight: 1,
-            letterSpacing: "-0.045em",
-            whiteSpace: "pre-line",
-            textWrap: "balance",
-            [SPLIT]: { left: 48, bottom: 48, right: 40, fontSize: "clamp(40px, 4.7vw, 88px)", lineHeight: 0.98, letterSpacing: "-0.05em" },
+            bottom: 22,
+            fontSize: 13,
+            fontWeight: 400,
+            color: "rgba(255,255,255,.7)",
+            display: headline ? "none" : "block",
+            [SPLIT]: { display: "block", left: 48, bottom: 40, fontSize: 14 },
           }}
         >
-          <Box component="span" sx={{ [SPLIT]: { display: "none" } }}>{headline}</Box>
-          <Box component="span" sx={{ display: "none", [SPLIT]: { display: "inline" } }}>{BRAND_LINE}</Box>
+          {BRAND_LINE}
         </Typography>
       </Box>
 
       <Box sx={{ position: "relative", [SPLIT]: { display: "grid", placeItems: "center", pt: 16, pb: 10, px: 6, minHeight: "100dvh", minWidth: 0 } }}>
-        {topLink && (
-          <Box sx={{ display: "none", "@media (min-width:1024px) and (min-height:600px)": { display: "block", position: "absolute", right: 52, top: 35 } }}>
-            <AuthLink to={topLink.to} plain>
-              {topLink.label}
-            </AuthLink>
-          </Box>
-        )}
         <Box
           component="main"
           sx={{
@@ -175,14 +207,14 @@ const labelSx = { fontSize: 13, lineHeight: "19px", color: "authMuted", mb: "8px
 
 const visuallyHidden = { position: "absolute", width: "1px", height: "1px", m: "-1px", p: 0, border: 0, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" };
 
-/** A pill field: label above on desktop (hidden on phone, where the placeholder carries it). */
-export function AuthField({ label, error, end, showLabel, id: idProp, ...input }) {
+/** A pill field with its label above it at every width. */
+export function AuthField({ label, error, end, showLabel = true, id: idProp, ...input }) {
   const auto = useId();
   const id = idProp || auto;
   const errId = `${id}-err`;
   return (
     <Box sx={{ mb: 3, [SPLIT]: { mb: "16px" } }}>
-      <Box component="label" htmlFor={id} sx={showLabel ? { ...labelSx, display: "block" } : { ...visuallyHidden, [SPLIT]: { position: "static", width: "auto", height: "auto", m: 0, clip: "auto", whiteSpace: "normal", display: "block", ...labelSx } }}>
+      <Box component="label" htmlFor={id} sx={showLabel ? { ...labelSx, display: "block" } : visuallyHidden}>
         {label}
       </Box>
       <Box
@@ -241,19 +273,24 @@ export function AuthPassword({ label = "Password", note, ...rest }) {
   );
 }
 
-/** The "go" pill: ink, 58 high, a white circle with an arrow inside on the left. */
-export function GoButton({ children, busy, type = "submit", onClick, href, sx }) {
+/**
+ * The form's main button: a plain full-width ink button with centred text (a click, nothing to swipe).
+ * busy → a small spinner and the busy label; disabled → greyed. `to` = an in-app link, `href` = mailto: etc.
+ */
+export function GoButton({ children, busy, disabled, type = "submit", onClick, href, to, sx }) {
+  const link = to ? { component: RouterLink, to } : href ? { component: "a", href } : {};
   return (
     <ButtonBase
-      type={href ? undefined : type}
+      type={href || to ? undefined : type}
       onClick={onClick}
-      disabled={busy}
-      {...(href ? { component: "a", href } : {})}
+      disabled={busy || disabled}
+      aria-busy={busy || undefined}
+      {...link}
       sx={[
         (t) => ({
           position: "relative",
           width: "100%",
-          height: 58,
+          height: 54,
           mt: 1,
           [SPLIT]: { mt: "1px" },
           borderRadius: 999,
@@ -261,17 +298,18 @@ export function GoButton({ children, busy, type = "submit", onClick, href, sx })
           color: "paper",
           fontSize: 16,
           fontWeight: 500,
-          px: 16,
-          "&.Mui-disabled": { opacity: 0.7, color: "paper" },
+          px: 6,
+          gap: 2.5,
+          justifyContent: "center",
+          "&:hover": { bgcolor: "inkHover" },
+          "&.Mui-disabled": { bgcolor: busy ? "inkHover" : "darkDisabled", color: busy ? "paper" : "railIcon" },
           "&:focus-visible": { outline: `2px solid ${t.colors.ink}`, outlineOffset: 3 },
           "@media (prefers-reduced-motion: no-preference)": { transition: "transform 120ms", "&:active": { transform: "scale(.98)" } },
         }),
         ...(Array.isArray(sx) ? sx : [sx]),
       ]}
     >
-      <Box component="i" aria-hidden sx={{ position: "absolute", left: 6, top: 6, width: 46, height: 46, borderRadius: "50%", bgcolor: "paper", color: "ink", display: "grid", placeItems: "center" }}>
-        <Icon as={ArrowRight} size={18} stroke={2} />
-      </Box>
+      {busy && <CircularProgress size={18} thickness={5} sx={{ color: "paper" }} aria-hidden />}
       {children}
     </ButtonBase>
   );

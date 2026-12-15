@@ -53,7 +53,6 @@ export default function Login() {
   return (
     <AuthFrame
       phoneTitle
-      headline={"Every class day.\nIn one place."}
       title="Welcome back"
       docTitle="Sign in"
       sub={notice || "Use the email or username the academy gave you."}
@@ -63,14 +62,22 @@ export default function Login() {
         <AuthField
           label="Email or username"
           value={loginId}
-          onChange={(e) => setLoginId(e.target.value)}
+          onChange={(e) => {
+            setLoginId(e.target.value);
+            setFieldErrors((f) => ({ ...f, login: undefined }));
+          }}
           autoComplete="username"
           autoCapitalize="none"
           spellCheck={false}
           autoFocus
           error={fieldErrors.login}
         />
-        <AuthPassword value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" error={fieldErrors.password} />
+        <AuthPassword
+          value={password}
+          onChange={(e) => {
+            setPassword(e.target.value);
+            setFieldErrors((f) => ({ ...f, password: undefined }));
+          }} autoComplete="current-password" error={fieldErrors.password} />
         <AuthError>{error}</AuthError>
         <GoButton busy={busy}>
           {busy ? "Signing in…" : "Sign in"}
