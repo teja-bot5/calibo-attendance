@@ -34,9 +34,9 @@ export const colors = {
   skyBtn: "#BFE0FF",
   shadowCard: "#EAEAE7", // the strip under the dark card
   lineArt: "#5A5A57", // line-art rectangles on the dark card
-  here: "#2E9E5B", // status text: Here, Approved, Done, Active
+  here: "#2E9E5B", // status text: Present, Approved, Done, Active (token name kept)
   lateText: "#C27A12", // Late · 9:41, Waiting, Not marked
-  awayText: "#8A8A86", // Away, Locked, Closed
+  awayText: "#8A8A86", // Absent, Locked, Closed (token name kept)
   lateMark: "#D98A1C",
   leaveMark: "#7B6FD0",
   warnBorder: "#E8693B",

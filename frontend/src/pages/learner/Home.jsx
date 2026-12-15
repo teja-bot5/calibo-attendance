@@ -15,6 +15,7 @@ import { EmptyLine, EmptyState, ErrorState, ScreenSkeleton, TableSkeleton } from
 import { useApi } from "../../lib/useApi";
 import { api } from "../../lib/api";
 import { addDays, clockLabel, monthLabel, nice, parseIso, shiftMonth } from "../../lib/dates";
+import StatusLegend from "../../ui/StatusLegend";
 import { DayOffCard } from "./shared";
 
 const RANGES = [
@@ -182,10 +183,10 @@ export default function LearnerHome() {
   const sessions = useApi(batch ? "/api/sessions" : null, today ? { start: today, end: addDays(today, 34) } : undefined);
 
   const week = useMemo(() => {
-    if (!d?.recent) return { here: [], late: [] };
+    if (!d?.recent) return { present: [], late: [] };
     const mon = mondayOf(today);
     const days = d.recent.filter((r) => r.date >= mon && r.date <= today);
-    return { here: days.filter((r) => r.status === "PRESENT"), late: days.filter((r) => r.status === "LATE") };
+    return { present: days.filter((r) => r.status === "PRESENT"), late: days.filter((r) => r.status === "LATE") };
   }, [d, today]);
 
   const upcoming = useMemo(
@@ -261,9 +262,9 @@ export default function LearnerHome() {
       <PastelRow label="This week" height={{ xs: 150, sm: 170 }} sx={{ "@container (min-width: 840px)": { height: 236 } }}>
         <PastelCard
           fill="mint"
-          value={week.here.length}
-          word={week.here.length === 1 ? "day" : "days"}
-          sub={week.here.length ? `Present · ${week.here.map((r) => short(r.date)).join(", ")}` : "No days marked present yet"}
+          value={week.present.length}
+          word={week.present.length === 1 ? "day" : "days"}
+          sub={week.present.length ? `Present · ${week.present.map((r) => short(r.date)).join(", ")}` : "No days marked present yet"}
           mark="present"
           note="this week"
           to="/learner/calendar"
@@ -290,6 +291,7 @@ export default function LearnerHome() {
           toLabel="Open your leave"
         />
       </PastelRow>
+      <StatusLegend sx={{ mt: 3 }} />
     </Box>
   );
 
@@ -309,7 +311,7 @@ export default function LearnerHome() {
           <Panel>
             <Typography sx={{ fontSize: 16, fontWeight: 700 }}>Nothing posted yet</Typography>
             <Typography variant="body2" sx={{ mt: 1, color: "muted2" }}>
-              Your trainer posts each class here with its topics. Classes are usually Mon, Wed and Fri, {clockLabel(batch.class_start_time)}.
+              Your trainer posts each class here with its topics. Classes start at {clockLabel(batch.class_start_time)}.
             </Typography>
           </Panel>
         )}

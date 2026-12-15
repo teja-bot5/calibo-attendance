@@ -15,6 +15,7 @@ import PageHeader from "../../ui/PageHeader";
 import DataTable from "../../ui/DataTable";
 import Sheet from "../../ui/Sheet";
 import PhaseMark from "../../ui/PhaseMark";
+import StatusLegend from "../../ui/StatusLegend";
 import { LockedTag } from "../../ui/Cards";
 import { Segmented, SegTabs } from "../../ui/Controls";
 import { DatePill, DropdownPill, Icon, Initials, Pill, SectionHead, StatusText, Tag } from "../../ui/bits";
@@ -353,14 +354,7 @@ function ByMonth({ rep, q, onPickDate }) {
           ))}
         </Box>
       </Box>
-      <Box sx={{ display: "flex", gap: 4, flexWrap: "wrap", mt: 3, fontSize: 12, color: "muted2" }}>
-        {[["present", "Present"], ["late", "Late"], ["absent", "Absent"], ["leave", "On leave"], ["waiting", "Not marked"]].map(([k, w]) => (
-          <Box key={k} component="span" sx={{ display: "inline-flex", alignItems: "center", gap: 1.25 }}>
-            <PhaseMark kind={k} size={14} />
-            {w}
-          </Box>
-        ))}
-      </Box>
+      <StatusLegend unmarked sx={{ mt: 3 }} />
     </>
   );
 }
