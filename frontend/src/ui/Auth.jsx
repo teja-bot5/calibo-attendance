@@ -20,10 +20,11 @@ const SPLIT = "@media (min-width:1024px), (min-width:600px) and (orientation: la
 
 /**
  * headline: the words on the green card ("Every class day.\nIn one place.").
- * title/sub: the form's heading (shown beside the card when split; the card carries it on phone when `titleOnCard`).
+ * title/sub: the form's heading. Shown beside the card when split; on phone the card's headline carries it
+ *   (the h1 stays for screen readers) unless `phoneTitle`, which shows it under the card (sign in).
  * back: a path → a translucent back circle on the card.
  */
-export function AuthFrame({ headline, title, sub, back, tall, children, docTitle, topLink, phoneSub = true }) {
+export function AuthFrame({ headline, title, sub, back, children, docTitle, topLink, phoneTitle, phoneSub = true }) {
   const navigate = useNavigate();
   useEffect(() => {
     document.title = `${docTitle || title || "Sign in"} · Calibo Attendance`;
@@ -39,7 +40,7 @@ export function AuthFrame({ headline, title, sub, back, tall, children, docTitle
         display: "flow-root",
         overflowX: "clip",
         "& *": { fontFamily: "inherit" },
-        [SPLIT]: { display: "grid", gridTemplateColumns: "minmax(300px, 48.6%) minmax(0, 1fr)", gap: 0 },
+        [SPLIT]: { display: "grid", gridTemplateColumns: "minmax(300px, 50%) minmax(0, 1fr)", gap: 0 },
       }}
     >
       <Box
@@ -50,17 +51,23 @@ export function AuthFrame({ headline, title, sub, back, tall, children, docTitle
           overflow: "hidden",
           color: "paper",
           bgcolor: "authGreen",
-          backgroundImage: `url(${fluidPhone})`,
-          backgroundPosition: "50% 0",
-          backgroundSize: "cover",
+          // The fluid image sits on a layer of its own so the filter deepens the green without touching the logo or type.
+          "&::before": {
+            content: '""',
+            position: "absolute",
+            inset: 0,
+            backgroundImage: `url(${fluidPhone})`,
+            backgroundPosition: "50% 0",
+            backgroundSize: "cover",
+            filter: "saturate(1.15) contrast(1.05) brightness(.95)",
+          },
           mx: "10px",
           mt: "max(10px, env(safe-area-inset-top))",
           borderRadius: "36px 36px 32px 32px",
-          height: tall ? "clamp(300px, 63dvh, 530px)" : "clamp(240px, 40dvh, 330px)",
+          height: "clamp(220px, 40dvh, 360px)",
           "@media (min-width:600px) and (orientation: portrait)": { maxWidth: 680, mx: "auto", mt: 5, width: "calc(100% - 48px)" },
           [SPLIT]: {
-            backgroundImage: `url(${fluidDesk})`,
-            backgroundPosition: "30% 10%",
+            "&::before": { backgroundImage: `url(${fluidDesk})`, backgroundPosition: "30% 10%" },
             position: "sticky",
             top: 20,
             m: "20px",
@@ -88,10 +95,11 @@ export function AuthFrame({ headline, title, sub, back, tall, children, docTitle
           alt="Calibo AI Academy"
           sx={{
             position: "absolute",
-            height: 26,
+            height: 28,
+            opacity: 0.9,
             top: { xs: 60, sm: 32 },
             ...(back ? { right: 22 } : { left: 22 }),
-            [SPLIT]: { top: 44, left: 48, right: "auto" },
+            [SPLIT]: { height: 30, top: 44, left: 48, right: "auto" },
           }}
         />
         <Typography
@@ -116,9 +124,9 @@ export function AuthFrame({ headline, title, sub, back, tall, children, docTitle
         </Typography>
       </Box>
 
-      <Box sx={{ position: "relative", [SPLIT]: { display: "grid", placeItems: "center", py: 10, px: 6, minHeight: "100dvh", minWidth: 0 } }}>
+      <Box sx={{ position: "relative", [SPLIT]: { display: "grid", placeItems: "center", pt: 16, pb: 10, px: 6, minHeight: "100dvh", minWidth: 0 } }}>
         {topLink && (
-          <Box sx={{ display: "none", "@media (min-width:1024px) and (min-height:600px)": { display: "block", position: "absolute", right: 56, top: 40 } }}>
+          <Box sx={{ display: "none", "@media (min-width:1024px) and (min-height:600px)": { display: "block", position: "absolute", right: 52, top: 35 } }}>
             <AuthLink to={topLink.to} plain>
               {topLink.label}
             </AuthLink>
@@ -136,19 +144,24 @@ export function AuthFrame({ headline, title, sub, back, tall, children, docTitle
           }}
         >
           {title && (
-            <Box sx={{ display: "none", [SPLIT]: { display: "block", mb: 8 } }}>
-              <Typography component="h1" sx={{ fontWeight: 400, fontSize: "clamp(32px, 2.9vw, 42px)", letterSpacing: "-0.035em", lineHeight: 1.1 }}>
+            <Box sx={{ display: "none", [SPLIT]: { display: "block", mb: "33px" } }}>
+              <Typography component="h1" sx={{ fontWeight: 400, fontSize: "clamp(32px, 2.78vw, 40px)", letterSpacing: "-0.035em", lineHeight: 1.1 }}>
                 {title}
               </Typography>
-              {sub && <Typography sx={{ mt: 2.5, fontSize: 15, color: "authMuted", textWrap: "pretty" }}>{sub}</Typography>}
+              {sub && <Typography sx={{ mt: "16px", fontSize: 15, color: "authMuted", textWrap: "pretty" }}>{sub}</Typography>}
             </Box>
           )}
           {title && (
             <Box sx={{ [SPLIT]: { display: "none" } }}>
-              <Typography component="h1" sx={visuallyHidden}>
+              <Typography
+                component="h1"
+                sx={phoneTitle ? { fontWeight: 400, fontSize: 30, letterSpacing: "-0.035em", lineHeight: 1.1, mx: 1, mb: sub && phoneSub ? 1.5 : 5 } : visuallyHidden}
+              >
                 {title}
               </Typography>
-              {sub && phoneSub && <Typography sx={{ fontSize: 15, color: "authMuted", mb: 5, mx: 1, lineHeight: 1.45, textWrap: "pretty" }}>{sub}</Typography>}
+              {sub && phoneSub && (
+                <Typography sx={{ fontSize: phoneTitle ? 14 : 15, color: "authMuted", mb: 5, mx: 1, lineHeight: 1.45, textWrap: "pretty" }}>{sub}</Typography>
+              )}
             </Box>
           )}
           {children}
@@ -158,6 +171,8 @@ export function AuthFrame({ headline, title, sub, back, tall, children, docTitle
   );
 }
 
+const labelSx = { fontSize: 13, lineHeight: "19px", color: "authMuted", mb: "8px", ml: 1.5 };
+
 const visuallyHidden = { position: "absolute", width: "1px", height: "1px", m: "-1px", p: 0, border: 0, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" };
 
 /** A pill field: label above on desktop (hidden on phone, where the placeholder carries it). */
@@ -166,13 +181,13 @@ export function AuthField({ label, error, end, showLabel, id: idProp, ...input }
   const id = idProp || auto;
   const errId = `${id}-err`;
   return (
-    <Box sx={{ mb: 4 }}>
-      <Box component="label" htmlFor={id} sx={showLabel ? { display: "block", fontSize: 13, color: "authMuted", mb: 2, ml: 1.5 } : { ...visuallyHidden, [SPLIT]: { position: "static", width: "auto", height: "auto", clip: "auto", display: "block", fontSize: 13, color: "authMuted", mb: 2, ml: 1.5 } }}>
+    <Box sx={{ mb: 3, [SPLIT]: { mb: "16px" } }}>
+      <Box component="label" htmlFor={id} sx={showLabel ? { ...labelSx, display: "block" } : { ...visuallyHidden, [SPLIT]: { position: "static", width: "auto", height: "auto", m: 0, clip: "auto", whiteSpace: "normal", display: "block", ...labelSx } }}>
         {label}
       </Box>
       <Box
         sx={(t) => ({
-          height: 54,
+          height: 52,
           borderRadius: 999,
           bgcolor: "paper",
           border: `1px solid ${error ? t.colors.warnBorder : t.colors.authField}`,
@@ -239,6 +254,8 @@ export function GoButton({ children, busy, type = "submit", onClick, href, sx })
           position: "relative",
           width: "100%",
           height: 58,
+          mt: 1,
+          [SPLIT]: { mt: "1px" },
           borderRadius: 999,
           bgcolor: "ink",
           color: "paper",
@@ -253,7 +270,7 @@ export function GoButton({ children, busy, type = "submit", onClick, href, sx })
       ]}
     >
       <Box component="i" aria-hidden sx={{ position: "absolute", left: 6, top: 6, width: 46, height: 46, borderRadius: "50%", bgcolor: "paper", color: "ink", display: "grid", placeItems: "center" }}>
-        <Icon as={ArrowRight} size={20} />
+        <Icon as={ArrowRight} size={18} stroke={2} />
       </Box>
       {children}
     </ButtonBase>
@@ -283,7 +300,7 @@ export function AuthLink({ to, onClick, children, plain }) {
 }
 
 export function AuthLinks({ children }) {
-  return <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", mt: 3, fontSize: 14, color: "authMuted", textAlign: "center" }}>{children}</Box>;
+  return <Box sx={{ display: "flex", flexDirection: "column", alignItems: "center", mt: "7px", fontSize: 14, color: "authMuted", textAlign: "center" }}>{children}</Box>;
 }
 
 export function AuthError({ children }) {
