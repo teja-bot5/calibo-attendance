@@ -16,6 +16,8 @@ from sqlalchemy.orm import Session, joinedload
 from app.core.security import hash_password
 from app.models import (
     Attendance,
+    AttendanceAudit,
+    AuditSource,
     Batch,
     BatchStatus,
     Learner,
@@ -70,8 +72,9 @@ def _new_user(db: Session, data, role: Role, password: str) -> User:
 CLEARABLE = frozenset({"mobile"})
 
 
-def update_user(db: Session, user: User, data) -> User:
-    changes = {k: v for k, v in data.model_dump(exclude_unset=True).items() if v is not None or k in CLEARABLE}
+def update_user(db: Session, user: User, data, *, exclude: frozenset[str] = frozenset()) -> User:
+    changes = {k: v for k, v in data.model_dump(exclude_unset=True, exclude=set(exclude)).items()
+               if v is not None or k in CLEARABLE}
     if "email" in changes:
         changes["email"] = str(changes["email"]).strip().lower()
         if _email_taken(db, changes["email"], user.id):
@@ -192,6 +195,50 @@ def list_learners(db: Session, *, batch_id: int | None, active: bool | None, q: 
 
 def _default_start(batch: Batch) -> date:
     return max(academy_today(), batch.start_date)
+
+
+def set_joining_date(db: Session, admin: User, lr: Learner, new: date) -> None:
+    """Move a learner's joining date and the start of their current batch link with it.
+    Refused (422) if it is in the future, outside the batch dates, overlaps their previous batch, or
+    would leave attendance marks / live leave before the new start. One audit row records the change.
+    Caller commits (so a failing profile edit in the same request saves nothing)."""
+    if new > academy_today():
+        raise Invalid("The joining date can't be in the future")
+    link = current_link(db, lr.id)
+    if link is None:
+        raise Invalid("This learner isn't in a batch. Assign them to a batch with a start date instead.")
+    batch = get_batch(db, link.batch_id)
+    if new > batch.end_date:
+        raise Invalid(f"The joining date can't be after the batch ends ({batch.end_date:%d %b %Y})")
+    if new < batch.start_date:
+        raise Invalid(f"The joining date can't be before the batch starts ({batch.start_date:%d %b %Y})")
+    if new == lr.joining_date and new == link.start_date:
+        return
+    last = db.scalar(select(func.max(LearnerBatch.end_date)).where(
+        LearnerBatch.learner_id == lr.id, LearnerBatch.id != link.id))
+    if last and new <= last:
+        raise Invalid(f"The joining date must be after their previous batch ended ({last:%d %b %Y})")
+    if new > link.start_date:
+        marks = db.scalar(select(func.count(Attendance.id)).where(
+            Attendance.learner_id == lr.id, Attendance.batch_id == link.batch_id, Attendance.date < new))
+        if marks:
+            raise Invalid(f"They have {marks} attendance mark(s) before {new:%d %b %Y}. "
+                          "Pick an earlier joining date.", details={"marks": marks})
+        leaves = db.scalar(select(func.count(LeaveApplication.id)).where(
+            LeaveApplication.learner_id == lr.id, LeaveApplication.batch_id == link.batch_id,
+            LeaveApplication.status.in_([LeaveStatus.PENDING, LeaveStatus.APPROVED]),
+            LeaveApplication.from_date < new))
+        if leaves:
+            raise Invalid(f"They have {leaves} pending or approved leave(s) before {new:%d %b %Y}. "
+                          "Pick an earlier joining date.", details={"leaves": leaves})
+    db.add(AttendanceAudit(
+        learner_id=lr.id, batch_id=link.batch_id, date=new, old_status=None, new_status=None,
+        source=AuditSource.JOINING_DATE, changed_by=admin.id,
+        reason=f"Joining date changed from {lr.joining_date:%d %b %Y} to {new:%d %b %Y} "
+               f"(start in {batch.name} was {link.start_date:%d %b %Y})",
+    ))
+    lr.joining_date = new
+    link.start_date = new
 
 
 def _check_joinable(batch: Batch, start: date) -> None:

@@ -53,6 +53,7 @@ class AuditSource(str, enum.Enum):
     TRAINER_EDIT = "TRAINER_EDIT"      # trainer changed a mark inside the correction window
     ADMIN_CORRECTION = "ADMIN_CORRECTION"
     LEAVE_SYNC = "LEAVE_SYNC"          # system changed it because a leave was approved/cancelled
+    JOINING_DATE = "JOINING_DATE"      # admin moved a learner's joining date (no status change; see reason)
 
 
 class DayKind(str, enum.Enum):
