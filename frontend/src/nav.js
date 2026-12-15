@@ -6,6 +6,7 @@
 import {
   BarChart3,
   Calendar,
+  CalendarClock,
   Check,
   CircleUserRound,
   ClipboardCheck,
@@ -32,6 +33,7 @@ export const NAV = {
   trainer: [
     { path: "", label: "Overview", icon: LayoutGrid, rail: true, tab: true },
     { path: "roll-call", label: "Roll call", icon: Calendar, rail: true, tab: true },
+    { path: "sessions", label: "Sessions", icon: CalendarClock, rail: true },
     { path: "leaves", label: "Approvals", icon: Check, rail: true, tab: true },
     { path: "reports", label: "Reports", icon: BarChart3, rail: true },
     { path: "profile", label: "Profile", icon: UserRound, rail: true, tab: true },
@@ -43,6 +45,7 @@ export const NAV = {
   admin: [
     { path: "", label: "Today", icon: LayoutGrid, rail: true, tab: true },
     { path: "batches", label: "Batches", icon: Layers, rail: true },
+    { path: "sessions", label: "Sessions", icon: CalendarClock, rail: true },
     { path: "learners", label: "Learners", icon: Users, rail: true },
     { path: "trainers", label: "Trainers", icon: CircleUserRound, rail: true },
     { path: "holidays", label: "Holidays & class days", icon: Calendar, rail: true, tab: true, tabLabel: "Calendar" },
