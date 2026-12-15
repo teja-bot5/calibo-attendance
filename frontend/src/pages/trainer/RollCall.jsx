@@ -13,6 +13,7 @@ import PageHeader, { shortName } from "../../ui/PageHeader";
 import DataTable from "../../ui/DataTable";
 import Sheet from "../../ui/Sheet";
 import PhaseMark from "../../ui/PhaseMark";
+import StatusLegend from "../../ui/StatusLegend";
 import { Banner, LockedTag } from "../../ui/Cards";
 import { Segmented, SubmitBar } from "../../ui/Controls";
 import { DatePill, DropdownPill, Initials, Pill, SectionHead, StatusText } from "../../ui/bits";
@@ -334,6 +335,7 @@ function Register({ batchId, date }) {
         ]}
         empty={<Typography variant="body2" sx={{ py: 4 }}>No one matches “{q}”.</Typography>}
       />
+      <StatusLegend sx={{ mt: 4 }} />
     </Box>
   );
 
