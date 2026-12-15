@@ -29,7 +29,7 @@ export const NAV = {
     { path: "calendar", label: "Calendar", icon: Calendar, rail: true, tab: true, group: "My attendance" },
     { path: "leaves", label: "Leave", icon: Leaf, rail: true, tab: true },
     { path: "profile", label: "Profile", icon: UserRound, rail: true, tab: true, group: "Account" },
-    { path: "notifications", label: "Notifications", parent: "" },
+    { path: "notifications", label: "Notifications", parent: null },
   ],
   trainer: [
     { path: "", label: "Overview", icon: LayoutGrid, rail: true, tab: true },
@@ -41,7 +41,7 @@ export const NAV = {
     { path: "history", label: "History", parent: "roll-call" },
     { path: "batches", label: "My batches", parent: "" },
     { path: "requests", label: "Requests to admin", parent: "profile" },
-    { path: "notifications", label: "Notifications", parent: "" },
+    { path: "notifications", label: "Notifications", parent: null },
   ],
   // Admin rail = the mockup: Today · ACADEMY · DAILY WORK. Phone tabs: Today, Calendar, Leaves, More.
   admin: [
@@ -59,7 +59,7 @@ export const NAV = {
     // Phone only: the 4th tab opens a menu with every admin page; Profile is one row in it.
     { path: "more", label: "More", icon: Menu, tab: 4, more: true },
     { path: "profile", label: "Profile", icon: UserRound, parent: "more" },
-    { path: "notifications", label: "Notifications", parent: "" },
+    { path: "notifications", label: "Notifications", parent: null },
   ],
 };
 

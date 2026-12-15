@@ -40,8 +40,13 @@ function Row({ n, onOpen }) {
         <IconSquare icon={iconFor(n)} size={38} tone="ink" />
         <Box sx={{ flex: 1, minWidth: 0 }}>
           <Typography sx={{ fontSize: 15, fontWeight: n.is_read ? 500 : 700, overflowWrap: "anywhere" }}>{n.title}</Typography>
-          <Typography variant="caption" component="p" sx={{ overflowWrap: "anywhere" }}>
-            {[n.body, when].filter(Boolean).join(" · ")}
+          {n.body && (
+            <Typography variant="body2" component="p" sx={{ fontSize: 14, color: "muted2", mt: 0.25, overflowWrap: "anywhere" }}>
+              {n.body}
+            </Typography>
+          )}
+          <Typography variant="caption" component="p" sx={{ mt: 0.25 }}>
+            {when}
           </Typography>
         </Box>
         {!n.is_read && <Box component="span" role="img" aria-label="Unread" sx={{ width: 8, height: 8, borderRadius: "50%", bgcolor: "warnBorder", flex: "none" }} />}
