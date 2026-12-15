@@ -57,7 +57,7 @@ export function PastelCard({ fill = "mint", value, word, sub, mark, note, to, to
 }
 
 /**
- * A row of pastel cards. Phone: horizontal scroll, ~2.25 cards in view (136–168px) so the next one peeks.
+ * A row of pastel cards. Phone: a 2-column grid (an odd last card spans both columns).
  * Hybrid: up to 200px cards in a row. Desk: equal 1fr columns at the given height.
  */
 export function PastelRow({ children, height = { xs: 150, lg: 236 }, label, sx }) {
@@ -71,19 +71,12 @@ export function PastelRow({ children, height = { xs: 150, lg: 236 }, label, sx }
           gap: { xs: 2.5, lg: 3.5 },
           height,
           "& > *": { minWidth: 0 },
+          // Phone: a 2-column grid (nothing cut at the edge); an odd last card takes the full row.
           [t.breakpoints.down("sm")]: {
-            gridAutoFlow: "column",
-            // about 2.25 cards in view so the next one always peeks (136px at 360, ~168px at 430)
-            gridAutoColumns: `clamp(136px, calc((100vw - ${2 * t.frame.edgePhone}px) / 2.25), 168px)`,
-            overflowX: "auto",
-            scrollSnapType: "x mandatory",
-            scrollPaddingInline: `${t.frame.edgePhone}px`,
-            mx: `-${t.frame.edgePhone}px`,
-            px: `${t.frame.edgePhone}px`,
-            scrollbarWidth: "none",
-            "&::-webkit-scrollbar": { display: "none" },
-            overscrollBehaviorX: "contain",
-            "& > *": { scrollSnapAlign: "start" },
+            height: "auto",
+            gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+            "& > :last-of-type:nth-of-type(odd)": { gridColumn: "1 / -1" },
+            "& > :last-of-type:nth-of-type(odd) > *": { minHeight: 120 },
           },
           [t.breakpoints.up("sm")]: { gridAutoFlow: "column", gridAutoColumns: "minmax(0, 1fr)" },
         }),
@@ -103,9 +96,9 @@ export function PastelRow({ children, height = { xs: 150, lg: 236 }, label, sx }
  * The one dark action card (DESIGN.md §4.5): a bold headline with one word in an outlined pill
  * (not rotated: no tilt anywhere), line-art rectangles in the corner, one sky button, and the lighter
  * "shadow card" strip under it. Only for a real next action.
- * headline: [before, pillWord, after] or a node. action: {label, to | onClick, disabled}.
+ * headline: [before, pillWord, after] or a node. meta: one short line under it. action: {label, to | onClick, disabled}.
  */
-export function DarkActionCard({ headline, body, action, minHeight, compact, sx }) {
+export function DarkActionCard({ headline, body, meta, action, minHeight, compact, sx }) {
   const [before, word, after] = Array.isArray(headline) ? headline : [headline];
   return (
     <Box sx={[{ position: "relative", pb: compact ? 0 : 1.5 }, ...(Array.isArray(sx) ? sx : [sx])]}>
@@ -148,11 +141,17 @@ export function DarkActionCard({ headline, body, action, minHeight, compact, sx 
               {" "}
               <Box component="span" sx={{ display: "inline-block", border: "1.5px solid", borderColor: "paper", borderRadius: 999, px: 3, lineHeight: 1.2 }}>
                 {word}
-              </Box>{" "}
+              </Box>
+              {after && !/^[,.]/.test(after) ? " " : ""}
             </>
           )}
           {after}
         </Typography>
+        {meta && (
+          <Typography sx={{ position: "relative", color: "onDark", fontSize: 13, mt: 2 }}>
+            {meta}
+          </Typography>
+        )}
         {body && (
           <Typography sx={{ position: "relative", color: "onDark", fontSize: 13, lineHeight: 1.5, mt: 3, maxWidth: 300 }}>
             {body}

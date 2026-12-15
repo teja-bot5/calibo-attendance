@@ -1,6 +1,7 @@
 // Trainer · Overview (V5TTodayDesk, V5TToday*). "Which batch now, and what needs me?"
-// The attendance hero (all my batches this month, combined on the server; bars per batch), my batches
-// today (done / due / no class), the leave requests waiting (Approve / Decline), and the dark card for
+// The attendance hero (all my batches this month, combined on the server; the one line chart: class
+// days this month when the API sends them, months for 3M/6M/ALL), my batches today with each batch's
+// % this month, today's totals, the leave requests waiting (Approve / Reject), and the dark card for
 // the next roll call. Every % is from the API (attendance_calc).
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -13,8 +14,11 @@ import { DropdownPill, KeepWords, Pill, SectionHead, StatusText } from "../../ui
 import { EmptyLine, ErrorState, ScreenSkeleton } from "../../ui/States";
 import { useMode } from "../../ui/useMode";
 import { useApi } from "../../lib/useApi";
-import { clockLabel, monthLabel } from "../../lib/dates";
+import { clockLabel, monthLabel, nice } from "../../lib/dates";
+import Typography from "@mui/material/Typography";
+import { RANGES, useMonthlyPoints } from "../../lib/useRangeChart";
 import LeaveRequest, { leaveDates, leaveLength, useDecide } from "../shared/LeaveRequest";
+import { pct } from "../../lib/labels";
 
 const startedBy = (b) => {
   const [h, m] = (b.class_start_time || "00:00").split(":").map(Number);
@@ -41,11 +45,16 @@ export default function TrainerToday() {
   const [batch, setBatch] = useState("");
   const [open, setOpen] = useState(null);
   const [declining, setDeclining] = useState(false);
+  const [range, setRange] = useState(null);
   const { busy, decide } = useDecide(() => {
     leaves.reload();
     dash.reload();
   });
   const d = dash.data;
+  // 1M needs the class days of this month (month_days); without them the chart starts at 3M.
+  const hasDays = Boolean(d?.month_days?.length);
+  const shownRange = range || (hasDays ? "1M" : "3M");
+  const monthly = useMonthlyPoints(shownRange, d?.date?.slice(0, 7), null, (ym) => `/trainer/reports?month=${ym}`);
 
   const rows = useMemo(
     () => (leaves.data || []).filter((l) => !batch || String(l.batch_id) === batch).sort((a, b) => a.from_date.localeCompare(b.from_date)),
@@ -60,6 +69,16 @@ export default function TrainerToday() {
   const monthName = monthLabel(d.date.slice(0, 7)).split(" ")[0];
   const m = d.month_all;
   const canDecide = d.can_decide_leave;
+  const pctOf = Object.fromEntries(d.month.map((x) => [x.batch_id, x.summary]));
+  const learners = d.today.reduce((n, b) => n + (b.counts?.expected || 0), 0);
+  const todayCounts = d.today.reduce(
+    (acc, b) => (b.counts ? { present: acc.present + b.counts.present + b.counts.late, absent: acc.absent + b.counts.absent, leave: acc.leave + (b.counts.on_leave || 0) } : acc),
+    { present: 0, absent: 0, leave: 0 },
+  );
+  const points =
+    shownRange === "1M"
+      ? (d.month_days || []).map((x) => ({ key: x.date, label: nice(x.date, { weekday: "short", day: "numeric" }), tip: nice(x.date), value: x.percentage, counts: x.present != null ? x : { attended: x.attended, countable_days: x.countable_days }, href: `/trainer/history?month=${x.date.slice(0, 7)}` }))
+      : monthly || [];
 
   const hero = (
     <Box component="section" aria-labelledby="att-h" sx={{ minWidth: 0 }}>
@@ -67,11 +86,14 @@ export default function TrainerToday() {
       <HeroCard
         label="Attendance of my batches this month"
         value={m?.percentage ?? null}
-        sub={`Your ${d.month.length} ${d.month.length === 1 ? "batch" : "batches"} · ${monthName} so far${m?.countable_days ? ` · ${m.attended} of ${m.countable_days} marks` : ""}`}
+        sub={`${monthName} so far · ${d.month.length} ${d.month.length === 1 ? "batch" : "batches"}${learners ? ` · ${learners} learners` : ""}${m?.countable_days ? ` · ${m.attended} of ${m.countable_days} marks` : ""}`}
         countKey="trainer-month"
         to="/trainer/reports"
         toLabel="Open reports"
-        chart={{ type: "bars", points: d.month.map((x) => ({ label: x.name.replace(/^DIET\s+/i, ""), tip: x.name, value: x.summary.percentage })) }}
+        chart={{ type: "line", points }}
+        ranges={hasDays ? RANGES : RANGES.filter((r) => r.value !== "1M")}
+        range={shownRange}
+        onRange={setRange}
       />
     </Box>
   );
@@ -84,12 +106,17 @@ export default function TrainerToday() {
           {d.today.map((b) => {
             const c = batchCard(b);
             return (
-              <PastelCard key={b.batch_id} fill={c.fill} value={<KeepWords text={b.name} />} word="" sub={c.sub} mark={c.mark} note={c.note} to={c.to || `/trainer/history?batch=${b.batch_id}`} toLabel={c.to ? `Take roll call for ${b.name}` : `History of ${b.name}`} />
+              <PastelCard key={b.batch_id} fill={c.fill} value={<KeepWords text={b.name} />} word="" sub={`${c.sub} · ${pct(pctOf[b.batch_id]?.percentage)} in ${monthName}`} mark={c.mark} note={c.note} to={c.to || `/trainer/history?batch=${b.batch_id}`} toLabel={c.to ? `Take roll call for ${b.name}` : `History of ${b.name}`} />
             );
           })}
         </PastelRow>
       ) : (
         <EmptyLine>No active batches yet.</EmptyLine>
+      )}
+      {d.today.length > 0 && (
+        <Typography variant="caption" component="p" sx={{ mt: 2.5 }}>
+          Today: {todayCounts.present} present · {todayCounts.absent} absent · {todayCounts.leave} on leave · {d.pending_leaves} {d.pending_leaves === 1 ? "leave" : "leaves"} waiting
+        </Typography>
       )}
     </Box>
   );
@@ -145,7 +172,7 @@ export default function TrainerToday() {
                       setOpen(l);
                     }}
                   >
-                    Decline
+                    Reject
                   </Pill>
                 </Box>
               ) : (
@@ -179,6 +206,7 @@ export default function TrainerToday() {
         onDone={() => {
           setOpen(null);
           leaves.reload();
+          dash.reload();
         }}
         canDecide={canDecide}
         startDeclining={declining}

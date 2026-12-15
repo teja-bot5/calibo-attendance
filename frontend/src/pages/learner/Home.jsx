@@ -1,7 +1,7 @@
 // Learner · Overview (V5LHome*). "How is my attendance, and what's my next session?"
 // The attendance hero (this month's % from the API, with a chart of earlier months or weeks), this
 // week's pastel cards (present / late / leave), the "Next session" card with the "Coming up" list
-// (posted by the trainer or admin, /api/sessions), and the "Need a day off?" card.
+// (posted by the trainer or admin, /api/sessions), and the "Request leave" card.
 // Every % comes from /api/attendance/summary (attendance_calc). Same ink for every value.
 import { useEffect, useMemo, useState } from "react";
 import Box from "@mui/material/Box";
@@ -17,6 +17,7 @@ import { api } from "../../lib/api";
 import { addDays, clockLabel, monthLabel, nice, parseIso, shiftMonth } from "../../lib/dates";
 import StatusLegend from "../../ui/StatusLegend";
 import { DayOffCard } from "./shared";
+import { pct } from "../../lib/labels";
 
 const RANGES = [
   { value: "1M", label: "1M" },
@@ -153,8 +154,8 @@ function useChart(lid, batch, today, range) {
     Promise.all(
       periods.map((p) =>
         api(`/api/attendance/summary/${lid}`, { params: { batch_id: batch.id, start: p.start, end: p.end } })
-          .then((s) => ({ label: p.label, tip: p.tip, value: s.percentage }))
-          .catch(() => ({ label: p.label, tip: p.tip, value: null })),
+          .then((s) => ({ key: p.start, label: p.label, tip: p.tip, value: s.countable_days ? s.percentage : null, counts: s, href: `/learner/calendar?month=${p.start.slice(0, 7)}` }))
+          .catch(() => ({ key: p.start, label: p.label, tip: p.tip, value: null })),
       ),
     ).then((points) => live && setState({ key, points }));
     return () => {
@@ -222,7 +223,7 @@ export default function LearnerHome() {
     return (
       <>
         <PageHeader title="Overview" />
-        <EmptyState title="Your classes start soon">
+        <EmptyState title="No batch yet">
           You aren&apos;t in a batch yet. Your attendance shows here once the academy adds you to one.
         </EmptyState>
       </>
@@ -237,10 +238,11 @@ export default function LearnerHome() {
       ? `${monthName} so far · ${s.attended} of ${s.countable_days} class days`
       : `${monthName} so far · no marked class days yet`;
   const firstLeave = upcoming[0];
+  const term = d.summary;
 
   const hero = (
     <Box component="section" aria-labelledby="att-h" sx={{ minWidth: 0 }}>
-      <SectionHead title="Attendance" id="att-h" />
+      <SectionHead title={`Attendance · ${monthName}`} id="att-h" />
       <HeroCard
         label="Attendance this month"
         value={s ? s.percentage : null}
@@ -253,6 +255,16 @@ export default function LearnerHome() {
         range={shownRange}
         onRange={setRange}
       />
+      {/* BRD 5.2: who I am and the whole term in one compact caption (the hero above is this month). */}
+      <Typography variant="caption" component="p" sx={{ mt: 2.5 }}>
+        {[d.learner_code, batch.course_name].filter(Boolean).join(" · ")}
+        {term && (
+          <>
+            <br />
+            This term: {pct(term.percentage)} · {term.working_days} class days · {term.present + term.late} present · {term.absent} absent · {term.on_leave} on approved leave · {d.pending_leaves} {d.pending_leaves === 1 ? "leave" : "leaves"} waiting
+          </>
+        )}
+      </Typography>
     </Box>
   );
 
@@ -296,7 +308,7 @@ export default function LearnerHome() {
   );
 
   const next = ahead[0];
-  const rest = ahead.slice(1, 7);
+  const rest = ahead.slice(1, 5);
   const plan = (
     <Box sx={{ display: "grid", gap: { xs: 6, lg: 7 }, gridTemplateColumns: "minmax(0, 1fr)", "@container (min-width: 760px)": { gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)" }, alignItems: "start", minWidth: 0 }}>
       <Box component="section" aria-labelledby="next-h" sx={{ minWidth: 0 }}>
@@ -309,7 +321,7 @@ export default function LearnerHome() {
           <NextSession s={next} today={today} />
         ) : (
           <Panel>
-            <Typography sx={{ fontSize: 16, fontWeight: 700 }}>Nothing posted yet</Typography>
+            <Typography sx={{ fontSize: 16, fontWeight: 700 }}>No session scheduled</Typography>
             <Typography variant="body2" sx={{ mt: 1, color: "muted2" }}>
               Your trainer posts each class here with its topics. Classes start at {clockLabel(batch.class_start_time)}.
             </Typography>
@@ -318,7 +330,7 @@ export default function LearnerHome() {
       </Box>
       <Box component="section" aria-labelledby="soon-h" sx={{ minWidth: 0 }}>
         <SectionHead title="Coming up" id="soon-h" />
-        {sessions.data && (rest.length ? <ComingUp rows={rest} /> : <EmptyLine>{next ? "Nothing else posted for the next few weeks." : "Nothing posted for the next few weeks."}</EmptyLine>)}
+        {sessions.data && (rest.length ? <ComingUp rows={rest} /> : <EmptyLine>No upcoming sessions</EmptyLine>)}
         {!sessions.data && !sessions.error && <TableSkeleton rows={3} />}
       </Box>
     </Box>
@@ -350,7 +362,7 @@ export default function LearnerHome() {
         >
           {plan}
           <Box sx={{ pt: { xs: 0, lg: 13 }, maxWidth: 560, "@container (min-width: 980px)": { maxWidth: "none" } }}>
-            <DayOffCard mode={d.leave_approvers} trainers={batch.trainers} />
+            <DayOffCard mode={d.leave_approvers} />
           </Box>
         </Box>
       </Box>

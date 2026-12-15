@@ -78,12 +78,14 @@ export default function DataTable({
             key={rowKey(r)}
             role="listitem"
             onClick={onRowClick ? () => onRowClick(r) : undefined}
+            {...(onRowClick ? { tabIndex: 0, onKeyDown: (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onRowClick(r)) } : {})}
             sx={[
               (t) => ({
                 py: 2,
                 minHeight: 56,
                 borderBottom: dividers ? `1px solid ${t.colors.line2}` : 0,
                 cursor: onRowClick ? "pointer" : "default",
+                "&:focus-visible": { outline: `2px solid ${t.colors.ink}`, outlineOffset: 2, borderRadius: "8px" },
               }),
               ...(rowSx ? [rowSx(r)] : []),
             ]}
@@ -127,6 +129,7 @@ export default function DataTable({
             key={rowKey(r)}
             role="row"
             onClick={onRowClick ? () => onRowClick(r) : undefined}
+            {...(onRowClick ? { tabIndex: 0, onKeyDown: (e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onRowClick(r)) } : {})}
             sx={[
               (t) => ({
                 display: "grid",
@@ -139,6 +142,7 @@ export default function DataTable({
                 fontWeight: 500,
                 cursor: onRowClick ? "pointer" : "default",
                 "&:hover": onRowClick ? { bgcolor: "well" } : undefined,
+                "&:focus-visible": { outline: `2px solid ${t.colors.ink}`, outlineOffset: -2, borderRadius: "8px" },
               }),
               ...(rowSx ? [rowSx(r)] : []),
             ]}
