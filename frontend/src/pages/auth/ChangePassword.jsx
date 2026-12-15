@@ -52,7 +52,12 @@ function usePasswordForm(forced) {
     { label: forced ? "Not the temporary password" : "Not your current password", ok: Boolean(pw) && pw !== current },
     { label: "Both passwords match", ok: Boolean(pw) && pw === confirm },
   ];
-  return { current, setCurrent, pw, setPw, confirm, setConfirm, fieldErrors, error, busy, submit, rules };
+  // Typing in a field clears that field's error.
+  const typed = (set, key) => (v) => {
+    set(v);
+    setFieldErrors((f) => (f[key] ? { ...f, [key]: undefined } : f));
+  };
+  return { current, setCurrent: typed(setCurrent, "current"), pw, setPw: typed(setPw, "pw"), confirm, setConfirm: typed(setConfirm, "confirm"), fieldErrors, error, busy, submit, rules };
 }
 
 function Fields({ f, forced }) {
@@ -65,16 +70,14 @@ function Fields({ f, forced }) {
         autoComplete="current-password"
         autoFocus
         error={f.fieldErrors.current}
-        showLabel={!forced}
       />
-      <AuthPassword label="New password" value={f.pw} onChange={(e) => f.setPw(e.target.value)} autoComplete="new-password" error={f.fieldErrors.pw} showLabel={!forced} />
+      <AuthPassword label="New password" value={f.pw} onChange={(e) => f.setPw(e.target.value)} autoComplete="new-password" error={f.fieldErrors.pw} />
       <AuthPassword
         label="Type it again"
         value={f.confirm}
         onChange={(e) => f.setConfirm(e.target.value)}
         autoComplete="new-password"
         error={f.fieldErrors.confirm}
-        showLabel={!forced}
         note={f.confirm && f.confirm === f.pw ? <MatchNote /> : undefined}
       />
       <RuleList rules={f.rules} />

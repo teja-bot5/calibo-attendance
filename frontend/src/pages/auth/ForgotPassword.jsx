@@ -85,9 +85,12 @@ function ByEmail({ onSwitch }) {
   };
 
   return (
-    <AuthFrame back="/login" headline={"Forgot your\npassword?"} title="Forgot your password?" sub="Enter your email. We'll send a link that works once and expires in 30 minutes.">
+    <AuthFrame back="/login" headline={"Reset your\npassword"} title="Reset your password" sub="Enter your email. We'll send a link that works once and expires in 30 minutes.">
       <Box component="form" noValidate onSubmit={submit}>
-        <AuthField label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" autoCapitalize="none" spellCheck={false} autoFocus error={fieldError} />
+        <AuthField label="Email" type="email" value={email} onChange={(e) => {
+            setEmail(e.target.value);
+            setFieldError(null);
+          }} autoComplete="email" autoCapitalize="none" spellCheck={false} autoFocus error={fieldError} />
         <AuthError>{error}</AuthError>
         <GoButton busy={busy}>{busy ? "Sending…" : "Send reset link"}</GoButton>
       </Box>
@@ -140,7 +143,10 @@ function ByAdmin({ onSwitch }) {
   return (
     <AuthFrame back="/login" headline={"Ask the\nadmin"} title="Ask the admin" sub="The admin gets your request and gives you a temporary password.">
       <Box component="form" noValidate onSubmit={submit}>
-        <AuthField label="Email or username" value={login} onChange={(e) => setLogin(e.target.value)} autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus error={fieldError} />
+        <AuthField label="Email or username" value={login} onChange={(e) => {
+            setLogin(e.target.value);
+            setFieldError(null);
+          }} autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus error={fieldError} />
         <AuthField label="Note for the admin (optional)" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Note for the admin (optional)" inputProps={{ maxLength: 500 }} />
         <AuthError>{error}</AuthError>
         <GoButton busy={busy}>{busy ? "Sending…" : "Ask the admin"}</GoButton>
