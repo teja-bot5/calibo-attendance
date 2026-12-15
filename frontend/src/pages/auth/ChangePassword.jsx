@@ -16,7 +16,7 @@ import { checkNewPassword } from "./passwordRules";
 import { MatchNote } from "./ResetPassword";
 
 function usePasswordForm(forced) {
-  const { user, setUser } = useAuth();
+  const { user, setUser, accept } = useAuth();
   const navigate = useNavigate();
   const toast = useToast();
   const [current, setCurrent] = useState("");
@@ -36,10 +36,11 @@ function usePasswordForm(forced) {
     if (Object.keys(fe).length) return;
     setBusy(true);
     try {
-      await api("/api/auth/change-password", { method: "POST", body: { current_password: current, new_password: pw }, quiet: true });
-      setUser({ ...user, must_change_password: false });
+      // The reply carries a fresh token: tokens issued before the change are refused from now on.
+      const res = await api("/api/auth/change-password", { method: "POST", body: { current_password: current, new_password: pw }, quiet: true });
+      const me = res?.access_token ? accept(res) : (setUser({ ...user, must_change_password: false }), user);
       toast("Password changed");
-      navigate(homeFor(user), { replace: true });
+      navigate(homeFor(me), { replace: true });
     } catch (err) {
       if (err.status === 400 && /current/i.test(err.message)) setFieldErrors({ current: "That isn't your current password." });
       else setError(err.message);

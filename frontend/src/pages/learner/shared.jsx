@@ -41,7 +41,7 @@ export function DayStatus({ day }) {
 }
 
 /**
- * Who sees a leave request, from the server's LEAVE_APPROVERS (trainer | admin | both).
+ * Who sees a leave request, from the leave_approvers setting (trainer | admin | both).
  * Returns the people as a phrase ("Priya R. and the academy admin") and whether it's one person.
  */
 export function approversPhrase(mode, trainers = []) {

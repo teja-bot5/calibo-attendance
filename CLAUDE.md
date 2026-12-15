@@ -22,7 +22,7 @@ The AI Studio build in `reference/ai-studio/` is a REFERENCE for features and co
 - Half-day leave does not change the day's attendance status.
 - ON_LEAVE only from approved leave; those days are locked; admin revokes the leave to change them.
 - Trainer edit window, backdated-leave window, late grace come from settings. Admin corrections need a reason; every change → audit log.
-- Leave approvers from server config `LEAVE_APPROVERS` (trainer | admin | both). No on-screen toggle.
+- Leave approvers (trainer | admin | both) are an admin setting: `leave_approvers` in GET /api/settings, saved with PATCH /api/settings from Rules & settings. The `LEAVE_APPROVERS` env var is only the default until an admin saves a value.
 - Multiple trainers per batch; any assigned trainer can mark.
 - NEVER show a 75% line, an eligibility target, or anything that tells a learner how many classes they can miss.
 
