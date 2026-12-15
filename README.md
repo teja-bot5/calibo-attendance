@@ -44,7 +44,7 @@ Built by **Tejavardhan Lanke**, B.Tech IT, Dhanekula Institute of Engineering an
 | Pending leave | Doesn't count until it's decided |
 | Approved-leave days | Locked. Only an admin revoking the leave can change them |
 | Edits | Trainers edit inside the window; after that, an admin corrects with a reason. Every change is in the audit log |
-| Who approves leave | Server setting `LEAVE_APPROVERS` (trainer, admin or both). If a batch has no trainer, admins can always decide |
+| Who approves leave | Admin setting in Rules & settings (trainer, admin or both); the `LEAVE_APPROVERS` env var is only the default. If a batch has no trainer, admins can always decide |
 | One mark per day | One row per learner, batch and date, enforced by the database |
 | Batch transfer | From a chosen date; old days stay with the old batch |
 | Minimum attendance | The app never shows a minimum line or how many classes can be skipped |

@@ -22,7 +22,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   useEffect(() => {
-    setUnauthorizedHandler(() => logout("Your session ended. Sign in again to carry on."));
+    // A token issued before a password change is refused with its own message; show that one as it is.
+    setUnauthorizedHandler((why) => logout(/password was changed/i.test(why || "") ? why : "Your session ended. Sign in again to carry on."));
     if (!tokenStore.get()) {
       setReady(true);
       return;

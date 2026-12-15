@@ -1,7 +1,7 @@
 // Admin · Rules & settings (V5ASettings). Each panel has its own Save:
 //   the three steppers (trainer edit window, backdated leave, late grace) in one PUT /api/settings;
 //   class start time per batch (pill picker, PATCH /api/batches/{id} with "HH:MM");
-//   who approves leave (leave_approvers in /api/settings: trainer | admin | both);
+//   who approves leave (leave_approvers: GET /api/settings, saved with PATCH; trainer | admin | both);
 //   reset anyone's password (POST /api/users/{id}/reset-password, temporary password shown once).
 import { useEffect, useMemo, useState } from "react";
 import Autocomplete from "@mui/material/Autocomplete";
@@ -151,7 +151,7 @@ function Approvers({ settings }) {
   const { busy, run } = useAction();
   useEffect(() => setPick(stored), [stored]);
   const save = async () => {
-    const res = await run(() => api("/api/settings", { method: "PUT", body: { values: { leave_approvers: pick } } }), "Leave approvers saved");
+    const res = await run(() => api("/api/settings", { method: "PATCH", body: { leave_approvers: pick } }), "Leave approvers saved");
     if (res.ok) settings.reload();
   };
   return (

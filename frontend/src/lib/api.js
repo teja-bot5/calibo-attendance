@@ -49,8 +49,8 @@ async function send(url, init, { quiet, method }) {
   if (res.ok) return res;
   const data = await res.json().catch(() => null);
   // An expired session signs out; a wrong password on the sign-in form is just a wrong password.
-  if (res.status === 401 && init.headers.Authorization) onUnauthorized();
   const err = new ApiError(res.status, readableError(data, res.status), data?.details);
+  if (res.status === 401 && init.headers.Authorization) onUnauthorized(err.message);
   if (method !== "GET" && !quiet && res.status !== 401) onError(err);
   throw err;
 }
