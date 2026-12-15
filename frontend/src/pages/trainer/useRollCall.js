@@ -14,7 +14,8 @@ const lastSave = (rows) => {
   return saved.length ? { at: timeIst(new Date(serverTime(saved[0].saved_at))), by: saved[0].saved_by_name } : null;
 };
 
-export function useRollCall(batchId, date) {
+/** batchActive: false for a closed or inactive batch, which is read-only. */
+export function useRollCall(batchId, date, batchActive = true) {
   const { user } = useAuth();
   const [state, setState] = useState({ data: null, error: null, loading: true });
   const [marks, setMarks] = useState({});
@@ -42,8 +43,9 @@ export function useRollCall(batchId, date) {
 
   const roster = state.data;
   const submitted = Boolean(roster?.already_submitted);
-  // Trainers can change a day until its edit deadline (settings: trainer edit window).
-  const canEdit = Boolean(roster) && todayIso() <= roster.trainer_edit_deadline;
+  // Trainers can change a day until its edit deadline (settings: trainer edit window), and only in an
+  // active batch: a completed or inactive batch is read-only.
+  const canEdit = Boolean(roster) && batchActive && todayIso() <= roster.trainer_edit_deadline;
   const baseline = useMemo(() => (roster ? marksFrom(roster.rows) : {}), [roster]);
 
   const learners = useMemo(

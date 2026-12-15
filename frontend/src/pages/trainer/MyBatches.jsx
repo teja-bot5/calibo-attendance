@@ -8,11 +8,11 @@ import Box from "@mui/material/Box";
 import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
 import Typography from "@mui/material/Typography";
-import { MoreVertical, Users } from "lucide-react";
+import { Mail, MoreVertical, Phone, Users } from "lucide-react";
 import PageHeader from "../../ui/PageHeader";
 import DataTable from "../../ui/DataTable";
 import PhaseMark from "../../ui/PhaseMark";
-import { CircleButton, DropdownPill, Pill, SectionHead, StatusText, Tag } from "../../ui/bits";
+import { CircleButton, DropdownPill, Icon, Pill, SectionHead, StatusText, Tag } from "../../ui/bits";
 import { EmptyState, ErrorState, HeroSkeleton, TableSkeleton } from "../../ui/States";
 import { useMode } from "../../ui/useMode";
 import { useApi } from "../../lib/useApi";
@@ -114,10 +114,33 @@ const SORTS = [
   { value: "high", label: "Highest first" },
 ];
 
+/** Email and mobile as links: tap to mail or call. */
+function Contact({ p, sx }) {
+  if (!p) return null;
+  const link = { color: "ink", textDecoration: "none", fontSize: 13, display: "inline-flex", alignItems: "center", gap: 1, minHeight: 32, "&:hover": { textDecoration: "underline" }, "@media (pointer: coarse)": { minHeight: 44 } };
+  return (
+    <Box sx={[{ display: "flex", flexDirection: "column", minWidth: 0, "@container (max-width: 599px)": { flexDirection: "row", gap: 4, flexWrap: "wrap" } }, ...(Array.isArray(sx) ? sx : [sx])]} onClick={(e) => e.stopPropagation()}>
+      <Box component="a" href={`mailto:${p.email}`} title={p.email} sx={{ ...link, minWidth: 0 }}>
+        <Icon as={Mail} size={14} />
+        <Box component="span" sx={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.email}</Box>
+      </Box>
+      {p.mobile && (
+        <Box component="a" href={`tel:${p.mobile}`} sx={link}>
+          <Icon as={Phone} size={14} />
+          {p.mobile}
+        </Box>
+      )}
+    </Box>
+  );
+}
+
 function BatchDetail({ id, back }) {
   const mode = useMode();
   const batch = useApi(`/api/batches/${id}`);
   const report = useApi("/api/reports/monthly", { batch_id: id, month: thisMonth() });
+  // BRD 4.3: each learner's email and mobile (tap to mail or call).
+  const people = useApi("/api/learners", { batch_id: id });
+  const contact = useMemo(() => Object.fromEntries((people.data || []).map((p) => [p.learner_id, p])), [people.data]);
   const [sort, setSort] = useState("az");
   const [q, setQ] = useState("");
   const b = batch.data;
@@ -158,7 +181,9 @@ function BatchDetail({ id, back }) {
       leadLabel="Learner"
       leadWidth="2fr"
       trail="pct"
+      phoneExtra={(l) => <Contact p={contact[l.learner_id]} sx={{ pl: "46px", mt: 0.5 }} />}
       columns={[
+        { key: "contact", label: "Contact", width: "1.7fr", render: (l) => <Contact p={contact[l.learner_id]} /> },
         { key: "present", label: "Present", width: "0.6fr", hide: "hybrid", render: (l) => l.summary.present },
         { key: "late", label: "Late", width: "0.5fr", hide: "hybrid", render: (l) => l.summary.late },
         { key: "absent", label: "Absent", width: "0.6fr", hide: "hybrid", render: (l) => l.summary.absent },
