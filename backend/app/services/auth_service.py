@@ -47,11 +47,15 @@ def request_reset_link(db: Session, email: str) -> None:
                               expires_at=_now() + timedelta(minutes=s.reset_token_minutes)))
     db.commit()
     link = f"{s.app_url.rstrip('/')}/reset-password?token={token}"
-    mailer.send_email(
-        user.email, "Reset your Calibo Attendance password",
-        f"Hi {user.full_name},\n\nUse this link to set a new password. It works once and expires in "
-        f"{s.reset_token_minutes} minutes:\n\n{link}\n\nIf you didn't ask for this, ignore this email.",
-    )
+    try:
+        mailer.send_email(
+            user.email, "Reset your Calibo Attendance password",
+            f"Hi {user.full_name},\n\nUse this link to set a new password. It works once and expires in "
+            f"{s.reset_token_minutes} minutes:\n\n{link}\n\nIf you didn't ask for this, ignore this email.",
+        )
+    except (mailer.MailError, OSError):
+        # Same reply either way (no account probing); the admin can still reset the password by hand.
+        log.exception("Password reset email to user %s failed", user.id)
 
 
 def _valid_token(db: Session, token: str) -> PasswordResetToken:

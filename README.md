@@ -78,8 +78,10 @@ npm run dev                     # http://localhost:5173
 
 ```powershell
 cd backend
-pytest -q        # 94 tests: % formula (BRD 90% example), half-day leave, leave lock, edit window, scope, reports, cron...
+pytest -q        # every rule: % formula (BRD 90% example), half-day leave, leave lock, edit window, scope, reports, cron...
 ```
+
+CI (`.github/workflows/ci.yml`) runs `alembic upgrade head` on an empty database, `pytest -q` and `npm run build` on every push to `main` and every pull request.
 
 ## Project structure
 
@@ -122,4 +124,5 @@ docs/
 2. **Database:** from `backend`, with `DATABASE_URL` set to the Neon string, run `alembic upgrade head`, then `python seed.py` for demo data.
 3. **Render** (render.com): New → Blueprint → this repo (reads `render.yaml`). Fill `DATABASE_URL`, `CORS_ORIGINS` and `APP_URL` (the Vercel URL), `ADMIN_EMAIL`, `ADMIN_PASSWORD`. Render generates `JWT_SECRET` and `CRON_SECRET`.
 4. **Vercel** (vercel.com): import the repo, root directory `frontend`, set `VITE_API_URL` to the Render URL.
-5. **cron-job.org:** `POST <api>/api/cron/unmarked-check` at 11:05 IST with header `X-Cron-Secret`, plus a `GET <api>/api/health` every 10 minutes so the free API stays awake.
+5. **Email (Brevo):** create a free brevo.com account, verify a sender, create an API key, and set `BREVO_API_KEY` and `MAIL_FROM` on Render. Without it, reset links are only written to the API log.
+6. **cron-job.org:** `POST <api>/api/cron/unmarked-check` at 11:05 IST with header `X-Cron-Secret`, plus a `GET <api>/api/health` every 10 minutes so the free API stays awake.
