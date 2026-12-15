@@ -122,7 +122,7 @@ function ResetPassword() {
       <ConfirmSheet
         open={asking}
         onClose={() => setAsking(false)}
-        title={who ? `Reset ${who.name}'s password?` : ""}
+        title={who ? `Reset ${who.name}'s password` : ""}
         body="Their old password stops working."
         confirmLabel="Reset password"
         busy={busy}

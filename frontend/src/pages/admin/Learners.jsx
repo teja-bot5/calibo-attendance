@@ -357,7 +357,7 @@ function LearnerSheet({ learner, onClose, onChanged, onPassword, onMove }) {
       <ConfirmSheet
         open={deactivating}
         onClose={() => setDeactivating(false)}
-        title={`Deactivate ${learner.full_name}?`}
+        title={`Deactivate ${learner.full_name}`}
         body="They can't sign in. Past attendance stays."
         confirmLabel="Deactivate"
         busy={busy}
@@ -670,7 +670,7 @@ export default function AdminLearners() {
       <ConfirmSheet
         open={bulkOff}
         onClose={() => setBulkOff(false)}
-        title={`Deactivate ${plural(chosen.length, "learner")}?`}
+        title={`Deactivate ${plural(chosen.length, "learner")}`}
         body="They can't sign in. Past attendance stays."
         confirmLabel="Deactivate"
         busy={busy}

@@ -124,7 +124,7 @@ export default function TrainerToday() {
   const dark = next ? (
     <DarkActionCard
       headline={["Roll call for", next.code || next.name, startedBy(next) ? "is due now" : `\nstarts at ${clockLabel(next.class_start_time)}`]}
-      body={`${next.counts.expected} learners · tap only Late and Absent`}
+      body={`${next.counts.expected} learners · everyone starts Present`}
       action={{ label: "Take roll call", to: `/trainer/roll-call/${next.batch_id}` }}
       minHeight={{ xs: 196, lg: 290 }}
     />

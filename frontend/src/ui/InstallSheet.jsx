@@ -51,7 +51,7 @@ export function AppIcon({ size = 72 }) {
   );
 }
 
-const STEPS = ["Tap the Share button in Safari", "Choose “Add to Home Screen”", "Tap Add"];
+const STEPS = ["Open the Share menu in Safari", "Choose “Add to Home Screen”", "Choose Add"];
 
 export default function InstallSheet() {
   const mode = useMode();

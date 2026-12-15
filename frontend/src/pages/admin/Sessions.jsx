@@ -425,7 +425,7 @@ export function SessionsScreen({ role = "admin" }) {
       <ConfirmSheet
         open={Boolean(deleting)}
         onClose={() => setDeleting(null)}
-        title={`Delete “${deleting?.title}”?`}
+        title={`Delete “${deleting?.title}”`}
         body={deleting && `${nice(deleting.date)} · ${timeSpan(deleting)} · ${forLabel(deleting)}. Learners stop seeing it.`}
         confirmLabel="Delete"
         busy={busy}

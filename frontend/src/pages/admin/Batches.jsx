@@ -214,7 +214,7 @@ function EditBatchSheet({ batch, onClose, onDone }) {
       <ConfirmSheet
         open={deactivate}
         onClose={() => setDeactivate(false)}
-        title={`Deactivate ${batch?.name}?`}
+        title={`Deactivate ${batch?.name}`}
         body="Trainers won't see it. Reports keep it."
         confirmLabel="Deactivate"
         busy={busy}
@@ -430,7 +430,7 @@ function BatchPanel({ id, trainers, onChanged, onEdit, inSheet }) {
       <ConfirmSheet
         open={closing}
         onClose={() => setClosing(false)}
-        title={`Close ${b.name}?`}
+        title={`Close ${b.name}`}
         body="Its register becomes read-only. Reports keep it."
         confirmLabel="Close batch"
         busy={busy}

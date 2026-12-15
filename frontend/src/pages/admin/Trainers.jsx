@@ -152,7 +152,7 @@ function TrainerSheet({ trainer, onClose, onChanged, onPassword }) {
       <ConfirmSheet
         open={deactivating}
         onClose={() => setDeactivating(false)}
-        title={`Deactivate ${trainer.full_name}?`}
+        title={`Deactivate ${trainer.full_name}`}
         body="They can't sign in. Past roll calls stay."
         confirmLabel="Deactivate"
         busy={busy}
