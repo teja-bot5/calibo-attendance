@@ -16,7 +16,9 @@ Two exceptions are kept from earlier rounds because they were approved:
 
 - Attendance % = (Present + Late) ÷ (Present + Late + Absent). Approved leave, holidays, pending-leave days and unmarked days are excluded.
 - **Never** show a minimum-attendance line, a "you can skip X classes" counter, a danger meter, or red "at risk" text. Every % is the same ink colour (71% looks exactly like 100%).
-- Learners see **"Away"**. Trainers and admins see **"Absent"**.
+- Status words are the same for everyone: **Present / Late / Absent / On leave** (never "Here", "Away" or "In"). Wherever marks or status fills show, the `StatusLegend` line sits under them ("On leave = approved leave, doesn't count against you").
+- Every % is a whole number ("89%", never "91.7%"): `pctText` in `theme.js`.
+- "Apply for leave" appears only on the learner's Overview and Leave pages. Sign out appears only in the avatar menu (and on the forced set-password screen, which has no menu).
 - Never use purple gradients, blobs, emoji icons, glass on cards, or 4 identical KPI cards.
 - Roll call: everyone starts as **Present**. The trainer only taps the exceptions. Learners on approved leave are **locked** ("On leave" tag with a lock).
 - The trainer edit window is 3 days (a setting). After that, the trainer sends a correction request and the admin fixes it with a required reason, and the fix goes to the audit log.
@@ -38,13 +40,13 @@ Two exceptions are kept from earlier rounds because they were approved:
 | blue | #E2EFFC | hero card (chart card), summary cards, day detail |
 | blueLine | #C9DDF3 | dividers inside blue cards |
 | chart | #5DA9F2 line / #B8DBFD fill & bars | charts |
-| mint | #D6EDDA | Present / here / done |
+| mint | #D6EDDA | Present / done |
 | butter | #F5F0D8 | Late / waiting / logo tile |
 | lavender | #E5DEF0 | Leave |
 | skyBtn | #BFE0FF | the one button on a dark card |
-| green text | #2E9E5B | status text "Here", "Approved", "Done 9:45", "Active" |
+| green text | #2E9E5B | status text "Present", "Approved", "Done 9:45", "Active" |
 | amber text | #C27A12 | "Late · 9:41", "Waiting", "Not marked" |
-| grey text | #8A8A86 | "Away", "Locked", "Closed" |
+| grey text | #8A8A86 | "Absent", "Locked", "Closed" |
 | late mark | #D98A1C | half-filled circle |
 | leave mark | #7B6FD0 | crescent |
 | warning | #E8693B border, #FFF6F1 fill, #B4532A text | holiday-affects-marked-days, CSV rejected rows, notification dot |
@@ -80,7 +82,7 @@ Thin line icons, 24 viewBox, stroke 1.8–2, round caps (any Lucide icon is fine
 |---|---|
 | Present | filled ink circle |
 | Late | amber ring with the left half filled |
-| Absent/Away | short grey horizontal line |
+| Absent | short grey horizontal line |
 | Leave | lavender crescent |
 | Waiting / to come | dotted grey ring |
 | Declined | grey × |
@@ -89,7 +91,7 @@ The marks are SVGs in `frontend/src/ui/`.
 
 ## 4. Components
 
-1. **AppFrame:** full width and height of the window. Left sidebar (≥ 600): logo tile in butter with the black mark (+ "Calibo" when expanded), a collapse/expand toggle at the top, then the nav (icon + label; active = butter pill). Expanded/collapsed is remembered on laptops; tablets always start collapsed and expand over the page with a scrim. No sign out in the sidebar.
+1. **AppFrame:** full width and height of the window (no frame, inset or backdrop). Left sidebar (≥ 600): logo tile in butter with the black mark (+ "Calibo" when expanded), a collapse/expand toggle at the top, then the nav (icon + label; active = butter pill). Expanded/collapsed is remembered on laptops; tablets always start collapsed and expand over the page with a scrim. No sign out in the sidebar.
    - **Header row:** page title and optional dropdown pills, then (right) search and bell circle buttons and an avatar pill (photo or initials + name + chevron). The avatar menu holds Profile, Change password and Sign out: the only place to sign out.
 2. **HeroCard (blue):** label, big number, one-line explanation, then a chart (an area line with a dark tooltip pill such as "Nov · 93%", or bars with % on top). Range tabs 1W/1M/3M/6M/ALL along the bottom. ⋮ at the top-right.
 3. **PastelCard ("asset" card):**
@@ -101,7 +103,7 @@ The marks are SVGs in `frontend/src/ui/`.
    - Bold white headline with one word inside a straight outlined pill (no tilt) ("Need a (day) off?", "Roll call for (B09)…").
    - Thin line-art rectangles in the corner, one sky button, and a lighter "shadow card" strip under it.
    - Use it only for a real next action.
-6. **Segmented P/L/A:** an outlined pill with 3 slots. Selected: P = ink with white text, L = butter, A = stone. Desktop rows can use the word version (Here/Late/Away).
+6. **Segmented P/L/A:** an outlined pill with 3 slots. Selected: P = ink with white text, L = butter, A = stone. Desktop rows can use the word version (Present/Late/Absent).
 7. **LockedTag:** a lavender pill with a lock icon, "On leave".
 8. **SubmitBar (phone):** a white card with 24 radius, a soft shadow and a 1px border, pinned above the bottom. A white gradient fades the list under it. Left: counts ("26 P · 2 L · 1 A · 1 leave") + a small line. Right: a dark pill (Submit / Save; greyed when there are no changes).
 9. **Banner:** a rounded 18px strip (blue = info/countdown, stone = locked) with a white icon square, title, subline and optional chip.
@@ -112,6 +114,8 @@ The marks are SVGs in `frontend/src/ui/`.
     - **Empty:** a friendly title, one line of text and one primary action.
     - **Error:** an outlined card with a retry icon, title, reassurance, Try again + Last saved view, and an error code line.
 13. **ProfileCard (Olivia):** described in section 1.
+14. **StatusLegend:** Present · Late · Absent · On leave as marks (or fills on the calendar), plus the one-line On leave note; `unmarked` adds "Not marked" for grids. Used on learner Overview and Calendar, roll call and the admin attendance month grid.
+15. **Session row / Next session card:** date block (weekday + day), title, time span, kind chip (Class and Revision stone, MasterClass ink with a sparkle, Office day sky with a building icon), topics as stone pills on the Next session card.
 
 ## 5. Breakpoints (fluid, every width from 320 to 2560 works)
 - **< 600 (every phone):** stacked sections, horizontal-scroll pastel cards, dark pill tab bar (4 tabs per role), bottom sheets. 360 and below: 136px pastel cards and short labels.
@@ -124,8 +128,8 @@ The marks are SVGs in `frontend/src/ui/`.
 | Role | Phone tabs | Sidebar |
 |---|---|---|
 | Learner | Overview · Calendar · Leave · Profile | Overview, Calendar, Leave, Profile |
-| Trainer | Overview · Roll call/History · Approvals (✓) · Profile | Overview, Roll call, Approvals, Reports, Profile |
-| Admin | Today · Calendar · Leaves · Profile (phone is a light companion) | Today, Batches, Learners, Trainers, Holidays & class days, Attendance, Leaves & requests, Reports, Rules & settings |
+| Trainer | Overview · Roll call/History · Approvals (✓) · Profile | Overview, Roll call, Sessions, Approvals, Reports, Profile |
+| Admin | Today · Calendar · Leaves · Profile (phone is a light companion) | Today, Batches, Sessions, Learners, Trainers, Holidays & class days, Attendance, Leaves & requests, Reports, Rules & settings |
 
 ## 7. Screen map (route → what's on it)
 
@@ -137,11 +141,11 @@ The marks are SVGs in `frontend/src/ui/`.
 - Install: Add to Home Screen sheet (PWA). App icon: butter tile with the black mark.
 
 **Learner**
-- `/learner`: attendance hero (%, "7 of 8 class days", chart), This week cards (Here / Late / Leave), Your classes table, "Need a day off?" card.
+- `/learner`: attendance hero (%, "7 of 8 class days", chart), This week cards (Present / Late / On leave) + legend, Next session card (kind, time, title, topics, who posted), Coming up list, "Need a day off?" card.
 - `/learner/calendar`: month grid where each day is filled with its status colour (+ mark), legend, selected-day card (status, class, batch, time, trainer).
 - `/learner/leave`: summary cards (approved / waiting / declined), days-taken card, requests table (+ cancel while waiting), Apply action.
 - `/learner/leave/new`: date range (From → To + day strip), "covers N class days", Full / First half / Second half, reason, optional document link, "Goes to Priya R. and the admin", Send request → toast.
-- `/learner/profile`: Olivia card, leave history, contact, change password, sign out.
+- `/learner/profile`: Olivia card, leave history, contact, change password.
 - States: loading, empty (first class not yet), error, no leave yet (+ toast).
 
 **Trainer**
@@ -155,18 +159,20 @@ The marks are SVGs in `frontend/src/ui/`.
 - `/trainer/leaves(/:id)`: details, past leave, a **note** to the learner, Approve / Reject.
 - `/trainer/requests`: ask the admin to fix a day (learner, from → to, reason); sent list.
 - `/notifications`: includes the 11:00 "roll call still not done" reminder.
-- `/trainer/reports`: Daily / Monthly / Learner / Batch-wise, CSV + Excel, batch table, by-learner table with the last-8-days strip.
-- `/trainer/profile`: Olivia card, change password, notifications, reports, sign out.
+- `/trainer/sessions`: the admin Sessions screen scoped to their batches; post to one or several of them; college-wide posts open read-only.
+- `/trainer/reports`: the admin Reports desk, scoped by the API to their batches and learners.
+- `/trainer/profile`: Olivia card, change password, notifications, reports.
 
 **Admin**
 - `/admin`: day-by-day academy strip (no KPI row), Needs you (not marked / leave waiting / requests), today's batches table, 11:00 reminder card with Nudge.
 - `/admin/batches`: table incl. a closed (read-only) batch, detail panel (trainers assign/remove, class days with "effective from", previous schedule, Edit / Close).
-- `/admin/learners`: bulk select bar (Transfer / Reset password / Deactivate), CSV import result (added, rejected rows + reasons, download rejected), transfer card (keeps history).
+- `/admin/sessions`: week picker, batch filter, sessions by day; "Post session" sheet: Post to (batches or all batches of a college), kind (Class / Revision / MasterClass / Office day), date, times, title, topics, details.
+- `/admin/learners`: batch tabs with counts, College pill (only when there is more than one college), bulk select bar (Transfer / Reset password / Deactivate), CSV import result (added, rejected rows + reasons, download rejected), transfer card (keeps history).
 - `/admin/trainers`: table + "temporary password shown once" modal.
 - `/admin/holidays`: month calendar (holiday for all or one batch, extra class day), Add a day form, warning "This affects 2 marked days".
 - `/admin/attendance`: By day / By learner / By month / Audit log; correction modal with a required reason; audit entries before → after.
 - `/admin/leaves`: Waiting / Approved / Rejected / Revoked / Cancelled; Approve / Reject / Revoke; requests column (corrections, password reset).
-- `/admin/reports`: Daily / Monthly / Learner / Batch-wise, CSV + Excel.
+- `/admin/reports`: search (name or code), batch / month / day filters, summary card (overall %, best and lowest batch, class days), learner drill-down (day by day), CSV + Excel.
 - `/admin/settings`: edit window stepper, late grace hint, class start per batch, who approves leave (server setting, read-only), reset any password.
 
 ## 8. Sample data used in the design mockups
@@ -174,7 +180,7 @@ The marks are SVGs in `frontend/src/ui/`.
 The app itself shows real data from the API (and `backend/seed.py` for the demo). These numbers only kept the mockups consistent.
 
 - Today = **Thu 10 Dec 2026**. December class days so far for B07: 1, 2, 3, 4, 7, 8, 9, 10 (8 days). Fri 25 = Christmas (all batches), Thu 31 = Year end (B04 only), Sat 19 = extra class for B07.
-- **Learner** Sravani Gutta (SG), GenAI · B07: 88% (7 of 8). Late Thu 10 at 9:41 (marked by Priya), Away Wed 9, leave Fri 11 approved, ½-day request Fri 18 waiting.
+- **Learner** Sravani Gutta (SG), GenAI · B07: 88% (7 of 8). Late Thu 10 at 9:41 (marked by Priya), Absent Wed 9, leave Fri 11 approved, ½-day request Fri 18 waiting.
 - **Trainers:**
   - Priya Rao: B07, B09, B11, 82 learners.
   - Ravi Kumar: B07 co-trainer, B12.
@@ -198,7 +204,7 @@ The app itself shows real data from the API (and `backend/seed.py` for the demo)
 - Respect prefers-reduced-motion.
 
 ## 10. Where it lives in the code
-- `frontend/src/theme.js`: MUI theme with these tokens, plus `attendancePct`, `statusLabel` and `statusFill`.
+- `frontend/src/theme.js`: MUI theme with these tokens, plus `statusLabel`, `statusTone`, `statusFill`, `LEAVE_NOTE` and `pctText`.
 - `frontend/src/ui/`: AppFrame, PhaseMark, PastelCard, HeroCard, DataTable, DarkActionCard, segmented P/L/A, sheets, toasts and states.
 - `frontend/src/assets/`: fonts (Plus Jakarta Sans, Host Grotesk), the sign-in gradient and the logo.
-- `docs/screenshots/`: every screen at 390, 768 and 1440 wide.
+- `docs/screenshots/`: every screen at 390×844 and 1440×900.
