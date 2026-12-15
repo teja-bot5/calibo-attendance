@@ -3,14 +3,8 @@ from datetime import timedelta
 
 import pytest
 
-from app.main import app
 from app.models.batches import DEFAULT_COLLEGE
-from app.routers import sessions as sessions_router
 from app.services.calendar import academy_today
-
-# Until main.py registers the router (integration step), mount it here. A no-op once it is registered.
-if not any(getattr(r, "path", "").startswith("/api/sessions") for r in app.routes):
-    app.include_router(sessions_router.router)
 
 DAY = (academy_today() + timedelta(days=3)).isoformat()
 OTHER_COLLEGE = "Test College of Engineering"
