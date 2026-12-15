@@ -5,6 +5,7 @@
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import Box from "@mui/material/Box";
+import Skeleton from "@mui/material/Skeleton";
 import ButtonBase from "@mui/material/ButtonBase";
 import Typography from "@mui/material/Typography";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -73,23 +74,27 @@ function Cell({ d, selected, today, onSelect, small }) {
       >
         {day}
       </Typography>
-      {d.holiday_name && (
+      {(d.is_extra_class || d.holiday_name) && (
+        // Inside the cell at every size (44px phone cells too): an extra class day says so, a holiday says Holiday.
         <Typography
           component="span"
+          title={d.holiday_name || undefined}
           sx={{
             position: "absolute",
-            left: { xs: 0, lg: 11 },
-            right: { xs: 0, lg: 6 },
-            bottom: { xs: -12, sm: 8, lg: 12 },
-            fontSize: { xs: 10, lg: 11 },
-            color: "muted3",
+            left: { xs: 2, lg: 11 },
+            right: { xs: 2, lg: d.is_class_day ? 30 : 6 },
+            bottom: { xs: 3, sm: 8, lg: 12 },
+            fontSize: { xs: 9, sm: 10, lg: 11 },
+            fontWeight: d.is_extra_class ? 600 : 400,
+            color: d.is_extra_class ? "ink" : "muted3",
             textAlign: { xs: "center", sm: "left" },
             whiteSpace: "nowrap",
             overflow: "hidden",
             textOverflow: "ellipsis",
+            ...(small && d.is_class_day && (d.status || d.leave_pending) ? { display: "none" } : {}),
           }}
         >
-          Holiday
+          {d.is_extra_class ? (small ? "Extra" : d.holiday_name || "Extra class") : "Holiday"}
         </Typography>
       )}
       {d.is_class_day && (d.status || d.leave_pending) && (
@@ -160,12 +165,10 @@ function DayCard({ d, batch, compact }) {
       </Box>
     );
   }
-  // the day's mark, as on the grid (a dotted ring for a class day not marked yet)
-  const mark = d.is_class_day && (MARK[d.status] || "waiting");
   return (
     <Box
       aria-live="polite"
-      sx={(t) => ({ bgcolor: "blue", borderRadius: `${t.radii.card}px`, p: "22px 24px", minHeight: { lg: 300 }, flex: 1, display: "flex", flexDirection: "column" })}
+      sx={(t) => ({ bgcolor: "blue", borderRadius: `${t.radii.card}px`, p: "22px 24px", display: "flex", flexDirection: "column" })}
     >
       <Typography sx={{ fontSize: 13, color: "muted2" }}>{date}</Typography>
       <Typography variant="h4" component="p" sx={{ mt: 0.5 }}>
@@ -183,14 +186,6 @@ function DayCard({ d, batch, compact }) {
               </Typography>
             </Box>
           ))}
-        </Box>
-      )}
-      {mark && (
-        // only when the card stretches beside the month grid
-        <Box aria-hidden sx={{ mt: "auto", pt: 5, lineHeight: 0, display: "none", "@container (min-width: 820px)": { display: "block" } }}>
-          <Box sx={{ width: 44, height: 44, borderRadius: "12px", bgcolor: "paper", display: "grid", placeItems: "center" }}>
-            <PhaseMark kind={mark} />
-          </Box>
         </Box>
       )}
     </Box>
@@ -254,29 +249,32 @@ export default function LearnerCalendar() {
             gap: { xs: 5, lg: 7 },
             gridTemplateColumns: "minmax(0, 1fr)",
             alignItems: "start",
-            // side by side: the day card stretches to the bottom of the month grid
-            "@container (min-width: 820px)": { gridTemplateColumns: "minmax(0, 1.7fr) minmax(280px, 1fr)", alignItems: "stretch" },
+            // side by side: the day card is only as tall as what it says
+            "@container (min-width: 820px)": { gridTemplateColumns: "minmax(0, 1.7fr) minmax(280px, 1fr)" },
           }}
         >
           <Box component="section" aria-labelledby="month-h" sx={{ minWidth: 0 }}>
             <SectionHead title={phone ? monthLabel(month) : monthLabel(month).split(" ")[0]} id="month-h" sx={{ mb: { xs: 1.5, lg: 4 }, minHeight: { sm: 44 } }}>
-              {!phone && <StatusLegend variant="fill" sx={{ maxWidth: 340 }} />}
+              {!phone && <StatusLegend holiday sx={{ maxWidth: 420 }} />}
             </SectionHead>
             <Box
               sx={(t) => ({
                 border: { xs: 0, sm: `1px solid ${t.colors.line}` },
                 borderRadius: { sm: `${t.radii.card}px`, lg: "28px" },
                 p: { xs: 0, sm: 3, lg: "clamp(14px, 1.4vw, 22px) clamp(14px, 1.4vw, 18px)" },
-                opacity: days ? 1 : 0.5,
               })}
             >
               {days ? (
                 <MonthGrid days={days} selected={selected} onSelect={setPicked} today={today} small={phone} />
               ) : (
-                <Box role="status" aria-label="Loading" sx={{ height: { xs: 300, lg: 520 } }} />
+                <Box role="status" aria-label="Loading the month" sx={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: { xs: 1.5, lg: 2 }, pt: { xs: 6, lg: 8 } }}>
+                  {Array.from({ length: 35 }, (_, i) => (
+                    <Skeleton key={i} variant="rounded" sx={{ height: { xs: 44, sm: 64, lg: "clamp(64px, 9.6vh, 104px)" }, borderRadius: { xs: "12px", lg: "14px" } }} />
+                  ))}
+                </Box>
               )}
             </Box>
-            {phone && <StatusLegend variant="fill" sx={{ mt: 4 }} />}
+            {phone && <StatusLegend holiday sx={{ mt: 4 }} />}
           </Box>
           <Box sx={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
             {!phone && <SectionHead title="Selected day" sx={{ mb: { xs: 2.5, lg: 4 }, minHeight: { sm: 44 } }} />}
