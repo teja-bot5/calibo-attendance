@@ -117,3 +117,18 @@ Brief: `batches.college`, a Session model with CRUD and scope, admin and trainer
 6. `seed.py` (optional, for the demo): post a few sessions through `session_service.create_sessions`, e.g. Mon/Wed/Fri CLASS 09:30–12:30 per batch, and Saturday REVISION + MASTERCLASS 14:00–16:30 for all batches.
 7. If another branch adds a migration on top of `a1c4e9f2b7d3`, there will be two heads. Point one at `b7e2d4c8a915`.
 8. Labels: Home now hard-codes Present / Late / On leave in the This-week cards. Once `ui/StatusLegend.jsx` (another session) lands, the cards can use it.
+
+---
+
+# Integrated (15 Dec 2026)
+
+All "Needed at integration" items above are done; nothing is pushed.
+
+- Alembic has one head (`b7e2d4c8a915`); no merge migration was needed. The local `backend/calibo.db` had been built by `seed.py` (`create_all`, no `alembic_version`), so it was stamped at `7c5342eea5d3` and upgraded to head. Run `alembic upgrade head` before `seed.py` so a new DB is stamped.
+- `/api/sessions` is registered in `main.py`; admin and trainer Sessions routes and sidebar items are in.
+- `trainer/reports` uses `pages/trainer/Reports` (the admin desk); the unused `pages/shared/Reports.jsx` is deleted.
+- `GET /api/learners?college=` works (test in `test_sessions.py`); the admin Learners page passes `?college=` and shows a College pill only when batches span more than one college. Batches has no College pill yet.
+- `pct()` = `pctText`: whole numbers everywhere.
+- Labels: no "Here"/"Away" left; `StatusLegend` (now with an optional "Not marked") sits under learner This week, roll call and the admin attendance month grid. Sign out stays on the forced set-password screen, which has no avatar menu.
+- `seed.py` posts the coming week's sessions.
+- Click-through on a fresh seeded DB passed (3 roles, sidebar, sign-out → own home, MasterClass visible to learner and read-only to trainer, roll call submit, leave Undo, admin and trainer Reports). Screenshots: `docs/screenshots/` at 390×844 and 1440×900.
