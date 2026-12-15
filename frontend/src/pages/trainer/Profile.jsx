@@ -1,11 +1,10 @@
 // Trainer · Profile (V5TProfile*). The profile card (banner, initials, name, @username · Trainer, stats:
 // batches, learners, this month's %), then links: requests to admin, notifications, reports,
-// change password, sign out. Wide screens add "Your details" and the batches taught.
+// change password. Wide screens add "Your details" and the batches taught.
 // Data: /api/batches, /api/dashboard/trainer (month_all from attendance_calc).
-import { useNavigate } from "react-router-dom";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
-import { BarChart3, Bell, KeyRound, LayoutGrid, LogOut, PencilLine, UserRound } from "lucide-react";
+import { BarChart3, Bell, KeyRound, LayoutGrid, PencilLine, UserRound } from "lucide-react";
 import PageHeader from "../../ui/PageHeader";
 import ProfileCard, { ProfileLinks } from "../../ui/ProfileCard";
 import { SectionHead } from "../../ui/bits";
@@ -46,17 +45,12 @@ function Details({ user, batches }) {
 }
 
 export default function TrainerProfile() {
-  const { user, logout } = useAuth();
-  const navigate = useNavigate();
+  const { user } = useAuth();
   const mode = useMode();
   const batches = useApi("/api/batches");
   const dash = useApi("/api/dashboard/trainer");
   const wide = mode !== "phone";
 
-  const signOut = () => {
-    logout();
-    navigate("/login", { replace: true });
-  };
 
   const active = (batches.data || []).filter((b) => b.status === "ACTIVE");
   const links = [
@@ -64,7 +58,6 @@ export default function TrainerProfile() {
     { icon: Bell, label: "Notifications", count: "11:00 reminder on", to: "/trainer/notifications" },
     { icon: BarChart3, label: "Reports", count: "CSV · Excel", to: "/trainer/reports" },
     { icon: KeyRound, label: "Change password", to: "/account/password" },
-    { icon: LogOut, label: "Sign out", onClick: signOut },
   ];
 
   const error = batches.error || dash.error;

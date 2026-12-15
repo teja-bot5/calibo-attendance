@@ -1,11 +1,10 @@
 // Admin · Profile (the phone's 4th tab; same pattern as V5TProfile). The profile card with the
 // academy at a glance (active batches, learners, this month's % from /api/dashboard/admin, which
 // comes from attendance_calc), then links to the screens that live on the desktop rail, change
-// password and sign out. Wide screens add "Your details".
-import { useNavigate } from "react-router-dom";
+// password. Wide screens add "Your details".
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
-import { BarChart3, Bell, CircleUserRound, ClipboardCheck, Inbox, KeyRound, Layers, LogOut, Settings, Users } from "lucide-react";
+import { BarChart3, Bell, CircleUserRound, ClipboardCheck, Inbox, KeyRound, Layers, Settings, Users } from "lucide-react";
 import PageHeader from "../../ui/PageHeader";
 import ProfileCard, { ProfileLinks } from "../../ui/ProfileCard";
 import { SectionHead } from "../../ui/bits";
@@ -41,16 +40,11 @@ function Details({ user }) {
 }
 
 export default function AdminProfile() {
-  const { user, logout } = useAuth();
-  const navigate = useNavigate();
+  const { user } = useAuth();
   const mode = useMode();
   const dash = useApi("/api/dashboard/admin");
   const wide = mode !== "phone";
 
-  const signOut = () => {
-    logout();
-    navigate("/login", { replace: true });
-  };
 
   const d = dash.data;
   const reqs = d?.needs_you?.pending_requests || 0;
@@ -64,7 +58,6 @@ export default function AdminProfile() {
     { icon: Settings, label: "Rules & settings", to: "/admin/rules" },
     { icon: Bell, label: "Notifications", to: "/admin/notifications" },
     { icon: KeyRound, label: "Change password", to: "/account/password" },
-    { icon: LogOut, label: "Sign out", onClick: signOut },
   ];
 
   return (

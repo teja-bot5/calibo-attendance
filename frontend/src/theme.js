@@ -10,8 +10,7 @@ import hg400 from "./assets/fonts/hg400.woff2";
 import hg500 from "./assets/fonts/hg500.woff2";
 
 export const colors = {
-  sky: "#E5F1FD", // page backdrop behind the frame
-  skyLine: "#CFE3F8", // diagonal lines on the backdrop
+  sky: "#E5F1FD", // pale sky (install sheet, quiet fills)
   paper: "#FFFFFF",
   ink: "#121212", // text, primary buttons, filled P
   ink2: "#1E1E1E", // frame, rail, dark card, tab bar
@@ -66,10 +65,10 @@ export const fills = { present: colors.mint, late: colors.butter, leave: colors.
 export const radii = { frame: 40, panel: 30, card: 24, cardPhone: 22, sheet: 28, banner: 18, field: 18, tile: 12, square: 10, pill: 999 };
 
 export const frame = {
-  inset: 24, // backdrop around the dark frame (desktop)
-  pad: 14, // dark frame padding
-  rail: 108, // desktop rail
-  railHybrid: 72, // 600–1023 icon rail
+  side: 72, // sidebar, collapsed (icons only)
+  sideOpen: 240, // sidebar, expanded (icons + labels)
+  sideMs: 200, // sidebar width animation
+  gap: 16, // space around side sheets
   tabBar: 72,
   tabSide: 16,
   tabBottom: 24,

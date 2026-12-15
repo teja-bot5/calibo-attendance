@@ -1,11 +1,10 @@
 // Learner · Profile (V5LProfile*). The profile card (banner, initials, name, @username · batch, role,
-// stats from the attendance summary), then: leave history, your details, change password, sign out.
+// stats from the attendance summary), then: leave history, your details, change password.
 // Read-only: the academy admin corrects details. No emergency contact (we don't store one).
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
 import Box from "@mui/material/Box";
 import Typography from "@mui/material/Typography";
-import { BarChart3, Calendar, IdCard, KeyRound, Leaf, LogOut } from "lucide-react";
+import { BarChart3, Calendar, IdCard, KeyRound, Leaf } from "lucide-react";
 import PageHeader from "../../ui/PageHeader";
 import ProfileCard, { ProfileLinks } from "../../ui/ProfileCard";
 import Sheet from "../../ui/Sheet";
@@ -54,8 +53,7 @@ function Details({ p, user }) {
 }
 
 export default function Profile() {
-  const { user, logout } = useAuth();
-  const navigate = useNavigate();
+  const { user } = useAuth();
   const mode = useMode();
   const state = useApi(`/api/learners/${user.learner_id}`);
   const dash = useApi("/api/dashboard/learner");
@@ -66,16 +64,11 @@ export default function Profile() {
   const s = d?.summary;
   const wide = mode !== "phone";
 
-  const signOut = () => {
-    logout();
-    navigate("/login", { replace: true });
-  };
 
   const links = [
     { icon: Leaf, label: "Leave history", count: leaves.data ? leaves.data.length : undefined, to: "/learner/leaves" },
     !wide && { icon: IdCard, label: "Your details", onClick: () => setDetails(true) },
     { icon: KeyRound, label: "Change password", to: "/account/password" },
-    { icon: LogOut, label: "Sign out", onClick: signOut },
   ].filter(Boolean);
 
   return (
