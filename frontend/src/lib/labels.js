@@ -1,4 +1,5 @@
 // Words for API values, in the trade's language (PRODUCT.md "Tone").
+import { pctText } from "../theme";
 import { span } from "./dates";
 
 export const LEAVE_STATUS = {
@@ -27,5 +28,5 @@ export const countsText = (c) =>
     .filter(Boolean)
     .join(" · ");
 
-/** "88.7%" with one decimal at most, or an en dash when there's nothing to count yet. */
-export const pct = (p) => (p == null ? "–" : `${Number.isInteger(p) ? p : p.toFixed(1)}%`);
+/** "89%": always a whole number (theme.pctText), or an en dash when there's nothing to count yet. */
+export const pct = pctText;
