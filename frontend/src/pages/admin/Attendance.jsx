@@ -287,7 +287,7 @@ function ReasonSheet({ open, onClose, onSave, busy }) {
   const [reason, setReason] = useState("");
   useEffect(() => setReason(""), [open]);
   return (
-    <Sheet open={open} onClose={onClose} title="Why mark a closed batch?" width={460} actions={<Button disabled={busy || reason.trim().length < 3} onClick={() => onSave(reason.trim())}>{busy ? "Saving…" : "Save marks"}</Button>}>
+    <Sheet open={open} onClose={onClose} title="Reason for marking a closed batch" width={460} actions={<Button disabled={busy || reason.trim().length < 3} onClick={() => onSave(reason.trim())}>{busy ? "Saving…" : "Save marks"}</Button>}>
       <TextField label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} multiline minRows={3} fullWidth helperText="Saved to the audit log." />
     </Sheet>
   );

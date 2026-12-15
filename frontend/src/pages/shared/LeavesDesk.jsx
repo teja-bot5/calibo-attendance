@@ -1,5 +1,5 @@
 // Trainer · Approvals and Admin · Leaves (V5TApprovals*, V5ALeaves). Tabs Waiting · N / Approved /
-// Declined, a batch filter and a name search. Desktop: a table with Approve / Decline pills.
+// Declined, a batch filter and a name search. Desktop: a table with Approve / Reject pills.
 // Phone and tablet: one card per request with the two buttons. Opening a request shows the details,
 // past leave, what happened and a note to the learner. Approving marks those days On leave.
 import { useMemo, useState } from "react";
@@ -53,7 +53,7 @@ function RequestCard({ l, canDecide, busy, onApprove, onDecline, onOpen }) {
             Approve
           </Button>
           <Button variant="outlined" onClick={onDecline} disabled={busy} sx={{ height: 44 }}>
-            Decline
+            Reject
           </Button>
         </Box>
       ) : (
@@ -120,7 +120,7 @@ export default function LeavesDesk({ role }) {
       options={[
         { value: "waiting", label: `Waiting${list.data ? ` · ${waitingN}` : ""}` },
         { value: "approved", label: "Approved" },
-        { value: "declined", label: "Declined" },
+        { value: "declined", label: "Rejected" },
       ]}
     />
   );
@@ -178,7 +178,7 @@ export default function LeavesDesk({ role }) {
                     Approve
                   </Pill>
                   <Pill height={32} disabled={busy} onClick={() => openRow(l, true)}>
-                    Decline
+                    Reject
                   </Pill>
                 </Box>
               ) : (

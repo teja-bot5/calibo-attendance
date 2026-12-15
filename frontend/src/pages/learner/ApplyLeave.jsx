@@ -334,7 +334,7 @@ export default function ApplyLeave({ open, onClose, today, approvers, trainers, 
 
         <Box>
           <Typography component="h3" sx={{ fontSize: 15, fontWeight: 700, mb: 2.5 }}>
-            How long?
+            Length
           </Typography>
           <SegTabs label="How long" value={howLong} onChange={setHowLong} options={HOW_LONG} fill />
           {half && (
