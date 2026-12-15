@@ -6,6 +6,24 @@ import MenuItem from "@mui/material/MenuItem";
 import Typography from "@mui/material/Typography";
 import { Pill } from "../../../ui/bits";
 
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+/** A mobile number as the server takes it (^\+?\d{10,15}$): spaces, dashes and brackets dropped. */
+export const cleanMobile = (m = "") => m.replace(/[\s()-]/g, "");
+/** Field errors for a person form {name, email, mobile}; {} when it can be sent. */
+export function personErrors(v, who, example) {
+  const fe = {};
+  if (v.name.trim().length < 2) fe.name = `Enter the ${who}'s full name.`;
+  if (!EMAIL_RE.test(v.email.trim())) fe.email = `Enter an email address like ${example}.`;
+  const m = cleanMobile(v.mobile);
+  if (m && !/^\+?\d{10,15}$/.test(m)) fe.mobile = "Enter 10 to 15 digits. Add + and the country code if needed.";
+  return fe;
+}
+/** onChange for one field that also clears that field's error. */
+export const fieldSetter = (v, setV, setErrors) => (k) => (e) => {
+  setV({ ...v, [k]: e.target.value });
+  setErrors((fe) => (fe[k] ? { ...fe, [k]: undefined } : fe));
+};
+
 /** A read-only outlined pill beside the page title ("Thu 10 Dec"). */
 export function InfoPill({ children, sx }) {
   return (

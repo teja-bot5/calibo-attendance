@@ -3,18 +3,19 @@
 // and the previous schedule, Edit / Close. Desk: the panel sits right of the table; hybrid: under it;
 // phone: a bottom sheet. Every % is from /api/reports/batch-wise (attendance_calc).
 import { useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link as RouterLink, useSearchParams } from "react-router-dom";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
+import ButtonBase from "@mui/material/ButtonBase";
 import MenuItem from "@mui/material/MenuItem";
 import TextField from "@mui/material/TextField";
 import Typography from "@mui/material/Typography";
-import { Layers, Plus, X } from "lucide-react";
+import { ChevronRight, Layers, Plus, X } from "lucide-react";
 import PageHeader from "../../ui/PageHeader";
 import DataTable from "../../ui/DataTable";
 import Sheet from "../../ui/Sheet";
 import { Banner } from "../../ui/Cards";
-import { CircleButton, DropdownPill, Initials, Pill, SectionHead, StatusText, Tag, Truncate } from "../../ui/bits";
+import { CircleButton, DropdownPill, Icon, Initials, Pill, SectionHead, StatusText, Tag, Truncate } from "../../ui/bits";
 import { EmptyLine, EmptyState, ErrorState, TableSkeleton } from "../../ui/States";
 import { useMode } from "../../ui/useMode";
 import { useApi } from "../../lib/useApi";
@@ -24,6 +25,7 @@ import { addDays, clockLabel, nice, todayIso, weekdaysLabel } from "../../lib/da
 import { pct } from "../../lib/labels";
 import WeekdayDots from "./_parts/WeekdayDots";
 import ConfirmSheet from "./_parts/ConfirmSheet";
+import ClockPicker from "./_parts/ClockPicker";
 import { MenuPill, plural } from "./_parts/bits";
 
 const STATUS = {
@@ -33,8 +35,24 @@ const STATUS = {
 };
 const longDate = (s) => nice(s, { weekday: "short", day: "numeric", month: "short", year: "numeric" }).replace(",", "");
 
-function BatchForm({ value, onChange, errors = {}, trainers, create }) {
-  const set = (k) => (e) => onChange({ ...value, [k]: e.target.value });
+// Which error each field clears when it changes.
+const ERROR_OF = { name: "name", course_name: "course", start_date: "start", end_date: "end", weekdays: "weekdays" };
+function batchErrors(v, create) {
+  const fe = {};
+  if (v.name.trim().length < 3) fe.name = "Give the batch a name of at least 3 characters.";
+  if (v.course_name.trim().length < 2) fe.course = "Enter the course this batch takes.";
+  if (!v.start_date) fe.start = "Pick the first day of class.";
+  if (!v.end_date || v.end_date < v.start_date) fe.end = "Pick an end date on or after the start date.";
+  if (create && !v.weekdays.length) fe.weekdays = "Pick at least one class day.";
+  return fe;
+}
+
+function BatchForm({ value, onChange, errors = {}, setErrors, trainers, create }) {
+  const change = (k, val) => {
+    onChange({ ...value, [k]: val });
+    if (setErrors && errors[ERROR_OF[k]]) setErrors((fe) => ({ ...fe, [ERROR_OF[k]]: undefined }));
+  };
+  const set = (k) => (e) => change(k, e.target.value);
   return (
     <Box sx={{ display: "flex", flexDirection: "column", gap: 4 }}>
       <TextField label="Batch name" value={value.name} onChange={set("name")} placeholder="e.g. AI Academy Batch-2" error={Boolean(errors.name)} helperText={errors.name} fullWidth />
@@ -43,14 +61,19 @@ function BatchForm({ value, onChange, errors = {}, trainers, create }) {
         <TextField label="Start date" type="date" value={value.start_date} onChange={set("start_date")} error={Boolean(errors.start)} helperText={errors.start} fullWidth />
         <TextField label="End date" type="date" value={value.end_date} onChange={set("end_date")} error={Boolean(errors.end)} helperText={errors.end} fullWidth />
       </Box>
-      <TextField label="Class start time (IST)" type="time" value={value.class_start_time} onChange={set("class_start_time")} fullWidth />
+      <Box>
+        <Typography variant="caption" component="p" sx={{ color: "muted3", fontSize: 13, fontWeight: 500, mb: 2, ml: 1.5 }}>
+          Class start time (IST)
+        </Typography>
+        <ClockPicker label="Class start time" value={(value.class_start_time || "09:30").slice(0, 5)} onChange={(t) => change("class_start_time", t)} />
+      </Box>
       {create && (
         <>
           <Box>
             <Typography variant="caption" component="p" sx={{ color: "muted3", fontSize: 13, fontWeight: 500, mb: 2, ml: 1.5 }}>
               Class days
             </Typography>
-            <WeekdayDots value={value.weekdays} onChange={(weekdays) => onChange({ ...value, weekdays })} />
+            <WeekdayDots value={value.weekdays} onChange={(weekdays) => change("weekdays", weekdays)} />
             {errors.weekdays && (
               <Typography sx={{ color: "warnText", fontSize: 12, mt: 1.5, ml: 1.5 }}>{errors.weekdays}</Typography>
             )}
@@ -82,12 +105,7 @@ function CreateBatchSheet({ open, onClose, onDone, trainers }) {
   }, [open]);
 
   const submit = async () => {
-    const fe = {};
-    if (v.name.trim().length < 3) fe.name = "Give the batch a name of at least 3 characters.";
-    if (v.course_name.trim().length < 2) fe.course = "Enter the course this batch takes.";
-    if (!v.start_date) fe.start = "Pick the first day of class.";
-    if (!v.end_date || v.end_date < v.start_date) fe.end = "Pick an end date on or after the start date.";
-    if (!v.weekdays.length) fe.weekdays = "Pick at least one class day.";
+    const fe = batchErrors(v, true);
     setErrors(fe);
     if (Object.keys(fe).length) return;
     const res = await run(
@@ -127,20 +145,26 @@ function CreateBatchSheet({ open, onClose, onDone, trainers }) {
         </>
       }
     >
-      <BatchForm value={v} onChange={setV} errors={errors} trainers={trainers} create />
+      <BatchForm value={v} onChange={setV} errors={errors} setErrors={setErrors} trainers={trainers} create />
     </Sheet>
   );
 }
 
 function EditBatchSheet({ batch, onClose, onDone }) {
   const [v, setV] = useState(null);
+  const [errors, setErrors] = useState({});
   const [deactivate, setDeactivate] = useState(false);
   const { busy, run } = useAction();
   useEffect(() => {
     if (batch) setV({ name: batch.name, course_name: batch.course_name, start_date: batch.start_date, end_date: batch.end_date, class_start_time: batch.class_start_time });
+    setErrors({});
   }, [batch]);
   const save = async () => {
-    const res = await run(() => api(`/api/batches/${batch.id}`, { method: "PATCH", body: v }), "Batch updated");
+    const fe = batchErrors(v, false);
+    setErrors(fe);
+    if (Object.keys(fe).length) return;
+    const body = { ...v, name: v.name.trim(), course_name: v.course_name.trim() };
+    const res = await run(() => api(`/api/batches/${batch.id}`, { method: "PATCH", body }), "Batch updated");
     if (res.ok) onDone();
   };
   const setStatus = async (status, msg) => {
@@ -169,7 +193,7 @@ function EditBatchSheet({ batch, onClose, onDone }) {
           </>
         }
       >
-        {v && <BatchForm value={v} onChange={setV} />}
+        {v && <BatchForm value={v} onChange={setV} errors={errors} setErrors={setErrors} />}
         {batch && (
           <Box sx={(t) => ({ mt: 6, pt: 5, borderTop: `1px solid ${t.colors.line}`, display: "flex", gap: 2, flexWrap: "wrap", alignItems: "center" })}>
             <Typography sx={{ fontSize: 13, color: "muted2", flex: "1 1 200px" }}>
@@ -360,9 +384,35 @@ function BatchPanel({ id, trainers, onChanged, onEdit, inSheet }) {
 
       <Box sx={{ mt: 5 }}>
         <Typography sx={h3}>Learners · {b.learners.length}</Typography>
-        <Typography sx={{ fontSize: 13, color: "muted2" }}>
-          {b.learners.length ? b.learners.slice(0, 2).map((l) => l.full_name.split(" ")[0]).join(", ") + (b.learners.length > 2 ? ` and ${b.learners.length - 2} more` : "") : "No learners yet."}
-        </Typography>
+        {b.learners.length ? (
+          <Box
+            component="ul"
+            aria-label={`Learners in ${b.name}`}
+            sx={(t) => ({ listStyle: "none", m: 0, p: 0, maxHeight: 264, overflowY: "auto", border: `1px solid ${t.colors.line}`, borderRadius: "16px" })}
+          >
+            {b.learners.map((l) => (
+              <Box component="li" key={l.learner_id} sx={(t) => ({ "& + &": { borderTop: `1px solid ${t.colors.line2}` } })}>
+                <ButtonBase
+                  component={RouterLink}
+                  to={`/admin/learners?status=ALL&learner=${l.learner_id}`}
+                  sx={(t) => ({ width: "100%", justifyContent: "flex-start", gap: 3, px: 3, py: 2, minHeight: 52, textAlign: "left", "&:hover": { bgcolor: "stone" }, "&:focus-visible": { outline: `2px solid ${t.colors.ink}`, outlineOffset: -2 } })}
+                >
+                  <Initials name={l.full_name} size={30} />
+                  <Box sx={{ flex: 1, minWidth: 0 }}>
+                    <Truncate sx={{ fontSize: 14, fontWeight: 600, color: l.is_active ? "ink" : "muted" }}>{l.full_name}</Truncate>
+                    <Typography sx={{ fontSize: 12, color: "muted" }}>
+                      {l.learner_code}
+                      {l.is_active ? "" : " · inactive"}
+                    </Typography>
+                  </Box>
+                  <Icon as={ChevronRight} size={16} color="currentColor" />
+                </ButtonBase>
+              </Box>
+            ))}
+          </Box>
+        ) : (
+          <Typography sx={{ fontSize: 13, color: "muted2" }}>No learners yet.</Typography>
+        )}
       </Box>
 
       <Box sx={{ mt: "auto", pt: 6, display: "flex", gap: 2, "& > *": { flex: 1 } }}>
