@@ -23,8 +23,23 @@ def verify_password(raw: str, hashed: str) -> bool:
 def create_access_token(user_id: int, role: str) -> str:
     s = get_settings()
     now = datetime.now(timezone.utc)
-    payload = {"sub": str(user_id), "role": role, "iat": now, "exp": now + timedelta(minutes=s.access_token_minutes)}
+    # iat keeps sub-second precision (a JSON number may have a fraction), so a token issued just
+    # before a password change in the same second is still recognised as older than the change.
+    payload = {"sub": str(user_id), "role": role, "iat": now.timestamp(),
+               "exp": now + timedelta(minutes=s.access_token_minutes)}
     return jwt.encode(payload, s.jwt_secret, algorithm=s.jwt_algorithm)
+
+
+def issued_before(payload: dict, moment: datetime | None) -> bool:
+    """True if the token was issued before `moment` (e.g. the user's last password change)."""
+    if moment is None:
+        return False
+    if moment.tzinfo is None:  # SQLite hands back naive datetimes; they are stored in UTC
+        moment = moment.replace(tzinfo=timezone.utc)
+    iat = payload.get("iat")
+    if not isinstance(iat, (int, float)):
+        return True  # no usable issue time: can't prove it is newer, so treat it as old
+    return iat < moment.timestamp()
 
 
 def decode_access_token(token: str) -> dict:

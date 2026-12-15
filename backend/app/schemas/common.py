@@ -1,6 +1,7 @@
 from datetime import date, datetime
+from urllib.parse import urlsplit
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
 
 from app.models import AttendanceStatus, LeaveActionType, LeaveHalf, LeaveStatus, LeaveType, Role
 
@@ -118,7 +119,21 @@ class LeaveIn(BaseModel):
     from_date: date
     to_date: date
     reason: str = Field(min_length=5, max_length=1000)
-    document_url: str | None = Field(default=None, max_length=500)
+    document_url: str | None = Field(default=None, max_length=500, description="An http(s) link, or empty")
+
+    @field_validator("document_url", mode="before")
+    @classmethod
+    def _http_link_only(cls, v):
+        """Only http(s) links: a javascript:/data:/file: URL would run or open locally when a trainer clicks it."""
+        if v is None or (isinstance(v, str) and not v.strip()):
+            return None
+        if not isinstance(v, str):
+            raise ValueError("The document link must be text")
+        v = v.strip()
+        parts = urlsplit(v)
+        if parts.scheme.lower() not in ("http", "https") or not parts.netloc or any(c.isspace() for c in v):
+            raise ValueError("The document link must start with http:// or https://")
+        return v
 
 
 class LeavePreviewIn(BaseModel):

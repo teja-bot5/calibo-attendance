@@ -6,14 +6,14 @@ Rules (BRD 4.5, 5.3, 5.4, section 10):
   * past dates only within the admin-configured window
   * half-day leave is a single date
   * learners can cancel only PENDING leave; approved/rejected can't be modified by them
-  * approver comes from server config LEAVE_APPROVERS: trainer | admin | both.
+  * approver comes from the leave_approvers setting (default: env LEAVE_APPROVERS): trainer | admin | both.
     A trainer may only decide leave for a batch they are assigned to (other batch -> 404).
   * approving a FULL_DAY leave writes On Leave into attendance for every working day it covers
   * revoking an approved leave (admin, status REVOKED) clears those On Leave marks again — the
     "authorized correction process" for an approved-leave day
   * every step lands in leave_approvals; the learner gets a notification on each decision
 """
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timedelta, timezone
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -35,11 +35,10 @@ from app.models import (
     TrainerBatch,
     User,
 )
-from app.core.config import get_settings
 from app.services.calendar import academy_today, working_dates
 from app.services.errors import Conflict, Forbidden, Invalid, NotFound, ServiceError
 from app.services.notify import notify
-from app.services.settings_service import Rules
+from app.services.settings_service import Rules, leave_approvers
 
 
 def _now() -> datetime:
@@ -102,8 +101,12 @@ def check_dates(
     if leave_type == LeaveType.HALF_DAY and from_date != to_date:
         raise Invalid("A half-day leave is for a single date")
     today = academy_today()
-    if (today - from_date).days > rules.past_leave_days_allowed:
-        raise Invalid(f"Leave can be applied at most {rules.past_leave_days_allowed} day(s) in the past")
+    earliest = today - timedelta(days=rules.past_leave_days_allowed)
+    if from_date < earliest:
+        if rules.past_leave_days_allowed == 0:
+            raise Invalid("Leave can't start in the past. Pick today or a later date.")
+        raise Invalid(f"Leave can start at most {rules.past_leave_days_allowed} day(s) back, "
+                      f"so the earliest start date is {earliest:%d %b %Y}.")
     if from_date < max(batch.start_date, link.start_date) or to_date > batch.end_date:
         raise Invalid(f"Leave must be within your batch dates ({_fmt(batch.start_date)} – {_fmt(batch.end_date)})")
     days = working_dates(db, batch, from_date, to_date)
@@ -176,17 +179,17 @@ def cancel_leave(db: Session, learner_user: User, leave_id: int) -> LeaveApplica
 
 
 def approver_user_ids(db: Session, batch_id: int) -> list[int]:
-    """Who gets told about a new leave, per LEAVE_APPROVERS. In trainer mode a batch with no
+    """Who gets told about a new leave, per the leave_approvers setting. In trainer mode a batch with no
     trainer falls back to admins, so a request is never left with nobody to see it."""
-    mode = get_settings().leave_approvers
+    mode = leave_approvers(db)
     trainers = _batch_trainer_user_ids(db, batch_id) if mode in ("trainer", "both") else []
     admins = _admin_user_ids(db) if mode in ("admin", "both") or not trainers else []
     return list(dict.fromkeys(trainers + admins))
 
 
 def assert_can_decide(db: Session, actor: User, lv: LeaveApplication) -> None:
-    """LEAVE_APPROVERS decides who may approve/reject. Out-of-scope trainer -> 404 (don't leak)."""
-    mode = get_settings().leave_approvers
+    """The leave_approvers setting decides who may approve/reject. Out-of-scope trainer -> 404 (don't leak)."""
+    mode = leave_approvers(db)
     if actor.role == Role.TRAINER:
         assigned = actor.trainer is not None and db.scalar(
             select(TrainerBatch.id).where(TrainerBatch.trainer_id == actor.trainer.id,
