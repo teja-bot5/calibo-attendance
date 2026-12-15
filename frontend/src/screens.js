@@ -4,7 +4,6 @@ import { lazy } from "react";
 
 const Notifications = lazy(() => import("./pages/shared/Notifications"));
 const LeavesDesk = lazy(() => import("./pages/shared/LeavesDesk"));
-const Reports = lazy(() => import("./pages/shared/Reports"));
 
 export const SCREENS = {
   "admin/": lazy(() => import("./pages/admin/Today")),
@@ -27,7 +26,7 @@ export const SCREENS = {
   "trainer/leaves": LeavesDesk,
   "trainer/batches": lazy(() => import("./pages/trainer/MyBatches")),
   "trainer/requests": lazy(() => import("./pages/trainer/EditRequests")),
-  "trainer/reports": Reports,
+  "trainer/reports": lazy(() => import("./pages/trainer/Reports")),
   "trainer/notifications": Notifications,
   "trainer/profile": lazy(() => import("./pages/trainer/Profile")),
   "learner/": lazy(() => import("./pages/learner/Home")),
