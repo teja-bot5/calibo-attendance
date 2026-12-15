@@ -1,26 +1,34 @@
-// Admin · Leaves & requests (V5ALeaves). Tabs Waiting · N / Approved / Rejected / Revoked / Cancelled,
-// a batch filter and search. The table approves in one tap, rejects or revokes through the leave sheet
-// (shared LeaveRequest: note, reason for a revoke). Requests (closed-day corrections, password resets)
-// sit in a column on the right on desktop, under the leaves elsewhere.
-// Who may decide is the server's LEAVE_APPROVERS setting; the API answers 403 when the admin can't.
+// Admin · Leaves & requests (V5ALeaves). Three tabs (?tab=leave|corrections|passwords):
+//   Leave requests (n)       learners' leave; Status pill (?view=), batch pill, approve in one tap,
+//                            reject / revoke through the shared leave sheet.
+//   Correction requests (n)  trainers asking to change a closed class day.
+//   Password requests (n)    people who can't reach their email; resolving shows a temporary password once.
+// Each tab has one line saying what it holds. (n) counts what is waiting.
+// Who may decide leave is the server's LEAVE_APPROVERS setting; the API answers 403 when the admin can't.
 import { useMemo, useState } from "react";
-import { Link as RouterLink, useNavigate, useParams, useSearchParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Typography from "@mui/material/Typography";
 import PageHeader from "../../ui/PageHeader";
 import DataTable from "../../ui/DataTable";
 import { SegTabs } from "../../ui/Controls";
-import { DropdownPill, Initials, Pill, SectionHead, StatusText, Tag, Truncate } from "../../ui/bits";
-import { EmptyLine, EmptyState, ErrorState, TableSkeleton } from "../../ui/States";
+import { DropdownPill, Initials, Pill, StatusText, Tag, Truncate } from "../../ui/bits";
+import { EmptyState, ErrorState, TableSkeleton } from "../../ui/States";
 import { useMode } from "../../ui/useMode";
 import { useApi } from "../../lib/useApi";
+import { whenIst } from "../../lib/dates";
 import LeaveRequest, { LEAVE_WORD, leaveDates, leaveLength, useDecide } from "../shared/LeaveRequest";
-import RequestSheet, { REQ_KIND, reqSub, reqTitle } from "./_parts/RequestSheet";
+import RequestSheet, { REQ_KIND, REQ_STATUS, reqSub, reqTitle } from "./_parts/RequestSheet";
 import TempPassword from "./_parts/TempPassword";
 
 const VIEWS = { waiting: "PENDING", approved: "APPROVED", rejected: "REJECTED", revoked: "REVOKED", cancelled: "CANCELLED" };
 const WORD = { ...LEAVE_WORD, REJECTED: { ...LEAVE_WORD.REJECTED, word: "Rejected" } };
+const TABS = {
+  leave: { label: "Leave requests", short: "Leave", line: "Approve to mark those days On leave." },
+  corrections: { label: "Correction requests", short: "Corrections", line: "Trainers asking to change a closed class day.", type: "OLD_DAY_MARK" },
+  passwords: { label: "Password requests", short: "Passwords", line: "People who can't reach their email to reset.", type: "PASSWORD_RESET" },
+};
 
 function LeaveCard({ l, busy, onApprove, onReject, onOpen }) {
   return (
@@ -29,17 +37,17 @@ function LeaveCard({ l, busy, onApprove, onReject, onOpen }) {
         <Box sx={{ display: "flex", alignItems: "center", gap: 3 }}>
           <Initials name={l.learner_name} size={40} />
           <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Truncate sx={{ fontWeight: 600, fontSize: 15 }}>{l.learner_name}</Truncate>
-            <Truncate variant="caption" component="p">
+            <Typography sx={{ fontWeight: 600, fontSize: 15, overflowWrap: "anywhere" }}>{l.learner_name}</Typography>
+            <Typography variant="caption" component="p">
               {leaveDates(l)}
-            </Truncate>
+            </Typography>
           </Box>
           <Tag tone="butter">{leaveLength(l)}</Tag>
         </Box>
-        <Typography sx={{ fontSize: 13, color: "muted2", mt: 2.5, overflowWrap: "anywhere", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{l.reason}</Typography>
-        <Truncate variant="caption" component="p" sx={{ mt: 0.5 }}>
+        <Typography sx={{ fontSize: 13, color: "muted2", mt: 2.5, overflowWrap: "anywhere" }}>{l.reason}</Typography>
+        <Typography variant="caption" component="p" sx={{ mt: 0.5, overflowWrap: "anywhere" }}>
           {l.batch_name}
-        </Truncate>
+        </Typography>
       </Box>
       {l.status === "PENDING" ? (
         <Box sx={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 2, mt: 3.5 }}>
@@ -51,10 +59,10 @@ function LeaveCard({ l, busy, onApprove, onReject, onOpen }) {
           </Button>
         </Box>
       ) : (
-        <Box sx={{ mt: 2.5, display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+        <Box sx={{ mt: 2.5, display: "flex", alignItems: "center", justifyContent: "space-between", minHeight: 44 }}>
           <StatusText tone={WORD[l.status].tone}>{WORD[l.status].word}</StatusText>
           {l.status === "APPROVED" && (
-            <Pill height={32} onClick={onOpen}>
+            <Pill height={36} onClick={onOpen}>
               Revoke
             </Pill>
           )}
@@ -64,26 +72,119 @@ function LeaveCard({ l, busy, onApprove, onReject, onOpen }) {
   );
 }
 
-function RequestCard({ r, onOpen }) {
-  const kind = REQ_KIND[r.type] || { word: "Request", tone: "stone", act: "Open" };
-  return (
-    <Box component="li" sx={(t) => ({ listStyle: "none", border: `1px solid ${t.colors.line}`, borderRadius: `${t.radii.card}px`, p: 4, minWidth: 0 })}>
-      <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 2 }}>
-        <Tag tone={kind.tone}>{kind.word}</Tag>
-        <Pill dark height={32} onClick={onOpen} aria-label={`${kind.act}: ${reqTitle(r)}`}>
-          {kind.act}
-        </Pill>
+function LeaveList({ rows, view, q, busy, decide, openRow }) {
+  const mode = useMode();
+  if (!rows.length)
+    return (
+      <EmptyState title={view === "waiting" ? "Nothing waiting" : "Nothing here"}>
+        {q ? `No leave matches “${q}”.` : view === "waiting" ? "New leave requests show here." : `${WORD[VIEWS[view]].word} leave shows here.`}
+      </EmptyState>
+    );
+  if (mode === "phone")
+    return (
+      <Box component="ul" sx={{ m: 0, p: 0, display: "grid", gap: 2.5 }}>
+        {rows.map((l) => (
+          <LeaveCard key={l.id} l={l} busy={busy} onApprove={() => decide(l, true)} onReject={() => openRow(l, true)} onOpen={() => openRow(l)} />
+        ))}
       </Box>
-      <Typography sx={{ fontSize: 15, fontWeight: 700, mt: 3, overflowWrap: "anywhere" }}>{reqTitle(r)}</Typography>
-      <Typography sx={{ fontSize: 13, color: "muted", mt: 0.5, overflowWrap: "anywhere", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{reqSub(r) || " "}</Typography>
-    </Box>
+    );
+  return (
+    <DataTable
+      label="Leave requests"
+      rows={rows}
+      rowKey={(l) => l.id}
+      onRowClick={(l) => openRow(l)}
+      lead={(l) => ({ name: l.learner_name, title: l.learner_name, sub: l.batch_name })}
+      leadLabel="Learner"
+      leadWidth="1.45fr"
+      columns={[
+        { key: "date", label: "Dates", width: "1.25fr", render: (l) => <Box component="span" sx={{ whiteSpace: "nowrap" }}>{leaveDates(l)}</Box> },
+        { key: "len", label: "Length", width: "0.6fr", render: (l) => leaveLength(l) },
+        { key: "reason", label: "Reason", width: "1.3fr", hide: "hybrid", render: (l) => <Truncate title={l.reason} sx={{ fontSize: 14 }}>{l.reason}</Truncate> },
+        { key: "status", label: "Status", width: "0.7fr", render: (l) => <StatusText tone={WORD[l.status].tone}>{WORD[l.status].word}</StatusText> },
+        {
+          key: "act",
+          label: "",
+          width: view === "waiting" ? "1.25fr" : view === "approved" ? "0.8fr" : "0.1fr",
+          align: "right",
+          render: (l) =>
+            l.status === "PENDING" ? (
+              <Box sx={{ display: "flex", gap: 1.5, justifyContent: "flex-end" }} onClick={(e) => e.stopPropagation()}>
+                <Pill dark height={32} disabled={busy} onClick={() => decide(l, true)}>
+                  Approve
+                </Pill>
+                <Pill height={32} disabled={busy} onClick={() => openRow(l, true)}>
+                  Reject
+                </Pill>
+              </Box>
+            ) : l.status === "APPROVED" ? (
+              <Box onClick={(e) => e.stopPropagation()}>
+                <Pill height={32} onClick={() => openRow(l)}>
+                  Revoke
+                </Pill>
+              </Box>
+            ) : null,
+        },
+      ]}
+    />
+  );
+}
+
+function RequestList({ rows, tab, waitingOnly, q, onOpen }) {
+  const phone = useMode() === "phone";
+  if (!rows.length)
+    return (
+      <EmptyState title={waitingOnly ? "Nothing waiting" : "No requests yet"}>
+        {q ? `No request matches “${q}”.` : tab === "passwords" ? "Password requests show here." : "Correction requests show here."}
+      </EmptyState>
+    );
+  const kind = REQ_KIND[TABS[tab].type];
+  return (
+    <DataTable
+      label={TABS[tab].label}
+      rows={rows}
+      rowKey={(r) => r.id}
+      onRowClick={(r) => onOpen(r.id)}
+      lead={(r) => ({ title: reqTitle(r), sub: phone ? whenIst(r.created_at) : reqSub(r) || whenIst(r.created_at) })}
+      phoneExtra={(r) =>
+        reqSub(r) ? (
+          <Typography sx={{ fontSize: 13, color: "muted2", pt: 1, overflowWrap: "anywhere" }}>{reqSub(r)}</Typography>
+        ) : null
+      }
+      leadLabel={tab === "passwords" ? "Person" : "Class day"}
+      leadWidth="2fr"
+      trail="act"
+      columns={[
+        { key: "when", label: "Asked", width: "0.8fr", hide: "hybrid", render: (r) => <Box component="span" sx={{ fontSize: 13, color: "muted", whiteSpace: "nowrap" }}>{whenIst(r.created_at)}</Box> },
+        { key: "status", label: "Status", width: "0.6fr", render: (r) => <StatusText tone={REQ_STATUS[r.status].tone}>{REQ_STATUS[r.status].word}</StatusText> },
+        {
+          key: "act",
+          label: "",
+          width: "0.6fr",
+          align: "right",
+          render: (r) =>
+            r.status === "PENDING" ? (
+              <Box onClick={(e) => e.stopPropagation()}>
+                <Pill dark height={32} onClick={() => onOpen(r.id)} aria-label={`${kind.act}: ${reqTitle(r)}`}>
+                  {kind.act}
+                </Pill>
+              </Box>
+            ) : (
+              <StatusText tone={REQ_STATUS[r.status].tone}>{REQ_STATUS[r.status].word}</StatusText>
+            ),
+        },
+      ]}
+    />
   );
 }
 
 export default function AdminLeaves() {
   const mode = useMode();
+  const phone = mode === "phone";
   const [params, setParams] = useSearchParams();
+  const tab = TABS[params.get("tab")] ? params.get("tab") : "leave";
   const view = VIEWS[params.get("view")] ? params.get("view") : "waiting";
+  const reqView = params.get("view") === "all" ? "all" : "waiting";
   const batch = params.get("batch") || "";
   // /admin/leaves/{id} (a notification link) opens that leave.
   const routeId = Number(useParams()["*"]) || null;
@@ -100,162 +201,116 @@ export default function AdminLeaves() {
   const [temp, setTemp] = useState(null);
   const batches = useApi("/api/batches");
   const list = useApi("/api/leaves", { batch_id: batch || undefined });
-  const reqs = useApi("/api/requests", { status: "PENDING" });
+  const reqs = useApi("/api/requests");
   const { busy, decide } = useDecide(() => list.reload());
 
-  const set = (k, v) =>
+  const set = (patch) =>
     setParams(
       (p) => {
         const n = new URLSearchParams(p);
-        if (v) n.set(k, v);
-        else n.delete(k);
+        Object.entries(patch).forEach(([k, v]) => (v ? n.set(k, v) : n.delete(k)));
         return n;
       },
       { replace: true },
     );
 
-  const all = list.data || [];
-  const waitingN = all.filter((l) => l.status === "PENDING").length;
-  const rows = useMemo(() => {
-    const needle = q.trim().toLowerCase();
-    return all
-      .filter((l) => l.status === VIEWS[view])
-      .filter((l) => !needle || l.learner_name?.toLowerCase().includes(needle) || l.reason.toLowerCase().includes(needle))
-      .sort((a, b) => (view === "waiting" ? a.from_date.localeCompare(b.from_date) : b.from_date.localeCompare(a.from_date)));
-  }, [all, view, q]);
+  const all = useMemo(() => list.data || [], [list.data]);
+  const allReqs = useMemo(() => reqs.data || [], [reqs.data]);
+  const needle = q.trim().toLowerCase();
+  const count = {
+    leave: list.data ? all.filter((l) => l.status === "PENDING").length : null,
+    corrections: reqs.data ? allReqs.filter((r) => r.type === "OLD_DAY_MARK" && r.status === "PENDING").length : null,
+    passwords: reqs.data ? allReqs.filter((r) => r.type === "PASSWORD_RESET" && r.status === "PENDING").length : null,
+  };
+  const leaveRows = useMemo(
+    () =>
+      all
+        .filter((l) => l.status === VIEWS[view])
+        .filter((l) => !needle || l.learner_name?.toLowerCase().includes(needle) || l.reason.toLowerCase().includes(needle))
+        .sort((a, b) => (view === "waiting" ? a.from_date.localeCompare(b.from_date) : b.from_date.localeCompare(a.from_date))),
+    [all, view, needle],
+  );
+  const reqRows = useMemo(
+    () =>
+      tab === "leave"
+        ? []
+        : allReqs
+            .filter((r) => r.type === TABS[tab].type && (reqView === "all" || r.status === "PENDING"))
+            .filter((r) => !needle || `${reqTitle(r)} ${reqSub(r)}`.toLowerCase().includes(needle)),
+    [allReqs, tab, reqView, needle],
+  );
   const openLeave = all.find((l) => l.id === open) || null;
-  const openReq = (reqs.data || []).find((r) => r.id === reqOpen) || null;
+  const openReq = allReqs.find((r) => r.id === reqOpen) || null;
   const openRow = (l, reject = false) => {
     setDeclining(reject);
     setOpen(l.id);
   };
 
-  const tabs = (
-    <SegTabs
-      label="Show"
-      chips
-      value={view}
-      onChange={(v) => set("view", v === "waiting" ? "" : v)}
-      options={[
-        { value: "waiting", label: `Waiting${list.data ? ` · ${waitingN}` : ""}` },
-        { value: "approved", label: "Approved" },
-        { value: "rejected", label: "Rejected" },
-        { value: "revoked", label: "Revoked" },
-        { value: "cancelled", label: "Cancelled" },
-      ]}
-    />
-  );
-  const batchPill = (
-    <DropdownPill
-      label="Batch"
-      value={batch}
-      onChange={(v) => set("batch", v)}
-      options={[{ value: "", label: "All batches" }, ...(batches.data || []).map((b) => ({ value: String(b.id), label: b.name }))]}
-      stretch={mode === "phone"}
-    />
-  );
-
-  let body;
-  if (list.error) body = <ErrorState error={list.error} onRetry={list.reload} />;
-  else if (!list.data) body = <TableSkeleton rows={4} />;
-  else if (!rows.length)
-    body = (
-      <EmptyState title={view === "waiting" ? "Nothing waiting" : "Nothing here"}>
-        {q ? `No leave matches “${q}”.` : view === "waiting" ? "When a learner applies for leave, it shows up here to approve or reject." : `${WORD[VIEWS[view]].word} leave shows here.`}
-      </EmptyState>
-    );
-  else if (mode === "phone")
-    body = (
-      <Box component="ul" sx={{ m: 0, p: 0, display: "grid", gap: 2.5 }}>
-        {rows.map((l) => (
-          <LeaveCard key={l.id} l={l} busy={busy} onApprove={() => decide(l, true)} onReject={() => openRow(l, true)} onOpen={() => openRow(l)} />
-        ))}
-      </Box>
-    );
-  else
-    body = (
-      <DataTable
-        label="Leave"
-        rows={rows}
-        rowKey={(l) => l.id}
-        onRowClick={(l) => openRow(l)}
-        lead={(l) => ({ name: l.learner_name, title: l.learner_name, sub: l.batch_name })}
-        leadLabel="Learner"
-        leadWidth="1.45fr"
-        columns={[
-          { key: "date", label: "Dates", width: "1.25fr", render: (l) => <Box component="span" sx={{ whiteSpace: "nowrap" }}>{leaveDates(l)}</Box> },
-          { key: "len", label: "Length", width: "0.6fr", render: (l) => leaveLength(l) },
-          { key: "reason", label: "Reason", width: "1.3fr", hide: "hybrid", render: (l) => <Truncate title={l.reason} sx={{ fontSize: 14 }}>{l.reason}</Truncate> },
-          { key: "status", label: "Status", width: "0.7fr", render: (l) => <StatusText tone={WORD[l.status].tone}>{WORD[l.status].word}</StatusText> },
-          {
-            key: "act",
-            label: "",
-            width: view === "waiting" ? "1.25fr" : view === "approved" ? "0.8fr" : "0.1fr",
-            align: "right",
-            render: (l) =>
-              l.status === "PENDING" ? (
-                <Box sx={{ display: "flex", gap: 1.5, justifyContent: "flex-end" }} onClick={(e) => e.stopPropagation()}>
-                  <Pill dark height={32} disabled={busy} onClick={() => decide(l, true)}>
-                    Approve
-                  </Pill>
-                  <Pill height={32} disabled={busy} onClick={() => openRow(l, true)}>
-                    Reject
-                  </Pill>
-                </Box>
-              ) : l.status === "APPROVED" ? (
-                <Box onClick={(e) => e.stopPropagation()}>
-                  <Pill height={32} onClick={() => openRow(l)}>
-                    Revoke
-                  </Pill>
-                </Box>
-              ) : null,
-          },
+  const pills =
+    tab === "leave" ? (
+      <>
+        <DropdownPill
+          label="Status"
+          value={view}
+          onChange={(v) => set({ view: v === "waiting" ? "" : v })}
+          stretch={phone}
+          options={[
+            { value: "waiting", label: "Waiting" },
+            { value: "approved", label: "Approved" },
+            { value: "rejected", label: "Rejected" },
+            { value: "revoked", label: "Revoked" },
+            { value: "cancelled", label: "Cancelled" },
+          ]}
+        />
+        <DropdownPill
+          label="Batch"
+          value={batch}
+          onChange={(v) => set({ batch: v })}
+          stretch={phone}
+          options={[{ value: "", label: "All batches" }, ...(batches.data || []).map((b) => ({ value: String(b.id), label: b.name }))]}
+        />
+      </>
+    ) : (
+      <DropdownPill
+        label="Show"
+        value={reqView}
+        onChange={(v) => set({ view: v === "waiting" ? "" : v })}
+        stretch={phone}
+        options={[
+          { value: "waiting", label: "Waiting" },
+          { value: "all", label: "All" },
         ]}
       />
     );
 
-  const reqRows = reqs.data || [];
-  const requests = (
-    <Box component="section" aria-labelledby="req-h" sx={{ minWidth: 0 }}>
-      <SectionHead title={`Requests${reqs.data ? ` · ${reqRows.length}` : ""}`} id="req-h">
-        <Typography component={RouterLink} to="/admin/requests" sx={{ fontSize: 13, color: "muted", textDecoration: "none", display: "inline-flex", alignItems: "center", minHeight: { xs: 44, lg: "auto" }, px: { xs: 1, lg: 0 }, "&:hover": { color: "ink" } }}>
-          All requests
-        </Typography>
-      </SectionHead>
-      {reqs.error ? (
-        <ErrorState error={reqs.error} onRetry={reqs.reload} />
-      ) : !reqs.data ? (
-        <TableSkeleton rows={2} />
-      ) : !reqRows.length ? (
-        <EmptyLine>Trainers asking to change a closed class day, and people who can&apos;t reach their email, show here.</EmptyLine>
-      ) : (
-        <Box component="ul" sx={{ m: 0, p: 0, display: "grid", gap: 2.5, gridTemplateColumns: "minmax(0, 1fr)", "@container (min-width: 700px) and (max-width: 999px)": { gridTemplateColumns: "repeat(2, minmax(0, 1fr))" } }}>
-          {reqRows.map((r) => (
-            <RequestCard key={r.id} r={r} onOpen={() => setReqOpen(r.id)} />
-          ))}
-        </Box>
-      )}
-    </Box>
-  );
+  let body;
+  if (tab === "leave") {
+    if (list.error) body = <ErrorState error={list.error} onRetry={list.reload} />;
+    else if (!list.data) body = <TableSkeleton rows={4} />;
+    else body = <LeaveList rows={leaveRows} view={view} q={q} busy={busy} decide={decide} openRow={openRow} />;
+  } else if (reqs.error) body = <ErrorState error={reqs.error} onRetry={reqs.reload} />;
+  else if (!reqs.data) body = <TableSkeleton rows={3} />;
+  else body = <RequestList rows={reqRows} tab={tab} waitingOnly={reqView === "waiting"} q={q} onOpen={setReqOpen} />;
 
   return (
     <>
-      <PageHeader title={mode === "phone" ? "Leaves" : "Leaves & requests"} pills={mode === "phone" ? undefined : batchPill} search={{ value: q, onChange: setQ, placeholder: "Learner or reason", label: "Search leave" }} />
-      <Box sx={{ display: "grid", gap: 7, alignItems: "start", gridTemplateColumns: "minmax(0, 1fr)", "@container (min-width: 1000px)": { gridTemplateColumns: "minmax(0, 1fr) minmax(280px, 340px)" } }}>
-        <Box sx={{ minWidth: 0 }}>
-          <Box sx={{ display: "flex", flexDirection: "column", gap: 3, mb: 4 }}>
-            {mode === "phone" && <Box sx={{ display: "flex" }}>{batchPill}</Box>}
-            {tabs}
-          </Box>
-          {body}
-          {list.data && rows.length > 0 && (
-            <Typography variant="caption" component="p" sx={{ mt: 3 }}>
-              Approving marks those days On leave and locks them. Revoke an approved leave to change them again.
-            </Typography>
-          )}
-        </Box>
-        {requests}
-      </Box>
+      <PageHeader
+        title={phone ? "Leaves" : "Leaves & requests"}
+        pills={pills}
+        search={{ value: q, onChange: setQ, placeholder: tab === "leave" ? "Learner or reason" : "Name, batch or note", label: "Search" }}
+      />
+      <SegTabs
+        label="Show"
+        chips
+        value={tab}
+        onChange={(v) => set({ tab: v === "leave" ? "" : v, view: "", batch: "" })}
+        options={Object.entries(TABS).map(([value, t]) => ({ value, label: `${phone ? t.short : t.label}${count[value] == null ? "" : ` (${count[value]})`}` }))}
+        sx={{ gap: { xs: 1.5, sm: 2 } }}
+      />
+      <Typography variant="caption" component="p" sx={{ mt: 2.5, mb: 4, color: "muted2" }}>
+        {TABS[tab].line}
+      </Typography>
+      {body}
       <LeaveRequest
         leave={openLeave}
         onClose={() => setOpen(null)}

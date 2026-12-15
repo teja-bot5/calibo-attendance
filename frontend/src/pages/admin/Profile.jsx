@@ -53,7 +53,7 @@ export default function AdminProfile() {
     { icon: Layers, label: "Batches", count: d ? plural(d.people.active_batches, "active batch", "active batches") : undefined, to: "/admin/batches" },
     { icon: Users, label: "Learners", to: "/admin/learners" },
     { icon: CircleUserRound, label: "Trainers", to: "/admin/trainers" },
-    { icon: Inbox, label: "Requests", count: reqs ? `${reqs} waiting` : undefined, to: "/admin/requests" },
+    { icon: Inbox, label: "Requests", count: reqs ? `${reqs} waiting` : undefined, to: "/admin/leaves?tab=corrections" },
     { icon: BarChart3, label: "Reports", count: "CSV · Excel", to: "/admin/reports" },
     { icon: Settings, label: "Rules & settings", to: "/admin/rules" },
     { icon: Bell, label: "Notifications", to: "/admin/notifications" },
