@@ -2,6 +2,8 @@
 // Summary cards for this term (approved / waiting / declined), the leave days taken (from the
 // attendance summary), the requests table (open one to read it or cancel while waiting), and the
 // "Need a day off?" card. ?apply=1 opens the apply sheet; /learner/leaves/{id} opens that request.
+// Dates show as short ranges ("2–3 Dec"). Undo on the "sent" toast cancels the request and takes it
+// off this page for the rest of the session (the server keeps it as Cancelled).
 import { useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import Box from "@mui/material/Box";
@@ -20,23 +22,28 @@ import { api } from "../../lib/api";
 import { useAction, useToast } from "../../lib/toast";
 import { dayIst, addDays, monthLabel, nice, parseIso, shiftMonth } from "../../lib/dates";
 import ApplyLeave from "./ApplyLeave";
-import { DayOffCard, approversPhrase } from "./shared";
+import { DayOffCard, approversPhrase, dayRange } from "./shared";
+import { LEAVE_NOTE } from "../../theme";
 
 const WORD = {
   PENDING: { word: "Waiting", tone: "late", icon: Clock3 },
   APPROVED: { word: "Approved", tone: "here", icon: Check },
-  REJECTED: { word: "Not approved", tone: "away", icon: X },
+  REJECTED: { word: "Declined", tone: "away", icon: X },
   CANCELLED: { word: "Cancelled", tone: "away", icon: X },
   REVOKED: { word: "Revoked", tone: "warn", icon: RotateCcw },
 };
 const short = (d) => nice(d, { weekday: "short", day: "numeric", month: "short" });
 const days = (l) => Math.round((parseIso(l.to_date) - parseIso(l.from_date)) / 86400000) + 1;
 const length = (l) => (l.leave_type === "HALF_DAY" ? "½ day" : `${days(l)} ${days(l) === 1 ? "day" : "days"}`);
-const when = (l) => (l.from_date === l.to_date ? short(l.from_date) : `${nice(l.from_date, { day: "numeric", month: "short" })} – ${short(l.to_date)}`);
+const when = (l) => dayRange(l.from_date, l.to_date);
+// Requests undone from the toast in this session: cancelled on the server, hidden here.
+const undone = new Set();
+/** The request with the latest start date. */
+const latest = (ls) => ls.reduce((a, b) => (b.from_date > a.from_date ? b : a));
 const halfWord = (l) => (l.half === "FIRST_HALF" ? "first half" : l.half === "SECOND_HALF" ? "second half" : "½ day");
 
 /** Leave days taken: class days on approved leave so far, from the attendance summary, by month. */
-function DaysTaken({ lid, batch, today, total, requests }) {
+function DaysTaken({ lid, batch, today, total }) {
   const [bars, setBars] = useState(null);
   useEffect(() => {
     if (!lid || !batch) return undefined;
@@ -65,7 +72,7 @@ function DaysTaken({ lid, batch, today, total, requests }) {
         {total} {total === 1 ? "day" : "days"}
       </Typography>
       <Typography sx={{ fontSize: 13, color: "muted2", mt: 0.5 }}>
-        across {requests} approved {requests === 1 ? "request" : "requests"} since {since}
+        class days on approved leave since {since}
       </Typography>
       {bars && bars.length > 0 && (
         <Box role="list" aria-label="Leave days by month" sx={{ mt: "auto", pt: 3, display: "grid", gridTemplateColumns: `repeat(${bars.length}, minmax(0, 1fr))`, gap: 2, alignItems: "end" }}>
@@ -149,6 +156,7 @@ export default function LearnerLeaves() {
   const dash = useApi("/api/dashboard/learner");
   const [scope, setScope] = useState("term");
   const [only, setOnly] = useState("all");
+  const [, setUndoneCount] = useState(0);
 
   const d = dash.data;
   const batch = d?.batch;
@@ -156,7 +164,7 @@ export default function LearnerLeaves() {
   const setApplying = (v) => setParams(v ? { apply: "1" } : {}, { replace: !v });
   const open = openId ? (list.data || []).find((l) => l.id === openId) : null;
 
-  const all = list.data || [];
+  const all = (list.data || []).filter((l) => !undone.has(l.id));
   const term = batch ? all.filter((l) => l.to_date >= batch.start_date) : all;
   const by = (st) => term.filter((l) => l.status === st);
   const approved = by("APPROVED");
@@ -166,7 +174,8 @@ export default function LearnerLeaves() {
   const rows = useMemo(
     () =>
       (scope === "term" && batch ? all.filter((l) => l.to_date >= batch.start_date) : all)
-        .filter((l) => only === "all" || l.status === only)
+        // cancelled requests (incl. ones undone from the toast) only show when asked for
+        .filter((l) => (only === "all" ? l.status !== "CANCELLED" : l.status === only))
         .sort((a, b) => b.from_date.localeCompare(a.from_date)),
     [all, scope, only, batch],
   );
@@ -181,11 +190,18 @@ export default function LearnerLeaves() {
     toast("Leave request sent", {
       action: {
         label: "Undo",
-        onClick: () =>
-          api(`/api/leaves/${lv.id}/cancel`, { method: "POST" }).then(() => {
-            toast("Request cancelled");
-            list.reload();
-          }),
+        onClick: async () => {
+          try {
+            await api(`/api/leaves/${lv.id}/cancel`, { method: "POST" });
+          } catch {
+            return; // api() already showed why (e.g. it was decided meanwhile); the request stays
+          }
+          undone.add(lv.id);
+          setUndoneCount(undone.size);
+          toast("Request cancelled");
+          list.reload();
+          dash.reload();
+        },
       },
     });
   };
@@ -221,7 +237,7 @@ export default function LearnerLeaves() {
                   fill="lavender"
                   value={approved.length}
                   word="approved"
-                  sub={approved.length ? approved.slice(0, 2).map((l) => nice(l.from_date, { weekday: "short", day: "numeric", month: "short" })).join(", ") : "None yet"}
+                  sub={approved.length ? `${when(latest(approved))}${approved.length > 1 ? ` +${approved.length - 1} more` : ""}` : "None yet"}
                   mark="leave"
                   note="this term"
                 />
@@ -229,7 +245,7 @@ export default function LearnerLeaves() {
                   fill="butter"
                   value={waiting.length}
                   word="waiting"
-                  sub={waiting.length ? `${short(waiting[0].from_date)}${waiting[0].leave_type === "HALF_DAY" ? " · ½ day" : ""}` : "Nothing waiting"}
+                  sub={waiting.length ? dayRange(latest(waiting).from_date, latest(waiting).to_date, latest(waiting).leave_type === "HALF_DAY") : "Nothing waiting"}
                   mark="waiting"
                   note="pending"
                 />
@@ -237,13 +253,14 @@ export default function LearnerLeaves() {
                   fill="stone"
                   value={declined.length}
                   word="declined"
-                  sub={declined.length ? short(declined[0].from_date) : "None"}
+                  sub={declined.length ? when(latest(declined)) : "None"}
                   mark="declined"
                   note="this term"
                 />
               </PastelRow>
-              {batch && <DaysTaken lid={d.learner_id} batch={batch} today={today} total={d.summary?.on_leave ?? 0} requests={approved.length} />}
+              {batch && <DaysTaken lid={d.learner_id} batch={batch} today={today} total={d.summary?.on_leave ?? 0} />}
             </Box>
+            <Typography sx={{ fontSize: 12, color: "muted", mt: 3 }}>{LEAVE_NOTE}</Typography>
           </Box>
 
           <Box sx={{ display: "grid", gap: { xs: 6, lg: 7 }, gridTemplateColumns: "minmax(0, 1fr)", "@container (min-width: 980px)": { gridTemplateColumns: "minmax(0, 1fr) minmax(340px, 0.42fr)" }, alignItems: "start" }}>
@@ -255,10 +272,10 @@ export default function LearnerLeaves() {
                   value={only}
                   onChange={setOnly}
                   options={[
-                    { value: "all", label: "All status" },
+                    { value: "all", label: "All but cancelled" },
                     { value: "PENDING", label: "Waiting" },
                     { value: "APPROVED", label: "Approved" },
-                    { value: "REJECTED", label: "Not approved" },
+                    { value: "REJECTED", label: "Declined" },
                     { value: "CANCELLED", label: "Cancelled" },
                     { value: "REVOKED", label: "Revoked" },
                   ]}
@@ -266,11 +283,11 @@ export default function LearnerLeaves() {
               </SectionHead>
               {!all.length ? (
                 <EmptyState
-                  title="No leave yet"
+                  title="No leave requests yet"
                   action={mode === "phone" ? undefined : { label: "Apply for leave", onClick: () => setApplying(true) }}
                   sx={{ py: { xs: 4, lg: 6 } }}
                 >
-                  Leave you apply for shows here, with the decision.
+                  When you apply, your request and its decision show here.
                 </EmptyState>
               ) : (
                 <DataTable
@@ -282,11 +299,11 @@ export default function LearnerLeaves() {
                     title: mode === "phone" ? `${when(l)} · ${length(l)}` : when(l),
                     sub: mode === "phone" ? l.reason : undefined,
                   })}
-                  leadLabel="Date"
+                  leadLabel="Dates"
                   leadWidth="1.5fr"
                   trail="status"
                   columns={[
-                    { key: "len", label: "Length", width: "0.8fr", render: (l) => (l.leave_type === "HALF_DAY" ? <span title={halfWord(l)}>½ day</span> : length(l)) },
+                    { key: "len", label: "How long", width: "0.8fr", render: (l) => (l.leave_type === "HALF_DAY" ? <span title={halfWord(l)}>½ day</span> : length(l)) },
                     { key: "reason", label: "Reason", width: "1.7fr", render: (l) => <Box component="span" sx={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={l.reason}>{l.reason}</Box> },
                     { key: "to", label: "Sent to", width: "1fr", hide: "hybrid", render: sentTo },
                     { key: "status", label: "Status", width: "1.1fr", render: (l) => <StatusText tone={WORD[l.status].tone}>{WORD[l.status].word}</StatusText> },

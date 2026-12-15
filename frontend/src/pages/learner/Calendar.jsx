@@ -1,5 +1,6 @@
 // Learner · Calendar (V5LCal*). A month grid where each class day is filled with its status colour and
-// mark (Here mint · Late butter · Away stone · Leave lavender), a legend, and the selected day's card.
+// mark (Present mint · Late butter · Absent stone · On leave lavender), the shared StatusLegend, and the
+// selected day's card. No "Apply for leave" here: that lives on Overview and Leave.
 // Data: /api/attendance/learner/{id}/calendar?month=YYYY-MM. The month lives in ?month=.
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -9,6 +10,7 @@ import Typography from "@mui/material/Typography";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import PageHeader from "../../ui/PageHeader";
 import PhaseMark from "../../ui/PhaseMark";
+import StatusLegend from "../../ui/StatusLegend";
 import { CircleButton, DropdownPill, SectionHead } from "../../ui/bits";
 import { ErrorState } from "../../ui/States";
 import { useMode } from "../../ui/useMode";
@@ -16,35 +18,14 @@ import { useApi } from "../../lib/useApi";
 import { useAuth } from "../../lib/auth";
 import { clockLabel, monthLabel, nice, parseIso, shiftMonth, thisMonth, todayIso } from "../../lib/dates";
 import { shortName } from "../../ui/PageHeader";
-import { DayOffCard, LEARNER_WORD } from "./shared";
+import { statusFill, statusLabel } from "../../theme";
 
-const FILL = { PRESENT: "mint", LATE: "butter", ABSENT: "stone", ON_LEAVE: "lavender" };
 const MARK = { PRESENT: "present", LATE: "late", ABSENT: "absent", ON_LEAVE: "leave" };
 const WEEK = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
-const LEGEND = [
-  { fill: "mint", label: "Here" },
-  { fill: "butter", label: "Late" },
-  { fill: "stone", label: "Away" },
-  { fill: "lavender", label: "Leave" },
-];
-
-function Legend({ sx }) {
-  return (
-    <Box component="ul" aria-label="Legend" sx={[{ display: "flex", gap: { xs: 3, lg: 4 }, flexWrap: "wrap", listStyle: "none", m: 0, p: 0 }, ...(Array.isArray(sx) ? sx : [sx])]}>
-      {LEGEND.map((l) => (
-        <Box component="li" key={l.label} sx={{ display: "flex", alignItems: "center", gap: 1.5, fontSize: { xs: 12, lg: 12 }, color: "muted2" }}>
-          <Box aria-hidden sx={(t) => ({ width: 11, height: 11, borderRadius: "4px", bgcolor: l.fill, border: `1px solid ${t.colors.line}` })} />
-          {l.label}
-        </Box>
-      ))}
-    </Box>
-  );
-}
-
 function dayLabel(d) {
   const date = nice(d.date, { weekday: "long", day: "numeric", month: "long" });
   if (!d.is_class_day) return `${date}, ${d.holiday_name || "no class"}`;
-  if (d.status) return `${date}, ${LEARNER_WORD[d.status].word}`;
+  if (d.status) return `${date}, ${statusLabel(d.status)}`;
   if (d.leave_pending) return `${date}, leave waiting`;
   return `${date}, ${d.is_future ? "class coming up" : "not marked"}`;
 }
@@ -66,7 +47,7 @@ function Cell({ d, selected, today, onSelect, small }) {
         height: { xs: 44, sm: 64, lg: "clamp(64px, 9.6vh, 104px)" },
         "@media (pointer: coarse)": { "&::after": { content: '""', position: "absolute", inset: "-3px" } },
         borderRadius: { xs: "12px", lg: "14px" },
-        bgcolor: marked ? FILL[d.status] : "transparent",
+        bgcolor: marked ? statusFill(d.status) : "transparent",
         border: selected
           ? `1.5px solid ${t.colors.ink}`
           : quiet
@@ -143,7 +124,7 @@ function MonthGrid({ days, selected, onSelect, today, small }) {
 
 function headlineFor(d) {
   if (!d.is_class_day) return d.holiday_name || "No class";
-  if (d.status) return LEARNER_WORD[d.status].word + (d.half_day_leave && d.status !== "ON_LEAVE" ? " · ½-day leave" : "");
+  if (d.status) return statusLabel(d.status) + (d.half_day_leave && d.status !== "ON_LEAVE" ? " · ½-day leave" : "");
   if (d.leave_pending) return "Leave waiting";
   return d.is_future ? "Coming up" : "Not marked";
 }
@@ -179,8 +160,13 @@ function DayCard({ d, batch, compact }) {
       </Box>
     );
   }
+  // the day's mark, as on the grid (a dotted ring for a class day not marked yet)
+  const mark = d.is_class_day && (MARK[d.status] || "waiting");
   return (
-    <Box aria-live="polite" sx={(t) => ({ bgcolor: "blue", borderRadius: `${t.radii.card}px`, p: "22px 24px", minHeight: { lg: 300 } })}>
+    <Box
+      aria-live="polite"
+      sx={(t) => ({ bgcolor: "blue", borderRadius: `${t.radii.card}px`, p: "22px 24px", minHeight: { lg: 300 }, flex: 1, display: "flex", flexDirection: "column" })}
+    >
       <Typography sx={{ fontSize: 13, color: "muted2" }}>{date}</Typography>
       <Typography variant="h4" component="p" sx={{ mt: 0.5 }}>
         {headlineFor(d)}
@@ -197,6 +183,14 @@ function DayCard({ d, batch, compact }) {
               </Typography>
             </Box>
           ))}
+        </Box>
+      )}
+      {mark && (
+        // only when the card stretches beside the month grid
+        <Box aria-hidden sx={{ mt: "auto", pt: 5, lineHeight: 0, display: "none", "@container (min-width: 820px)": { display: "block" } }}>
+          <Box sx={{ width: 44, height: 44, borderRadius: "12px", bgcolor: "paper", display: "grid", placeItems: "center" }}>
+            <PhaseMark kind={mark} />
+          </Box>
         </Box>
       )}
     </Box>
@@ -261,13 +255,14 @@ export default function LearnerCalendar() {
             display: "grid",
             gap: { xs: 5, lg: 7 },
             gridTemplateColumns: "minmax(0, 1fr)",
-            "@container (min-width: 820px)": { gridTemplateColumns: "minmax(0, 1.7fr) minmax(280px, 1fr)" },
             alignItems: "start",
+            // side by side: the day card stretches to the bottom of the month grid
+            "@container (min-width: 820px)": { gridTemplateColumns: "minmax(0, 1.7fr) minmax(280px, 1fr)", alignItems: "stretch" },
           }}
         >
           <Box component="section" aria-labelledby="month-h" sx={{ minWidth: 0 }}>
-            <SectionHead title={phone ? monthLabel(month) : monthLabel(month).split(" ")[0]} id="month-h" sx={{ mb: { xs: 1.5, lg: 4 } }}>
-              {!phone && <Legend />}
+            <SectionHead title={phone ? monthLabel(month) : monthLabel(month).split(" ")[0]} id="month-h" sx={{ mb: { xs: 1.5, lg: 4 }, minHeight: { sm: 44 } }}>
+              {!phone && <StatusLegend variant="fill" sx={{ maxWidth: 340 }} />}
             </SectionHead>
             <Box
               sx={(t) => ({
@@ -283,12 +278,11 @@ export default function LearnerCalendar() {
                 <Box role="status" aria-label="Loading" sx={{ height: { xs: 300, lg: 520 } }} />
               )}
             </Box>
-            {phone && <Legend sx={{ mt: 4 }} />}
+            {phone && <StatusLegend variant="fill" sx={{ mt: 4 }} />}
           </Box>
-          <Box sx={{ display: "flex", flexDirection: "column", gap: { xs: 5, lg: 4 }, minWidth: 0 }}>
-            {!phone && <SectionHead title="Selected day" sx={{ mb: { lg: 0 } }} />}
+          <Box sx={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
+            {!phone && <SectionHead title="Selected day" sx={{ mb: { xs: 2.5, lg: 4 }, minHeight: { sm: 44 } }} />}
             <DayCard d={day} batch={batch} compact={phone} />
-            {!phone && batch && <DayOffCard mode={dash.data.leave_approvers} trainers={batch.trainers} minHeight={{ xs: 196, lg: 200 }} />}
           </Box>
         </Box>
       )}
