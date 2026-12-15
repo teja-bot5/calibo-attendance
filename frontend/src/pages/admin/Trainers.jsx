@@ -19,9 +19,8 @@ import { api } from "../../lib/api";
 import { useAction } from "../../lib/toast";
 import ConfirmSheet from "./_parts/ConfirmSheet";
 import TempPassword from "./_parts/TempPassword";
-import { plural } from "./_parts/bits";
+import { cleanMobile, fieldSetter, personErrors, plural } from "./_parts/bits";
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function AddTrainerSheet({ open, onClose, onCreated }) {
   const blank = { name: "", email: "", mobile: "", username: "" };
@@ -35,15 +34,13 @@ function AddTrainerSheet({ open, onClose, onCreated }) {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
-  const set = (k) => (e) => setV({ ...v, [k]: e.target.value });
+  const set = fieldSetter(v, setV, setErrors);
   const submit = async () => {
-    const fe = {};
-    if (v.name.trim().length < 2) fe.name = "Enter the trainer's full name.";
-    if (!EMAIL.test(v.email.trim())) fe.email = "Enter an email address like name@calibo.ai.";
+    const fe = personErrors(v, "trainer", "name@calibo.ai");
     setErrors(fe);
     if (Object.keys(fe).length) return;
     const res = await run(
-      () => api("/api/trainers", { method: "POST", body: { full_name: v.name.trim(), email: v.email.trim(), mobile: v.mobile.trim() || null, username: v.username.trim() || null } }),
+      () => api("/api/trainers", { method: "POST", body: { full_name: v.name.trim(), email: v.email.trim(), mobile: cleanMobile(v.mobile) || null, username: v.username.trim() || null } }),
       "Trainer added",
     );
     if (res.ok) onCreated(res.data);
@@ -69,7 +66,7 @@ function AddTrainerSheet({ open, onClose, onCreated }) {
       <Box component="form" noValidate onSubmit={(e) => { e.preventDefault(); submit(); }} sx={{ display: "flex", flexDirection: "column", gap: 4 }}>
         <TextField label="Full name" value={v.name} onChange={set("name")} error={Boolean(errors.name)} helperText={errors.name} fullWidth />
         <TextField label="Email" type="email" value={v.email} onChange={set("email")} error={Boolean(errors.email)} helperText={errors.email} fullWidth />
-        <TextField label="Mobile (optional)" type="tel" inputMode="tel" value={v.mobile} onChange={set("mobile")} fullWidth />
+        <TextField label="Mobile (optional)" type="tel" inputMode="tel" value={v.mobile} onChange={set("mobile")} error={Boolean(errors.mobile)} helperText={errors.mobile} fullWidth />
         <TextField label="Username (optional)" value={v.username} onChange={set("username")} autoCapitalize="none" spellCheck={false} helperText="Signs in with this or their email." fullWidth />
         <button type="submit" hidden />
       </Box>
@@ -79,16 +76,22 @@ function AddTrainerSheet({ open, onClose, onCreated }) {
 
 function TrainerSheet({ trainer, onClose, onChanged, onPassword }) {
   const [v, setV] = useState(null);
+  const [errors, setErrors] = useState({});
   const [deactivating, setDeactivating] = useState(false);
   const { busy, run } = useAction();
   useEffect(() => {
     if (trainer) setV({ name: trainer.full_name, email: trainer.email, mobile: trainer.mobile || "" });
+    setErrors({});
   }, [trainer]);
   if (!trainer || !v) return null;
-  const dirty = v.name.trim() !== trainer.full_name || v.email.trim() !== trainer.email || v.mobile.trim() !== (trainer.mobile || "");
-  const set = (k) => (e) => setV({ ...v, [k]: e.target.value });
+  const dirty = v.name.trim() !== trainer.full_name || v.email.trim() !== trainer.email || cleanMobile(v.mobile) !== (trainer.mobile || "");
+  const set = fieldSetter(v, setV, setErrors);
   const save = async () => {
-    const res = await run(() => api(`/api/trainers/${trainer.trainer_id}`, { method: "PATCH", body: { full_name: v.name.trim(), email: v.email.trim(), mobile: v.mobile.trim() || null } }), "Details saved");
+    const fe = personErrors(v, "trainer", "name@calibo.ai");
+    setErrors(fe);
+    if (Object.keys(fe).length) return;
+    // An emptied mobile goes as null, which removes the number.
+    const res = await run(() => api(`/api/trainers/${trainer.trainer_id}`, { method: "PATCH", body: { full_name: v.name.trim(), email: v.email.trim(), mobile: cleanMobile(v.mobile) || null } }), "Details saved");
     if (res.ok) onChanged();
   };
   const toggle = async () => {
@@ -119,9 +122,9 @@ function TrainerSheet({ trainer, onClose, onChanged, onPassword }) {
         }
       >
         <Box sx={{ display: "flex", flexDirection: "column", gap: 4 }}>
-          <TextField label="Full name" value={v.name} onChange={set("name")} fullWidth />
-          <TextField label="Email" type="email" value={v.email} onChange={set("email")} fullWidth />
-          <TextField label="Mobile" type="tel" inputMode="tel" value={v.mobile} onChange={set("mobile")} fullWidth />
+          <TextField label="Full name" value={v.name} onChange={set("name")} error={Boolean(errors.name)} helperText={errors.name} fullWidth />
+          <TextField label="Email" type="email" value={v.email} onChange={set("email")} error={Boolean(errors.email)} helperText={errors.email} fullWidth />
+          <TextField label="Mobile" type="tel" inputMode="tel" value={v.mobile} onChange={set("mobile")} error={Boolean(errors.mobile)} helperText={errors.mobile || "Leave empty to remove the number."} fullWidth />
         </Box>
         <Box sx={(t) => ({ mt: 6, pt: 5, borderTop: `1px solid ${t.colors.line}` })}>
           <Typography sx={{ fontSize: 14, fontWeight: 700, mb: 2 }}>Batches</Typography>

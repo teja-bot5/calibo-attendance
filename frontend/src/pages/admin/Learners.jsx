@@ -4,7 +4,7 @@
 // learner's sheet (details, move batch, reset password, deactivate). "This month" is each learner's %
 // from /api/reports/monthly (attendance_calc).
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Link as RouterLink, useSearchParams } from "react-router-dom";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import Checkbox from "@mui/material/Checkbox";
@@ -23,12 +23,11 @@ import { useApi } from "../../lib/useApi";
 import { api } from "../../lib/api";
 import { useAction, useToast } from "../../lib/toast";
 import { nice, todayIso } from "../../lib/dates";
-import { pct, shortBatchName } from "../../lib/labels";
+import { pct } from "../../lib/labels";
 import ConfirmSheet from "./_parts/ConfirmSheet";
 import TempPassword from "./_parts/TempPassword";
-import { plural } from "./_parts/bits";
+import { cleanMobile, fieldSetter, personErrors, plural } from "./_parts/bits";
 
-const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const visuallyHidden = { position: "absolute", width: "1px", height: "1px", m: "-1px", p: 0, border: 0, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" };
 
 function BatchField({ batches, value, onChange, label, none, exclude }) {
@@ -56,15 +55,13 @@ function AddLearnerSheet({ open, onClose, onCreated, batches }) {
       setErrors({});
     }
   }, [open]);
-  const set = (k) => (e) => setV({ ...v, [k]: e.target.value });
+  const set = fieldSetter(v, setV, setErrors);
   const submit = async () => {
-    const fe = {};
-    if (v.name.trim().length < 2) fe.name = "Enter the learner's full name.";
-    if (!EMAIL.test(v.email.trim())) fe.email = "Enter an email address like name@college.edu.";
+    const fe = personErrors(v, "learner", "name@college.edu");
     setErrors(fe);
     if (Object.keys(fe).length) return;
     const res = await run(
-      () => api("/api/learners", { method: "POST", body: { full_name: v.name.trim(), email: v.email.trim(), mobile: v.mobile.trim() || null, batch_id: v.batch ? Number(v.batch) : null, start_date: v.start || undefined } }),
+      () => api("/api/learners", { method: "POST", body: { full_name: v.name.trim(), email: v.email.trim(), mobile: cleanMobile(v.mobile) || null, batch_id: v.batch ? Number(v.batch) : null, start_date: v.start || undefined } }),
       "Learner added",
     );
     if (res.ok) onCreated(res.data);
@@ -90,7 +87,7 @@ function AddLearnerSheet({ open, onClose, onCreated, batches }) {
       <Box component="form" noValidate onSubmit={(e) => { e.preventDefault(); submit(); }} sx={{ display: "flex", flexDirection: "column", gap: 4 }}>
         <TextField label="Full name" value={v.name} onChange={set("name")} error={Boolean(errors.name)} helperText={errors.name} autoComplete="off" fullWidth />
         <TextField label="Email" type="email" value={v.email} onChange={set("email")} error={Boolean(errors.email)} helperText={errors.email} autoComplete="off" fullWidth />
-        <TextField label="Mobile (optional)" type="tel" inputMode="tel" value={v.mobile} onChange={set("mobile")} fullWidth />
+        <TextField label="Mobile (optional)" type="tel" inputMode="tel" value={v.mobile} onChange={set("mobile")} error={Boolean(errors.mobile)} helperText={errors.mobile} fullWidth />
         <BatchField batches={batches} value={v.batch} onChange={(batch) => setV({ ...v, batch })} label="Batch (optional)" none="Not in a batch yet" />
         {v.batch && <TextField label="In the batch from" type="date" value={v.start} onChange={set("start")} fullWidth />}
         <button type="submit" hidden />
@@ -277,15 +274,21 @@ function TransferSheet({ learners, batches, onClose, onDone }) {
 
 function LearnerSheet({ learner, onClose, onChanged, onPassword, onMove }) {
   const [v, setV] = useState({ name: learner?.full_name || "", email: learner?.email || "", mobile: learner?.mobile || "" });
+  const [errors, setErrors] = useState({});
   const [deactivating, setDeactivating] = useState(false);
   const { busy, run } = useAction();
   useEffect(() => {
     if (learner) setV({ name: learner.full_name, email: learner.email, mobile: learner.mobile || "" });
+    setErrors({});
   }, [learner]);
   if (!learner) return null;
-  const dirty = v.name.trim() !== learner.full_name || v.email.trim() !== learner.email || v.mobile.trim() !== (learner.mobile || "");
+  const dirty = v.name.trim() !== learner.full_name || v.email.trim() !== learner.email || cleanMobile(v.mobile) !== (learner.mobile || "");
   const save = async () => {
-    const res = await run(() => api(`/api/learners/${learner.learner_id}`, { method: "PATCH", body: { full_name: v.name.trim(), email: v.email.trim(), mobile: v.mobile.trim() || null } }), "Details saved");
+    const fe = personErrors(v, "learner", "name@college.edu");
+    setErrors(fe);
+    if (Object.keys(fe).length) return;
+    // An emptied mobile goes as null, which removes the number.
+    const res = await run(() => api(`/api/learners/${learner.learner_id}`, { method: "PATCH", body: { full_name: v.name.trim(), email: v.email.trim(), mobile: cleanMobile(v.mobile) || null } }), "Details saved");
     if (res.ok) onChanged();
   };
   const reset = async () => {
@@ -300,7 +303,7 @@ function LearnerSheet({ learner, onClose, onChanged, onPassword, onMove }) {
       onChanged();
     }
   };
-  const set = (k) => (e) => setV({ ...v, [k]: e.target.value });
+  const set = fieldSetter(v, setV, setErrors);
   return (
     <>
       <Sheet
@@ -321,13 +324,16 @@ function LearnerSheet({ learner, onClose, onChanged, onPassword, onMove }) {
         }
       >
         <Box sx={{ display: "flex", flexDirection: "column", gap: 4 }}>
-          <TextField label="Full name" value={v.name} onChange={set("name")} fullWidth />
-          <TextField label="Email" type="email" value={v.email} onChange={set("email")} fullWidth />
-          <TextField label="Mobile" type="tel" inputMode="tel" value={v.mobile} onChange={set("mobile")} fullWidth />
+          <TextField label="Full name" value={v.name} onChange={set("name")} error={Boolean(errors.name)} helperText={errors.name} fullWidth />
+          <TextField label="Email" type="email" value={v.email} onChange={set("email")} error={Boolean(errors.email)} helperText={errors.email} fullWidth />
+          <TextField label="Mobile" type="tel" inputMode="tel" value={v.mobile} onChange={set("mobile")} error={Boolean(errors.mobile)} helperText={errors.mobile || "Leave empty to remove the number."} fullWidth />
         </Box>
         <Box sx={(t) => ({ mt: 6, pt: 5, borderTop: `1px solid ${t.colors.line}`, display: "flex", gap: 2, flexWrap: "wrap" })}>
           {learner.is_active ? (
             <>
+              <Pill component={RouterLink} to={`/admin/leaves?learner=${learner.learner_id}`}>
+                Leave history
+              </Pill>
               <Pill onClick={() => onMove([learner])}>{learner.batch_id ? "Transfer to batch" : "Add to a batch"}</Pill>
               <Pill disabled={busy} onClick={reset}>
                 Reset password
@@ -337,9 +343,14 @@ function LearnerSheet({ learner, onClose, onChanged, onPassword, onMove }) {
               </Pill>
             </>
           ) : (
-            <Pill dark disabled={busy} onClick={toggle}>
-              Reactivate learner
-            </Pill>
+            <>
+              <Pill component={RouterLink} to={`/admin/leaves?learner=${learner.learner_id}`}>
+                Leave history
+              </Pill>
+              <Pill dark disabled={busy} onClick={toggle}>
+                Reactivate learner
+              </Pill>
+            </>
           )}
         </Box>
       </Sheet>
@@ -374,6 +385,19 @@ export default function AdminLearners() {
   const [passwords, setPasswords] = useState(null);
   const [bulkOff, setBulkOff] = useState(false);
   const { busy, run } = useAction();
+  // ?learner=ID (from a batch's learner list) opens that learner's sheet.
+  const deepLink = params.get("learner");
+  useEffect(() => {
+    if (!deepLink) return;
+    api(`/api/learners/${deepLink}`, { quiet: true })
+      .then(setOpen)
+      .catch(() => toast("That learner could not be found"));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [deepLink]);
+  const closeSheet = () => {
+    setOpen(null);
+    if (deepLink) setParam("learner", "");
+  };
 
   // Every learner for the status and search; the batch tabs split them on the page, so each tab shows its count.
   const list = useApi("/api/learners", { active: status === "ALL" ? undefined : status === "ACTIVE", q: q.trim() || undefined, college: college || undefined });
@@ -404,10 +428,10 @@ export default function AdminLearners() {
     const named = (batches.data || []).filter((b) => b.status !== "INACTIVE" && inCollege(b) && (n[b.id] || String(b.id) === batch));
     return [
       { value: "", label: `All · ${everyone.length}` },
-      ...named.map((b) => ({ value: String(b.id), label: `${mode === "phone" ? shortBatchName(b.name) : b.name} · ${n[b.id] || 0}` })),
+      ...named.map((b) => ({ value: String(b.id), label: `${b.name} · ${n[b.id] || 0}` })),
       ...(n.none || batch === "none" ? [{ value: "none", label: `No batch · ${n.none || 0}` }] : []),
     ];
-  }, [everyone, batches.data, batch, mode, inCollege]);
+  }, [everyone, batches.data, batch, inCollege]);
   const chosen = rows.filter((r) => picked.has(r.learner_id));
   const selectable = status !== "INACTIVE";
   const setParam = (k, v, fallback) => {
@@ -487,7 +511,14 @@ export default function AdminLearners() {
       <Box component="h2" id="lr-h" sx={visuallyHidden}>
         Learners by batch
       </Box>
-      <SegTabs label="Batch" chips value={batch} onChange={(v) => setParam("batch", v)} options={tabs} sx={{ mb: 5 }} />
+      <SegTabs
+        label="Batch"
+        chips
+        value={batch}
+        onChange={(v) => setParam("batch", v)}
+        options={tabs}
+        sx={{ mb: 5, flexWrap: "nowrap", overflowX: "auto", scrollbarWidth: "none", "&::-webkit-scrollbar": { display: "none" }, "& > *": { flex: "none" } }}
+      />
 
       {chosen.length > 0 && (
         <Box role="region" aria-label="Bulk actions" sx={(t) => ({ bgcolor: "stone", borderRadius: `${t.radii.banner}px`, px: 4, py: 2.5, mb: 3, display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap" })}>
@@ -611,17 +642,17 @@ export default function AdminLearners() {
       />
       <LearnerSheet
         learner={open}
-        onClose={() => setOpen(null)}
+        onClose={closeSheet}
         onChanged={() => {
-          setOpen(null);
+          closeSheet();
           refresh();
         }}
         onPassword={(p) => {
-          setOpen(null);
+          closeSheet();
           setPasswords(p);
         }}
         onMove={(ls) => {
-          setOpen(null);
+          closeSheet();
           setMoving(ls);
         }}
       />
