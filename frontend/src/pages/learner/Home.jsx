@@ -1,20 +1,21 @@
-// Learner · Overview (V5LHome*). "How is my attendance, and was I marked?"
+// Learner · Overview (V5LHome*). "How is my attendance, and what's my next session?"
 // The attendance hero (this month's % from the API, with a chart of earlier months or weeks), this
-// week's pastel cards (here / late / leave), the class days table, and the "Need a day off?" card.
+// week's pastel cards (present / late / leave), the "Next session" card with the "Coming up" list
+// (posted by the trainer or admin, /api/sessions), and the "Need a day off?" card.
 // Every % comes from /api/attendance/summary (attendance_calc). Same ink for every value.
 import { useEffect, useMemo, useState } from "react";
 import Box from "@mui/material/Box";
-import { AlignLeft, Check, Sparkles, Waypoints } from "lucide-react";
+import Typography from "@mui/material/Typography";
+import { Building2, Sparkles } from "lucide-react";
 import PageHeader from "../../ui/PageHeader";
 import HeroCard from "../../ui/HeroCard";
-import { PastelCard, PastelRow } from "../../ui/Cards";
-import DataTable from "../../ui/DataTable";
-import { DropdownPill, SectionHead } from "../../ui/bits";
-import { EmptyLine, EmptyState, ErrorState, ScreenSkeleton } from "../../ui/States";
+import { Panel, PastelCard, PastelRow } from "../../ui/Cards";
+import { SectionHead, Tag } from "../../ui/bits";
+import { EmptyLine, EmptyState, ErrorState, ScreenSkeleton, TableSkeleton } from "../../ui/States";
 import { useApi } from "../../lib/useApi";
 import { api } from "../../lib/api";
 import { addDays, clockLabel, monthLabel, nice, parseIso, shiftMonth } from "../../lib/dates";
-import { DayOffCard, DayStatus } from "./shared";
+import { DayOffCard } from "./shared";
 
 const RANGES = [
   { value: "1M", label: "1M" },
@@ -22,8 +23,92 @@ const RANGES = [
   { value: "6M", label: "6M" },
   { value: "ALL", label: "ALL" },
 ];
-// A different icon per row, as in the design; it carries no meaning.
-const ROW_ICONS = [Sparkles, AlignLeft, Waypoints, Check];
+// Session kinds. MasterClass and Office day get their own look so they can't be missed.
+const KIND = {
+  CLASS: { label: "Class", tone: "stone" },
+  REVISION: { label: "Revision", tone: "stone" },
+  MASTERCLASS: { label: "MasterClass", tone: "ink", icon: Sparkles },
+  OFFICE_DAY: { label: "Office day", tone: "skyBtn", icon: Building2, note: "Full day at the office" },
+};
+const kindOf = (type) => KIND[type] || KIND.CLASS;
+const span = (s) => `${clockLabel(s.start_time)} – ${clockLabel(s.end_time)}`;
+// Now in IST as "HH:MM", to drop today's sessions that have already ended.
+const nowHm = () => new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", timeZone: "Asia/Kolkata" }).format(new Date());
+const dayWord = (d, today) => (d === today ? "Today" : d === addDays(today, 1) ? "Tomorrow" : nice(d, { weekday: "long", day: "numeric", month: "short" }));
+
+function KindTag({ type, sx }) {
+  const k = kindOf(type);
+  return (
+    <Tag tone={k.tone} icon={k.icon} sx={sx}>
+      {k.label}
+    </Tag>
+  );
+}
+
+/** The next posted session, big: kind, when, title, topics, announcement. */
+function NextSession({ s, today }) {
+  const k = kindOf(s.type);
+  return (
+    <Panel component="article" aria-labelledby="next-title" sx={{ display: "flex", flexDirection: "column", gap: 3 }}>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap" }}>
+        <KindTag type={s.type} />
+        {k.note && <Typography sx={{ fontSize: 13, fontWeight: 600 }}>{k.note}</Typography>}
+      </Box>
+      <Box>
+        <Typography sx={{ fontSize: { xs: 14, lg: 15 }, fontWeight: 600, color: "muted2" }}>
+          {dayWord(s.date, today)} · {span(s)}
+        </Typography>
+        <Typography id="next-title" component="h3" sx={{ fontSize: { xs: 22, lg: 26 }, fontWeight: 700, letterSpacing: "-0.02em", lineHeight: 1.2, mt: 1, overflowWrap: "anywhere" }}>
+          {s.title}
+        </Typography>
+      </Box>
+      {s.topics.length > 0 && (
+        <Box component="ul" aria-label="Topics" sx={{ display: "flex", flexWrap: "wrap", gap: 1.5, listStyle: "none", m: 0, p: 0 }}>
+          {s.topics.map((t) => (
+            <Box component="li" key={t} sx={{ px: 3, py: 1.25, borderRadius: 999, bgcolor: "stone", fontSize: 13, fontWeight: 500, overflowWrap: "anywhere" }}>
+              {t}
+            </Box>
+          ))}
+        </Box>
+      )}
+      {s.details && (
+        <Typography sx={(t) => ({ fontSize: 14, color: "muted2", whiteSpace: "pre-line", textWrap: "pretty", borderTop: `1px solid ${t.colors.line2}`, pt: 3 })}>{s.details}</Typography>
+      )}
+      <Typography sx={{ fontSize: 12, color: "muted" }}>
+        {s.batch_id ? s.batch_name : "All batches"}
+        {s.created_by_name ? ` · posted by ${s.created_by_name}` : ""}
+      </Typography>
+    </Panel>
+  );
+}
+
+/** The sessions after the next one: date square, title, time, kind. */
+function ComingUp({ rows }) {
+  return (
+    <Box component="ul" sx={{ listStyle: "none", m: 0, p: 0, display: "flex", flexDirection: "column" }}>
+      {rows.map((s) => (
+        <Box
+          component="li"
+          key={s.id}
+          sx={(t) => ({ display: "grid", gridTemplateColumns: "48px minmax(0,1fr) auto", alignItems: "center", gap: 3.5, py: 3, borderTop: `1px solid ${t.colors.line2}`, "&:first-of-type": { borderTop: 0, pt: 0 } })}
+        >
+          <Box aria-hidden sx={{ width: 48, height: 52, borderRadius: "12px", bgcolor: "stone", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center" }}>
+            <Typography sx={{ fontSize: 11, fontWeight: 600, color: "muted", lineHeight: 1.2 }}>{nice(s.date, { weekday: "short" })}</Typography>
+            <Typography sx={{ fontSize: 18, fontWeight: 700, lineHeight: 1.2 }}>{Number(s.date.slice(8))}</Typography>
+          </Box>
+          <Box sx={{ minWidth: 0 }}>
+            <Typography sx={{ fontSize: 14, fontWeight: 600, overflowWrap: "anywhere" }}>{s.title}</Typography>
+            <Typography sx={{ fontSize: 13, color: "muted2" }}>
+              <Box component="span" sx={{ position: "absolute", width: "1px", height: "1px", m: "-1px", overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" }}>{nice(s.date)}, </Box>
+              {span(s)}
+            </Typography>
+          </Box>
+          <KindTag type={s.type} />
+        </Box>
+      ))}
+    </Box>
+  );
+}
 
 const monthStart = (ym) => `${ym}-01`;
 const monthEnd = (ym) => addDays(monthStart(shiftMonth(ym, 1)), -1);
@@ -94,8 +179,7 @@ export default function LearnerHome() {
   const shownRange = range || (monthsIn >= 1 ? "6M" : "1M");
   const points = useChart(lid, batch, today, shownRange);
 
-  const [period, setPeriod] = useState("week");
-  const [only, setOnly] = useState("all");
+  const sessions = useApi(batch ? "/api/sessions" : null, today ? { start: today, end: addDays(today, 34) } : undefined);
 
   const week = useMemo(() => {
     if (!d?.recent) return { here: [], late: [] };
@@ -112,18 +196,10 @@ export default function LearnerHome() {
     [leaves.data, today],
   );
 
-  const rows = useMemo(() => {
-    if (!d?.recent) return [];
-    const mon = today ? mondayOf(today) : "";
-    return d.recent
-      .filter((r) => (period === "week" ? r.date >= mon : true))
-      .filter((r) => {
-        if (only === "all") return true;
-        if (only === "NONE") return !r.status;
-        return r.status === only;
-      })
-      .map((r, i) => ({ ...r, icon: ROW_ICONS[i % ROW_ICONS.length] }));
-  }, [d, period, only, today]);
+  const ahead = useMemo(() => {
+    const now = nowHm();
+    return (sessions.data || []).filter((s) => s.date > today || (s.date === today && s.end_time > now));
+  }, [sessions.data, today]);
 
   if (dash.error) {
     return (
@@ -159,8 +235,6 @@ export default function LearnerHome() {
     : s.countable_days
       ? `${monthName} so far · ${s.attended} of ${s.countable_days} class days`
       : `${monthName} so far · no marked class days yet`;
-  const className = batch.course_name || batch.name;
-  const time = clockLabel(batch.class_start_time);
   const firstLeave = upcoming[0];
 
   const hero = (
@@ -189,7 +263,7 @@ export default function LearnerHome() {
           fill="mint"
           value={week.here.length}
           word={week.here.length === 1 ? "day" : "days"}
-          sub={week.here.length ? `Here · ${week.here.map((r) => short(r.date)).join(", ")}` : "No days marked here yet"}
+          sub={week.here.length ? `Present · ${week.here.map((r) => short(r.date)).join(", ")}` : "No days marked present yet"}
           mark="present"
           note="this week"
           to="/learner/calendar"
@@ -199,7 +273,7 @@ export default function LearnerHome() {
           fill="butter"
           value={week.late.length}
           word="late"
-          sub={week.late.length ? week.late.map((r) => short(r.date)).join(", ") : "Not late this week"}
+          sub={week.late.length ? `Late · ${week.late.map((r) => short(r.date)).join(", ")}` : "Not late this week"}
           mark="late"
           note="this week"
           to="/learner/calendar"
@@ -209,7 +283,7 @@ export default function LearnerHome() {
           fill="lavender"
           value={upcoming.length}
           word={upcoming.length === 1 ? "leave" : "leaves"}
-          sub={firstLeave ? `${short(firstLeave.from_date)} · ${firstLeave.status === "APPROVED" ? "approved" : "waiting"}` : "None coming up"}
+          sub={firstLeave ? `On leave · ${short(firstLeave.from_date)} · ${firstLeave.status === "APPROVED" ? "approved" : "waiting"}` : "No leave coming up"}
           mark="leave"
           note="upcoming"
           to="/learner/leaves"
@@ -219,46 +293,32 @@ export default function LearnerHome() {
     </Box>
   );
 
-  const table = (
-    <Box component="section" aria-labelledby="classes-h" sx={{ minWidth: 0 }}>
-      <SectionHead title="Your classes" id="classes-h">
-        <DropdownPill
-          label="Period"
-          value={period}
-          onChange={setPeriod}
-          options={[
-            { value: "week", label: "This week" },
-            { value: "recent", label: "Last 10 classes" },
-          ]}
-        />
-        <DropdownPill
-          label="Status"
-          value={only}
-          onChange={setOnly}
-          options={[
-            { value: "all", label: "All status" },
-            { value: "PRESENT", label: "Here" },
-            { value: "LATE", label: "Late" },
-            { value: "ABSENT", label: "Away" },
-            { value: "ON_LEAVE", label: "On leave" },
-            { value: "NONE", label: "Not marked" },
-          ]}
-        />
-      </SectionHead>
-      <DataTable
-        label="Your class days"
-        rows={rows}
-        rowKey={(r) => r.date}
-        lead={(r) => ({ icon: r.icon, title: className, sub: batch.code ? `${batch.name} · ${batch.code}` : batch.name })}
-        leadLabel="Class"
-        trail="status"
-        columns={[
-          { key: "date", label: "Date", width: "1.2fr", render: (r) => nice(r.date, { weekday: "short", day: "numeric", month: "short" }) },
-          { key: "time", label: "Time", width: "1fr", hide: "hybrid", render: () => time },
-          { key: "status", label: "Status", width: "1.1fr", render: (r) => <DayStatus day={r} /> },
-        ]}
-        empty={<EmptyLine>{period === "week" ? "No class days to show this week yet." : "No class days match."}</EmptyLine>}
-      />
+  const next = ahead[0];
+  const rest = ahead.slice(1, 7);
+  const plan = (
+    <Box sx={{ display: "grid", gap: { xs: 6, lg: 7 }, gridTemplateColumns: "minmax(0, 1fr)", "@container (min-width: 760px)": { gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)" }, alignItems: "start", minWidth: 0 }}>
+      <Box component="section" aria-labelledby="next-h" sx={{ minWidth: 0 }}>
+        <SectionHead title="Next session" id="next-h" />
+        {sessions.error ? (
+          <EmptyLine>Sessions can&apos;t be loaded right now. Your attendance above is up to date.</EmptyLine>
+        ) : !sessions.data ? (
+          <TableSkeleton rows={2} />
+        ) : next ? (
+          <NextSession s={next} today={today} />
+        ) : (
+          <Panel>
+            <Typography sx={{ fontSize: 16, fontWeight: 700 }}>Nothing posted yet</Typography>
+            <Typography variant="body2" sx={{ mt: 1, color: "muted2" }}>
+              Your trainer posts each class here with its topics. Classes are usually Mon, Wed and Fri, {clockLabel(batch.class_start_time)}.
+            </Typography>
+          </Panel>
+        )}
+      </Box>
+      <Box component="section" aria-labelledby="soon-h" sx={{ minWidth: 0 }}>
+        <SectionHead title="Coming up" id="soon-h" />
+        {sessions.data && (rest.length ? <ComingUp rows={rest} /> : <EmptyLine>{next ? "Nothing else posted for the next few weeks." : "Nothing posted for the next few weeks."}</EmptyLine>)}
+        {!sessions.data && !sessions.error && <TableSkeleton rows={3} />}
+      </Box>
     </Box>
   );
 
@@ -286,8 +346,8 @@ export default function LearnerHome() {
             alignItems: "start",
           }}
         >
-          {table}
-          <Box sx={{ pt: 0.5, maxWidth: 560, "@container (min-width: 980px)": { maxWidth: "none" } }}>
+          {plan}
+          <Box sx={{ pt: { xs: 0, lg: 13 }, maxWidth: 560, "@container (min-width: 980px)": { maxWidth: "none" } }}>
             <DayOffCard mode={d.leave_approvers} trainers={batch.trainers} />
           </Box>
         </Box>

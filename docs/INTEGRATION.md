@@ -66,3 +66,54 @@ Brief: six items (admin Today, Learners, Leaves & requests, Reports, admin clutt
 ## How I checked
 
 My own backend on port 8011 with a scratch SQLite DB (`DATABASE_URL=...`, `seed.py --reset`) and my own Vite on 5181 with `VITE_API_URL=http://localhost:8011` (the local `.env.local` points to 8001). Playwright screenshots used `?role=admin`. The other session's servers were not touched.
+
+---
+
+# Integration notes: sessions + college (15 Dec 2026)
+
+Brief: `batches.college`, a Session model with CRUD and scope, admin and trainer Sessions pages, and the learner Overview "Next session" card. Owned files only. Nothing is pushed.
+
+## Done and committed
+
+- **Backend** (`0c6e18c`):
+  - `batches.college` (default "Dhanekula Institute of Engineering and Technology"). It is on the batch JSON, can be set on create and PATCH, and `GET /api/batches?college=` filters by it (case-insensitive).
+  - New table `class_sessions` (`app/models/sessions.py`, `ClassSession`, `SessionType` = CLASS | REVISION | MASTERCLASS | OFFICE_DAY). Migration `b7e2d4c8a915` (after `a1c4e9f2b7d3`) adds both. Checked: up, `alembic check` (no drift), down, up.
+  - `/api/sessions`:
+    - `GET ?start&end&batch_id&college&type`: earliest first; the default window is today plus 5 weeks.
+    - `GET /{id}`
+    - `POST`: `batch_ids: [..]` creates one row per batch. `all_batches: true` + `college` (admin only) creates one row with `batch_id = null`.
+    - `PATCH /{id}` and `DELETE /{id}`
+  - Scope:
+    - Admin: everything.
+    - Trainer: their own batches, plus the all-batch posts of their batches' colleges. Those all-batch posts are read-only for trainers (403); another batch's row returns 404.
+    - Learner: read only. Their current batch's sessions plus their college's all-batch posts.
+    - Every row carries `can_edit` for the caller.
+  - `tests/test_sessions.py`: 7 tests. `pytest -q`: 105 passed.
+- **Frontend**: `pages/admin/Sessions.jsx` (it exports `SessionsScreen`), `pages/trainer/Sessions.jsx` (the same screen with `role="trainer"`) and `pages/learner/Home.jsx`. "Your classes" is replaced by "Next session" and "Coming up". The This-week cards say Present / Late / On leave. "Apply for leave" stays.
+
+## Needed at integration (I may not edit these files)
+
+1. `backend/app/main.py`: add `sessions` to the `from app.routers import (...)` list and `app.include_router(sessions.router)` after `holidays`. **Until then `/api/sessions` is 404 in the real app**; the tests mount the router themselves, and that becomes a no-op once main.py does it. The learner Overview shows a quiet "Sessions can't be loaded right now" line until then.
+2. `frontend/src/screens.js`:
+   ```js
+   "admin/sessions": lazy(() => import("./pages/admin/Sessions")),
+   "trainer/sessions": lazy(() => import("./pages/trainer/Sessions")),
+   ```
+3. `frontend/src/nav.js` (import `CalendarClock` from lucide-react). Admin: after `batches`. Trainer: after `roll-call`.
+   ```js
+   { path: "sessions", label: "Sessions", icon: CalendarClock, rail: true },
+   ```
+   Phones keep 4 tabs. Admins and trainers reach Sessions from the sidebar; on phone, link it from the Profile list if wanted.
+4. Learner list `?college=`: this edit to `routers/learners.py` and `services/people_service.py` was outside my files, so it is not done. Lines to add:
+   - Router `list_learners`: add the param `college: str | None = None` and pass `college=college` to `svc.list_learners`.
+   - Service `list_learners(..., college: str | None = None)`:
+     ```python
+     if college:
+         stmt = stmt.where(Learner.id.in_(
+             select(LearnerBatch.learner_id).join(Batch, Batch.id == LearnerBatch.batch_id)
+             .where(LearnerBatch.end_date.is_(None), func.lower(Batch.college) == college.strip().lower())))
+     ```
+5. College filter pill (admin/trainer session): `college` is now on batch JSON and `GET /api/batches?college=` works.
+6. `seed.py` (optional, for the demo): post a few sessions through `session_service.create_sessions`, e.g. Mon/Wed/Fri CLASS 09:30–12:30 per batch, and Saturday REVISION + MASTERCLASS 14:00–16:30 for all batches.
+7. If another branch adds a migration on top of `a1c4e9f2b7d3`, there will be two heads. Point one at `b7e2d4c8a915`.
+8. Labels: Home now hard-codes Present / Late / On leave in the This-week cards. Once `ui/StatusLegend.jsx` (another session) lands, the cards can use it.
