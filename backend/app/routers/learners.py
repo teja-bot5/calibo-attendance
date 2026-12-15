@@ -27,10 +27,11 @@ MAX_CSV_BYTES = 1_000_000
 
 @router.get("", response_model=list[LearnerOut])
 def list_learners(batch_id: int | None = None, active: bool | None = None, q: str | None = None,
+                  college: str | None = None,
                   user: User = Depends(require_roles(Role.ADMIN, Role.TRAINER)), db: Session = Depends(get_db)):
     """Admin: everyone. Trainer: learners who are or were in one of their batches."""
     only = trainer_batch_ids(db, user) if user.role == Role.TRAINER else None
-    rows = svc.list_learners(db, batch_id=batch_id, active=active, q=q, only_batch_ids=only)
+    rows = svc.list_learners(db, batch_id=batch_id, active=active, q=q, college=college, only_batch_ids=only)
     return [svc.learner_out(db, lr) for lr in rows]
 
 

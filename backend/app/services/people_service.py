@@ -163,8 +163,9 @@ def learner_detail(db: Session, lr: Learner) -> dict:
 
 
 def list_learners(db: Session, *, batch_id: int | None, active: bool | None, q: str | None,
-                  only_batch_ids: set[int] | None) -> list[Learner]:
-    """only_batch_ids (trainer scope): learners who are or were in one of these batches."""
+                  only_batch_ids: set[int] | None, college: str | None = None) -> list[Learner]:
+    """only_batch_ids (trainer scope): learners who are or were in one of these batches.
+    college: learners whose current batch belongs to that college (case-insensitive)."""
     stmt = select(Learner).join(User, User.id == Learner.user_id).options(joinedload(Learner.user))
     if batch_id is not None:
         stmt = stmt.where(Learner.id.in_(select(LearnerBatch.learner_id).where(
@@ -172,6 +173,10 @@ def list_learners(db: Session, *, batch_id: int | None, active: bool | None, q: 
     if only_batch_ids is not None:
         stmt = stmt.where(Learner.id.in_(select(LearnerBatch.learner_id).where(
             LearnerBatch.batch_id.in_(only_batch_ids))))
+    if college and college.strip():
+        stmt = stmt.where(Learner.id.in_(
+            select(LearnerBatch.learner_id).join(Batch, Batch.id == LearnerBatch.batch_id)
+            .where(LearnerBatch.end_date.is_(None), func.lower(Batch.college) == college.strip().lower())))
     if active is not None:
         stmt = stmt.where(User.is_active.is_(active))
     if q:
