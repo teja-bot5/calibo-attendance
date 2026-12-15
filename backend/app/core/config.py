@@ -2,6 +2,7 @@
 from functools import lru_cache
 from typing import Literal
 
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 DEV_JWT_SECRET = "dev-only-secret-not-for-production"
@@ -35,13 +36,17 @@ class Settings(BaseSettings):
     # Empty = the endpoint is disabled.
     cron_secret: str = ""
 
-    # Password reset by email. With no SMTP_HOST the link is only written to the server log.
+    # Password reset by email. Brevo (HTTP API) is used when BREVO_API_KEY is set, else SMTP when
+    # SMTP_HOST is set, else the link is only written to the server log.
     reset_token_minutes: int = 30
+    brevo_api_key: str = ""
+    # Sender for every email. MAIL_FROM (SMTP_FROM still works). With Brevo it must be a verified sender.
+    mail_from: str = Field("Calibo Attendance <no-reply@calibo.academy>",
+                           validation_alias=AliasChoices("MAIL_FROM", "SMTP_FROM", "mail_from"))
     smtp_host: str = ""
     smtp_port: int = 587
     smtp_user: str = ""
     smtp_password: str = ""
-    smtp_from: str = "Calibo Attendance <no-reply@calibo.academy>"
     smtp_starttls: bool = True
 
     # First admin, created at startup if no admin exists yet. Never hard-code these.
