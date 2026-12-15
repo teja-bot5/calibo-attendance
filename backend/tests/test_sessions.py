@@ -106,7 +106,9 @@ def test_all_batch_post_stays_inside_its_college(client, as_admin, as_priya, as_
             # Kiran teaches AI Academy B1 (other college) and DIET Path-2 B2 (default): sees it.
             assert x["id"] in {s["id"] for s in client.get("/api/sessions", headers=as_kiran).json()}
             only = client.get("/api/sessions", headers=as_admin, params={"college": OTHER_COLLEGE}).json()
-            assert {s["id"] for s in only} == {x["id"]}
+            # The college-wide post plus the moved batch's own posts (seeded ones included), nothing else.
+            assert x["id"] in {s["id"] for s in only}
+            assert all(s["id"] == x["id"] or s["batch_id"] == ai["id"] for s in only)
         finally:
             client.delete(f"/api/sessions/{x['id']}", headers=as_admin)
     finally:

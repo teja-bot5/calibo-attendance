@@ -34,11 +34,13 @@ from app.models import (
     LeaveHalf,
     LeaveType,
     Role,
+    SessionType,
     Trainer,
     TrainerBatch,
     User,
 )
-from app.services import leave_service
+from app.schemas.sessions import SessionCreate
+from app.services import leave_service, session_service
 from app.services.calendar import academy_today, working_dates
 from app.services.settings_service import get_rules
 
@@ -182,8 +184,53 @@ def main(reset: bool) -> None:
     leave(20, 1, 1, "College exam (semester supply)")                               # pending
     leave(25, -3, 1, "Half day: bank KYC visit", True, None, LeaveType.HALF_DAY, LeaveHalf.FIRST_HALF)
     leave(30, 6, 2, "Hackathon at VIT-AP")                                          # pending
+    seed_sessions(db, today, batches, trainer_user_for, admin)
     print(f"Seeded {len(learner_users)} learners in {len(batches)} batches. Password for everyone: {PASSWORD}")
     db.close()
+
+
+TOPICS = {
+    "Full Stack Development": [["React state and props", "Forms"], ["REST APIs with FastAPI", "Pydantic models"],
+                               ["SQL joins", "Indexes"]],
+    "Data Engineering & Analytics": [["Pandas groupby", "Merging data"], ["Airflow DAGs", "Scheduling"],
+                                     ["Power BI visuals", "DAX basics"]],
+    "Applied AI & GenAI": [["Prompt patterns", "Few-shot examples"], ["Embeddings", "Vector search"],
+                           ["RAG pipeline", "Evaluating answers"]],
+}
+
+
+def seed_sessions(db, today, batches, trainer_user_for, admin) -> None:
+    """The coming week's posts: Mon/Wed/Fri classes with topics, Saturday revision per batch and a
+    MasterClass for everyone, one office day for one batch, and one college-wide announcement."""
+    week = [today + timedelta(days=i) for i in range(7)]
+
+    def post(user, **kw):
+        session_service.create_sessions(db, user, SessionCreate(**kw))
+
+    for b in batches:
+        days = set(working_dates(db, b, week[0], week[-1]))
+        trainer = trainer_user_for[b.id]
+        classes = [d for d in week if d.weekday() in (0, 2, 4) and d in days]
+        for n, d in enumerate(classes):
+            topics = TOPICS[b.course_name][n % 3]
+            post(trainer, batch_ids=[b.id], type=SessionType.CLASS, date=d, start_time=b.class_start_time,
+                 end_time="12:30", title=topics[0], topics=topics)
+        for d in (d for d in week if d.weekday() == 5 and d in days):
+            post(trainer, batch_ids=[b.id], type=SessionType.REVISION, date=d, start_time="10:00", end_time="12:00",
+                 title="Revision: this week's topics", topics=[t for pair in TOPICS[b.course_name] for t in pair][:4])
+    college = batches[0].college
+    saturday = next(d for d in week if d.weekday() == 5)
+    post(admin, all_batches=True, college=college, type=SessionType.MASTERCLASS, date=saturday,
+         start_time="14:00", end_time="16:30", title="MasterClass: Building with AI agents",
+         topics=["Agents vs. chatbots", "Tool use", "Live demo"],
+         details="Guest session for every batch in the main seminar hall. Bring your laptop.")
+    office = next(d for d in week if d.weekday() == 3)
+    post(admin, batch_ids=[batches[1].id], type=SessionType.OFFICE_DAY, date=office, start_time="09:30",
+         end_time="17:30", title="Office day at the Calibo campus",
+         details="Full day at the office: team stand-up, project walkthrough and lunch with the engineers.")
+    post(admin, all_batches=True, college=college, type=SessionType.CLASS, date=week[1], start_time="15:00",
+         end_time="15:45", title="Announcement: placement drive briefing",
+         details="Short briefing for every batch on next month's placement drive: eligibility, dates and what to prepare.")
 
 
 if __name__ == "__main__":
