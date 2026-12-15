@@ -8,7 +8,8 @@ export const parseIso = (s) => {
   return new Date(y, m - 1, d);
 };
 
-export const todayIso = () => iso(new Date());
+// Today in the academy's time zone (Asia/Kolkata), whatever the browser's clock is set to.
+export const todayIso = () => new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date());
 
 export const addDays = (s, n) => {
   const d = parseIso(s);

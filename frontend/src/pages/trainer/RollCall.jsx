@@ -24,6 +24,7 @@ import { useApi } from "../../lib/useApi";
 import { addDays, clockLabel, nice, serverTime, todayIso } from "../../lib/dates";
 import { useToast } from "../../lib/toast";
 import { useRollCall } from "./useRollCall";
+import { shortBatchName } from "../../lib/labels";
 
 const WORD = { PRESENT: "Present", LATE: "Late", ABSENT: "Absent", ON_LEAVE: "On leave" };
 const COUNT_CARDS = [
@@ -215,7 +216,7 @@ function Register({ batchId, date }) {
         stretch={!desk}
         value={batchId}
         onChange={(b) => go(b, date)}
-        options={(batches.data || []).map((b) => ({ value: String(b.id), label: desk ? b.name : b.name.replace(/^DIET\s+/i, "") })).concat(batches.data?.some((b) => String(b.id) === String(batchId)) ? [] : [{ value: String(batchId), label: r?.batch_name || "Batch" }])}
+        options={(batches.data || []).map((b) => ({ value: String(b.id), label: desk ? b.name : shortBatchName(b.name) })).concat(batches.data?.some((b) => String(b.id) === String(batchId)) ? [] : [{ value: String(batchId), label: r?.batch_name || "Batch" }])}
       />
       <DatePill label="Date" stretch={!desk} value={date} max={todayIso()} onChange={(d) => go(batchId, d)} display={`${short(date)}${r && desk ? ` · ${clockLabel(r.class_start_time)}` : ""}`} />
     </>
