@@ -430,3 +430,109 @@ def test_alembic_upgrade_head_on_fresh_sqlite(tmp_path):
     cols = {c["name"]: c for c in inspect(eng).get_columns("users")}
     eng.dispose()
     assert "password_changed_at" in cols and cols["password_changed_at"]["nullable"] is True
+
+
+# ---------- joining date ----------
+
+def _audit_rows(client, as_admin, learner_id):
+    return client.get("/api/attendance/audit", params={"learner_id": learner_id}, headers=as_admin).json()
+
+
+def test_patch_joining_date_moves_current_batch_start_and_is_audited(client, as_admin):
+    b = make_batch(client, as_admin, days_back=30)
+    made, _ = _learner_in(client, as_admin, b)
+    lid = made["learner"]["learner_id"]
+    new = date.fromisoformat(b["start_date"]) + timedelta(days=3)
+    r = client.patch(f"/api/learners/{lid}", json={"joining_date": new.isoformat()}, headers=as_admin)
+    assert r.status_code == 200, r.text
+    assert r.json()["joining_date"] == new.isoformat()
+    current = [h for h in r.json()["history"] if h["end_date"] is None]
+    assert current == [{"batch_id": b["id"], "batch_name": b["name"], "start_date": new.isoformat(), "end_date": None}]
+    audit = [a for a in _audit_rows(client, as_admin, lid) if a["source"] == "JOINING_DATE"]
+    assert len(audit) == 1 and audit[0]["date"] == new.isoformat()
+    assert audit[0]["changed_by_name"] == "Academy Admin" and f"to {new:%d %b %Y}" in audit[0]["reason"]
+    # the roster no longer expects them before the new date
+    before = new - timedelta(days=1)
+    roster = client.get("/api/attendance/roster", params={"batch_id": b["id"], "date": before.isoformat()},
+                        headers=as_admin).json()
+    assert lid not in [row["learner_id"] for row in roster.get("rows", [])]
+
+
+def test_joining_date_validation(client, as_admin):
+    today = academy_today()
+    b = make_batch(client, as_admin, days_back=30)
+    made, _ = _learner_in(client, as_admin, b)
+    lid = made["learner"]["learner_id"]
+    future = client.patch(f"/api/learners/{lid}", json={"joining_date": (today + timedelta(days=1)).isoformat()},
+                          headers=as_admin)
+    assert future.status_code == 422 and future.json()["detail"] == "The joining date can't be in the future"
+    assert client.patch(f"/api/learners/{lid}", json={"joining_date": "16-12-2026"}, headers=as_admin).status_code == 422
+    # a bad joining date saves nothing else from the same request
+    r = client.patch(f"/api/learners/{lid}", headers=as_admin,
+                     json={"full_name": "Changed Name", "joining_date": (today + timedelta(days=5)).isoformat()})
+    assert r.status_code == 422
+    assert client.get(f"/api/learners/{lid}", headers=as_admin).json()["full_name"] == "Test Learner"
+
+    ended = make_batch(client, as_admin, days_back=40, end_date=(today - timedelta(days=5)).isoformat())
+    made2, _ = _learner_in(client, as_admin, ended)
+    r = client.patch(f"/api/learners/{made2['learner']['learner_id']}",
+                     json={"joining_date": (today - timedelta(days=2)).isoformat()}, headers=as_admin)
+    assert r.status_code == 422
+    assert r.json()["detail"] == f"The joining date can't be after the batch ends ({today - timedelta(days=5):%d %b %Y})"
+    assert not [a for a in _audit_rows(client, as_admin, lid) if a["source"] == "JOINING_DATE"]
+
+
+def test_joining_date_cannot_strand_existing_marks(client, as_admin):
+    b = make_batch(client, as_admin, days_back=30, weekdays=ALL_WEEK)
+    made, _ = _learner_in(client, as_admin, b)
+    lid = made["learner"]["learner_id"]
+    start = date.fromisoformat(b["start_date"])
+    with SessionLocal() as db:
+        db.add(Attendance(learner_id=lid, batch_id=b["id"], date=start + timedelta(days=1),
+                          status=AttendanceStatus.PRESENT))
+        db.commit()
+    r = client.patch(f"/api/learners/{lid}", json={"joining_date": (start + timedelta(days=5)).isoformat()},
+                     headers=as_admin)
+    assert r.status_code == 422 and r.json()["details"] == {"marks": 1}
+    # moving it earlier (or keeping the mark inside) is fine
+    ok = client.patch(f"/api/learners/{lid}", json={"joining_date": (start + timedelta(days=1)).isoformat()},
+                      headers=as_admin)
+    assert ok.status_code == 200 and ok.json()["joining_date"] == (start + timedelta(days=1)).isoformat()
+
+
+# ---------- trainer chart: last 30 days ----------
+
+def test_trainer_dashboard_month_days_last_30_days(client, as_ravi, as_admin):
+    today = academy_today()
+    d = client.get("/api/dashboard/trainer", headers=as_ravi).json()
+    rows = d["month_days"]
+    assert rows
+    dates = [date.fromisoformat(r["date"]) for r in rows]
+    assert dates == sorted(dates) and len(set(dates)) == len(dates)
+    assert all(today - timedelta(days=29) <= x <= today for x in dates)
+    assert min(dates) <= today - timedelta(days=20)  # a 30-day window, not just this calendar month
+    ravi_ids = {b["id"] for b in client.get("/api/batches", headers=as_ravi).json()}
+    with SessionLocal() as db:
+        ravi_batches = [db.get(Batch, i) for i in ravi_ids]
+        class_days = set().union(*(working_dates(db, b, today - timedelta(days=29), today) for b in ravi_batches))
+        assert set(dates) <= class_days  # class days only: never a Tuesday/Thursday off day
+        # the numbers for one day match the attendance rules computed directly
+        last = rows[-2] if len(rows) > 1 else rows[-1]  # a fully past day
+        day = date.fromisoformat(last["date"])
+        p = l = a = on = 0
+        for b in ravi_batches:
+            for period in attendance_service.batch_period(db, b, day, day):
+                if day not in period.class_days or day in period.pending_days:
+                    continue
+                st = period.statuses.get(day)
+                p += st == AttendanceStatus.PRESENT
+                l += st == AttendanceStatus.LATE
+                a += st == AttendanceStatus.ABSENT
+                on += st == AttendanceStatus.ON_LEAVE
+    assert last["counts"] == {"present": p, "late": l, "absent": a, "on_leave": on}
+    assert last["pct"] == last["percentage"] == (round((p + l) / (p + l + a) * 100, 2) if p + l + a else None)
+    for r in rows:  # same row shape as the admin chart
+        assert {"date", "pct", "percentage", "counts", "present", "late", "absent", "on_leave", "attended",
+                "countable_days"} <= set(r)
+    admin_rows = client.get("/api/dashboard/admin", headers=as_admin).json()["month_days"]
+    assert admin_rows and set(admin_rows[0]) == set(rows[0])

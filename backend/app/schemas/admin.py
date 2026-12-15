@@ -155,6 +155,11 @@ class PersonUpdate(BaseModel):
         return None if isinstance(v, str) and not v.strip() else v
 
 
+class LearnerUpdate(PersonUpdate):
+    joining_date: date | None = Field(default=None, description="YYYY-MM-DD. Also moves the start of the "
+                                      "learner's current batch. Not in the future, not after the batch ends.")
+
+
 class LearnerCreate(PersonCreate):
     batch_id: int | None = None
     start_date: date | None = Field(default=None, description="First day in the batch. Default: today or batch start")
