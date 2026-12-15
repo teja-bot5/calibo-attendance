@@ -140,6 +140,8 @@ function ConflictSheet({ rc }) {
 function SummaryCard({ rc, date, onSubmit, closed, countdown, askAdmin }) {
   const r = rc.roster;
   const toMark = rc.learners.filter((l) => !l.onLeave).length;
+  // What is really saved on the server, not the defaults on screen.
+  const saved = r.rows.filter((x) => x.status && !x.approved_leave_id).length;
   const locked = rc.learners.filter((l) => l.onLeave);
   const action = closed ? (
     <Button size="large" fullWidth onClick={askAdmin}>
@@ -156,8 +158,11 @@ function SummaryCard({ rc, date, onSubmit, closed, countdown, askAdmin }) {
         {short(date)} · {r.batch_name}
       </Typography>
       <Typography variant="h4" component="p" sx={{ mt: 0.5 }}>
-        {toMark} of {toMark} marked
+        {saved} of {toMark} marked
       </Typography>
+      {!rc.submitted && !closed && (
+        <Typography sx={{ fontSize: 13, color: "muted2", mt: 0.5 }}>Not submitted yet</Typography>
+      )}
       {locked.length > 0 && (
         <Typography sx={{ fontSize: 13, color: "muted2", mt: 0.5 }}>
           {locked.length === 1 ? `${locked[0].name.split(" ")[0]} is` : `${locked.length} are`} On leave, locked
@@ -192,9 +197,12 @@ function Register({ batchId, date }) {
   const mode = useMode();
   const desk = mode === "desk";
   const navigate = useNavigate();
-  const rc = useRollCall(batchId, date);
-  const toast = useToast();
   const batches = useApi("/api/attendance/my-batches");
+  const thisBatch = batches.data?.find((b) => String(b.id) === String(batchId));
+  const inactive = Boolean(thisBatch) && thisBatch.status !== "ACTIVE";
+  const rc = useRollCall(batchId, date, !inactive);
+  const toast = useToast();
+  const [leaveTo, setLeaveTo] = useState(null);
   const [q, setQ] = useState("");
   const countdown = useCountdown(rc.roster?.trainer_edit_deadline);
   useTaskScreen(true);
@@ -202,7 +210,31 @@ function Register({ batchId, date }) {
   const r = rc.roster;
   const closed = Boolean(r) && !rc.canEdit;
   const askAdmin = () => navigate(`/trainer/requests?batch=${batchId}&date=${date}`);
-  const go = (b, d) => navigate(`/trainer/roll-call/${b}${d && d !== todayIso() ? `?date=${d}` : ""}`);
+  // Unsaved marks: warn before switching batch, date or page (or closing the tab).
+  const unsaved = !closed && rc.changed > 0;
+  const guard = (fn) => (unsaved ? setLeaveTo(() => fn) : fn());
+  const go = (b, d) => guard(() => navigate(`/trainer/roll-call/${b}${d && d !== todayIso() ? `?date=${d}` : ""}`));
+  useEffect(() => {
+    if (!unsaved) return undefined;
+    const onUnload = (e) => {
+      e.preventDefault();
+      e.returnValue = "";
+    };
+    const onClick = (e) => {
+      const a = e.target.closest?.("a[href]");
+      if (!a || a.target || a.origin !== window.location.origin || e.defaultPrevented || e.metaKey || e.ctrlKey) return;
+      if (a.pathname + a.search === window.location.pathname + window.location.search) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setLeaveTo(() => () => navigate(a.pathname + a.search));
+    };
+    window.addEventListener("beforeunload", onUnload);
+    document.addEventListener("click", onClick, true);
+    return () => {
+      window.removeEventListener("beforeunload", onUnload);
+      document.removeEventListener("click", onClick, true);
+    };
+  }, [unsaved, navigate]);
 
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase();
@@ -278,7 +310,11 @@ function Register({ batchId, date }) {
     [l.code, l.onLeave && "approved leave", l.halfDay && "½-day leave", l.leavePending && !l.onLeave && "leave waiting"].filter(Boolean).join(" · ");
 
   const banner = closed ? (
-    <Banner tone="stone" icon={Lock} title={`Edit window closed on ${short(r.trainer_edit_deadline)}`} sub="Only the admin can change this day now" />
+    inactive ? (
+      <Banner tone="stone" icon={Lock} title={`${thisBatch.name} is ${thisBatch.status === "COMPLETED" ? "completed" : "inactive"}`} sub="Its roll call is read-only" />
+    ) : (
+      <Banner tone="stone" icon={Lock} title={`Edit window closed on ${short(r.trainer_edit_deadline)}`} sub="Only the admin can change this day now" />
+    )
   ) : rc.submitted ? (
     <Banner
       tone="blue"
@@ -376,7 +412,7 @@ function Register({ batchId, date }) {
           ) : (
             <SubmitBar
               title={`${c.PRESENT} P · ${c.LATE} L · ${c.ABSENT} A${c.ON_LEAVE ? ` · ${c.ON_LEAVE} leave` : ""}`}
-              sub={`${toMark} of ${toMark} marked`}
+              sub={`${r.rows.filter((x) => x.status && !x.approved_leave_id).length} of ${toMark} marked · not submitted`}
               actionLabel="Submit"
               onAction={onSubmit}
               busy={rc.saving}
@@ -385,6 +421,32 @@ function Register({ batchId, date }) {
         </Box>
       )}
       <ConflictSheet rc={rc} />
+      <Sheet
+        open={Boolean(leaveTo)}
+        onClose={() => setLeaveTo(null)}
+        title="Unsaved marks"
+        width={440}
+        actions={
+          <>
+            <Button variant="outlined" onClick={() => setLeaveTo(null)}>
+              Stay and save
+            </Button>
+            <Button
+              onClick={() => {
+                const fn = leaveTo;
+                setLeaveTo(null);
+                fn?.();
+              }}
+            >
+              Discard changes
+            </Button>
+          </>
+        }
+      >
+        <Typography variant="body2" sx={{ color: "muted2" }}>
+          You changed {rc.changed} {rc.changed === 1 ? "mark" : "marks"} that {rc.changed === 1 ? "isn't" : "aren't"} saved. Leaving now discards {rc.changed === 1 ? "it" : "them"}.
+        </Typography>
+      </Sheet>
     </>
   );
 }
