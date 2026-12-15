@@ -288,7 +288,7 @@ export default function AdminHolidays() {
       <ConfirmSheet
         open={Boolean(removing)}
         onClose={() => setRemoving(null)}
-        title={`Remove ${removing?.name}?`}
+        title={`Remove ${removing?.name}`}
         body={
           removing &&
           `${nice(removing.date)} · ${removing.kind === "OFF" ? "marks on it count again" : "marks on it stop counting"}`
