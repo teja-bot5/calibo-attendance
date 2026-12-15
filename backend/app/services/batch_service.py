@@ -80,7 +80,7 @@ def schedule_out(s: BatchSchedule) -> dict:
 def batch_out(db: Session, batch: Batch) -> dict:
     return {
         "id": batch.id, "code": batch.code, "name": batch.name, "course_name": batch.course_name,
-        "start_date": batch.start_date, "end_date": batch.end_date, "class_start_time": batch.class_start_time,
+        "college": batch.college, "start_date": batch.start_date, "end_date": batch.end_date, "class_start_time": batch.class_start_time,
         "status": batch.status, "learner_count": current_learner_count(db, batch.id),
         "trainers": batch_trainers(db, batch.id),
         "weekdays_today": sorted(weekdays_on(schedules_for(db, batch.id), academy_today())),
@@ -107,8 +107,11 @@ def batch_detail(db: Session, batch: Batch) -> dict:
     }
 
 
-def list_batches(db: Session, *, status: BatchStatus | None, q: str | None, only_ids: set[int] | None) -> list[Batch]:
+def list_batches(db: Session, *, status: BatchStatus | None, q: str | None, only_ids: set[int] | None,
+                 college: str | None = None) -> list[Batch]:
     stmt = select(Batch).order_by(Batch.start_date.desc(), Batch.name)
+    if college:
+        stmt = stmt.where(func.lower(Batch.college) == college.strip().lower())
     if status:
         stmt = stmt.where(Batch.status == status)
     if q:
@@ -142,7 +145,7 @@ def create_batch(db: Session, admin: User, data) -> Batch:
     if _name_taken(db, data.name):
         raise Conflict("A batch with this name already exists")
     batch = Batch(code=next_code(db, Batch.code, "BAT", 3), name=data.name.strip(),
-                  course_name=data.course_name.strip(), start_date=data.start_date, end_date=data.end_date,
+                  course_name=data.course_name.strip(), college=data.college.strip(), start_date=data.start_date, end_date=data.end_date,
                   class_start_time=data.class_start_time, status=BatchStatus.ACTIVE)
     db.add(batch)
     db.flush()

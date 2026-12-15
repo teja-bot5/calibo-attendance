@@ -7,6 +7,8 @@ from app.db import Base
 from app.models.enums import BatchStatus, db_enum
 from app.models.people import Learner, Trainer, utcnow
 
+DEFAULT_COLLEGE = "Dhanekula Institute of Engineering and Technology"
+
 
 class Batch(Base):
     __tablename__ = "batches"
@@ -15,6 +17,9 @@ class Batch(Base):
     code: Mapped[str] = mapped_column(String(20), unique=True)  # auto: BAT-001
     name: Mapped[str] = mapped_column(String(120), unique=True)  # "DIET Path-2 Batch-1"
     course_name: Mapped[str] = mapped_column(String(120))
+    # Every batch of a college follows the same course; sessions can be posted to all of them at once.
+    college: Mapped[str] = mapped_column(String(160), default=DEFAULT_COLLEGE, server_default=DEFAULT_COLLEGE,
+                                         index=True)
     start_date: Mapped[date] = mapped_column(Date)
     end_date: Mapped[date] = mapped_column(Date)
     # Shown to trainers as a hint ("late after 09:45" with the late grace). The trainer always picks Late.
