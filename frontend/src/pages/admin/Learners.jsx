@@ -273,23 +273,33 @@ function TransferSheet({ learners, batches, onClose, onDone }) {
 }
 
 function LearnerSheet({ learner, onClose, onChanged, onPassword, onMove }) {
-  const [v, setV] = useState({ name: learner?.full_name || "", email: learner?.email || "", mobile: learner?.mobile || "" });
+  const [v, setV] = useState({ name: learner?.full_name || "", email: learner?.email || "", mobile: learner?.mobile || "", joined: learner?.joining_date || "" });
   const [errors, setErrors] = useState({});
   const [deactivating, setDeactivating] = useState(false);
   const { busy, run } = useAction();
+  const toast = useToast();
   useEffect(() => {
-    if (learner) setV({ name: learner.full_name, email: learner.email, mobile: learner.mobile || "" });
+    if (learner) setV({ name: learner.full_name, email: learner.email, mobile: learner.mobile || "", joined: learner.joining_date || "" });
     setErrors({});
   }, [learner]);
   if (!learner) return null;
-  const dirty = v.name.trim() !== learner.full_name || v.email.trim() !== learner.email || cleanMobile(v.mobile) !== (learner.mobile || "");
+  const joinedChanged = Boolean(v.joined) && v.joined !== (learner.joining_date || "");
+  const dirty = v.name.trim() !== learner.full_name || v.email.trim() !== learner.email || cleanMobile(v.mobile) !== (learner.mobile || "") || joinedChanged;
   const save = async () => {
     const fe = personErrors(v, "learner", "name@college.edu");
+    if (!v.joined) fe.joined = "Pick the day they joined.";
     setErrors(fe);
     if (Object.keys(fe).length) return;
-    // An emptied mobile goes as null, which removes the number.
-    const res = await run(() => api(`/api/learners/${learner.learner_id}`, { method: "PATCH", body: { full_name: v.name.trim(), email: v.email.trim(), mobile: cleanMobile(v.mobile) || null } }), "Details saved");
-    if (res.ok) onChanged();
+    // An emptied mobile goes as null, which removes the number. The joining date goes only when it changed.
+    const body = { full_name: v.name.trim(), email: v.email.trim(), mobile: cleanMobile(v.mobile) || null, ...(joinedChanged ? { joining_date: v.joined } : {}) };
+    const res = await run(() => api(`/api/learners/${learner.learner_id}`, { method: "PATCH", body }), joinedChanged ? null : "Details saved");
+    if (!res.ok) return;
+    if (joinedChanged) {
+      // A server without joining_date support drops the field; say so instead of looking saved.
+      if (res.data?.joining_date && res.data.joining_date !== v.joined) return setErrors({ joined: "The joining date wasn't saved. The other details were." });
+      toast("Details saved");
+    }
+    onChanged();
   };
   const reset = async () => {
     const res = await run(() => api(`/api/users/${learner.user_id}/reset-password`, { method: "POST" }));
@@ -327,6 +337,7 @@ function LearnerSheet({ learner, onClose, onChanged, onPassword, onMove }) {
           <TextField label="Full name" value={v.name} onChange={set("name")} error={Boolean(errors.name)} helperText={errors.name} fullWidth />
           <TextField label="Email" type="email" value={v.email} onChange={set("email")} error={Boolean(errors.email)} helperText={errors.email} fullWidth />
           <TextField label="Mobile" type="tel" inputMode="tel" value={v.mobile} onChange={set("mobile")} error={Boolean(errors.mobile)} helperText={errors.mobile || "Leave empty to remove the number."} fullWidth />
+          <TextField label="Joined on" type="date" value={v.joined} onChange={set("joined")} error={Boolean(errors.joined)} helperText={errors.joined || "The first day that counts for them."} slotProps={{ htmlInput: { max: todayIso() } }} fullWidth />
         </Box>
         <Box sx={(t) => ({ mt: 6, pt: 5, borderTop: `1px solid ${t.colors.line}`, display: "flex", gap: 2, flexWrap: "wrap" })}>
           {learner.is_active ? (
