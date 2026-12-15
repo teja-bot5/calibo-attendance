@@ -109,7 +109,7 @@ export function Initials({ name, size = 34, fill, sx }) {
 }
 
 const TONE = { here: "here", late: "lateText", away: "awayText", ink: "ink", warn: "warnText" };
-/** Status as coloured text (never chips): Here, Late · 9:41, Away, Waiting, Approved. */
+/** Status as coloured text (never chips): Present, Late · 9:41, Absent, Waiting, Approved. Words: theme.js statusLabel. */
 export function StatusText({ tone = "ink", children, sx }) {
   return (
     <Typography component="span" sx={[{ color: TONE[tone] || tone, fontWeight: 600, fontSize: 14, whiteSpace: "nowrap" }, ...(Array.isArray(sx) ? sx : [sx])]}>

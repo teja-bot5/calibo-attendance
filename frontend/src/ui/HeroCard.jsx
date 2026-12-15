@@ -9,7 +9,7 @@ import Typography from "@mui/material/Typography";
 import { animate, useReducedMotion } from "motion/react";
 import { useTheme } from "@mui/material/styles";
 import { Kebab } from "./bits";
-import { pct } from "../lib/labels";
+import { pctText as pct } from "../theme";
 import { todayIso } from "../lib/dates";
 
 function useWidth() {
@@ -139,7 +139,7 @@ function BarChart({ points, height, showValues }) {
           <Box key={i} role="listitem" aria-label={`${p.tip || p.label}: ${p.future ? "still to come" : pct(p.value)}`} sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 1, minWidth: 0, justifyContent: "flex-end", height: "100%" }}>
             {showValues && (
               <Typography component="span" sx={{ fontSize: 11, fontWeight: 700, color: p.future ? "futureLabel" : "ink", whiteSpace: "nowrap" }}>
-                {p.future || p.value == null ? "–" : `${Math.round(p.value)}%`}
+                {p.future ? "–" : pct(p.value)}
               </Typography>
             )}
             <Box
@@ -190,7 +190,7 @@ export default function HeroCard({ value, display, sub, chart, ranges, range, on
     >
       {to && <Kebab to={to} label={toLabel || "Open details"} sx={{ top: { xs: 10, lg: 14 }, right: 8 }} />}
       <Typography variant="h4" component="p" aria-live="polite">
-        {display ?? pct(shown == null ? null : Math.round(shown))}
+        {display ?? pct(shown)}
       </Typography>
       {sub && (
         <Typography sx={{ fontSize: { xs: 12, lg: 13 }, color: "muted2", mt: 0.5, pr: 8 }}>

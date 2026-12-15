@@ -73,7 +73,8 @@ export function PastelRow({ children, height = { xs: 150, lg: 236 }, label, sx }
           "& > *": { minWidth: 0 },
           [t.breakpoints.down("sm")]: {
             gridAutoFlow: "column",
-            gridAutoColumns: "148px",
+            // about 2.25 cards in view so the next one always peeks (136px at 360, ~168px at 430)
+            gridAutoColumns: `clamp(136px, calc((100vw - ${2 * t.frame.edgePhone}px) / 2.25), 168px)`,
             overflowX: "auto",
             scrollSnapType: "x mandatory",
             scrollPaddingInline: `${t.frame.edgePhone}px`,
@@ -81,8 +82,8 @@ export function PastelRow({ children, height = { xs: 150, lg: 236 }, label, sx }
             px: `${t.frame.edgePhone}px`,
             scrollbarWidth: "none",
             "&::-webkit-scrollbar": { display: "none" },
+            overscrollBehaviorX: "contain",
             "& > *": { scrollSnapAlign: "start" },
-            "@media (max-width:359.95px)": { gridAutoColumns: "136px" },
           },
           [t.breakpoints.up("sm")]: { gridAutoFlow: "column", gridAutoColumns: "minmax(0, 1fr)" },
         }),
