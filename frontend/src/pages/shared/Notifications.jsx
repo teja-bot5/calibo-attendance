@@ -12,6 +12,7 @@ import PageHeader from "../../ui/PageHeader";
 import { IconSquare, SectionHead } from "../../ui/bits";
 import { EmptyState, ErrorState, TableSkeleton } from "../../ui/States";
 import { useFrame } from "../../ui/AppFrame";
+import { useMode } from "../../ui/useMode";
 import { useAction } from "../../lib/toast";
 import { useApi } from "../../lib/useApi";
 import { api } from "../../lib/api";
@@ -85,6 +86,8 @@ export default function Notifications() {
     return out;
   }, [state.data]);
   const unread = (state.data || []).filter((n) => !n.is_read).length;
+  // Phone: the header row has no room for it beside bell + avatar, so it sits by the first group's title.
+  const phone = useMode() === "phone";
 
   const markRead =
     unread > 0 ? (
@@ -98,9 +101,11 @@ export default function Notifications() {
   else if (!state.data) body = <TableSkeleton rows={5} />;
   else if (!state.data.length) body = <EmptyState title="Nothing yet">Leave decisions, reminders and requests show here as they happen.</EmptyState>;
   else
-    body = groups.map((g) => (
+    body = groups.map((g, i) => (
       <Box component="section" key={g.label} aria-label={g.label} sx={{ mb: 5 }}>
-        <SectionHead title={g.label} as="h2" sx={{ mb: 0.5 }} />
+        <SectionHead title={g.label} as="h2" sx={{ mb: 0.5 }}>
+          {phone && i === 0 ? markRead : null}
+        </SectionHead>
         <Box component="ul" sx={{ m: 0, p: 0, listStyle: "none" }}>
           {g.items.map((n) => (
             <Row key={n.id} n={n} onOpen={open} />
@@ -111,7 +116,7 @@ export default function Notifications() {
 
   return (
     <>
-      <PageHeader title="Notifications" action={markRead} />
+      <PageHeader title="Notifications" action={phone ? null : markRead} />
       <Box sx={{ maxWidth: 840 }}>{body}</Box>
     </>
   );

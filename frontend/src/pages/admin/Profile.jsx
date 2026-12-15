@@ -7,7 +7,7 @@ import Box from "@mui/material/Box";
 import Sheet from "../../ui/Sheet";
 import Typography from "@mui/material/Typography";
 import { BarChart3, Bell, CircleUserRound, ClipboardCheck, IdCard, Inbox, KeyRound, Layers, Settings, Users } from "lucide-react";
-import PageHeader from "../../ui/PageHeader";
+import PageHeader, { shortName } from "../../ui/PageHeader";
 import ProfileCard, { ProfileLinks } from "../../ui/ProfileCard";
 import { SectionHead } from "../../ui/bits";
 import { Panel } from "../../ui/Cards";
@@ -84,7 +84,7 @@ export default function AdminProfile() {
         >
           <Box sx={{ minWidth: 0, maxWidth: { xs: "none", sm: 720 } }}>
             <ProfileCard
-              name={user.full_name}
+              name={/\badmin$/i.test(user.full_name.trim()) ? shortName(user.full_name) : user.full_name}
               handle={[user.username && `@${user.username}`, "Admin"].filter(Boolean).join(" · ")}
               role="Admin"
               bellTo="/admin/notifications"
