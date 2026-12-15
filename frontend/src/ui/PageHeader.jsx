@@ -19,9 +19,10 @@ import { ROLE_LABEL, ROLES } from "../nav";
 import { useAuth } from "../lib/auth";
 import { devSignIn } from "../lib/devRole";
 
-/** "Sravani Gutta" → "Sravani G." */
+/** "Sravani Gutta" → "Sravani G."; a role account keeps its word: "Academy Admin" → "Academy admin". */
 export const shortName = (full = "") => {
   const w = full.trim().split(/\s+/).filter(Boolean);
+  if (w.length > 1 && /^admin$/i.test(w[w.length - 1])) return `${w.slice(0, -1).join(" ")} admin`;
   return w.length > 1 ? `${w[0]} ${w[w.length - 1][0]}.` : w[0] || "";
 };
 
@@ -64,7 +65,7 @@ function AccountMenu({ role, compact }) {
           <>
             <Box component="span" sx={{ whiteSpace: "nowrap", maxWidth: 200, overflow: "hidden", textOverflow: "ellipsis" }}>
               {name}
-              {role === "admin" ? " · Admin" : ""}
+              {role === "admin" && !/admin/i.test(name) ? " · Admin" : ""}
             </Box>
             <Icon as={ChevronDown} size={16} />
           </>

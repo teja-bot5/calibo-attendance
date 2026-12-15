@@ -79,8 +79,10 @@ export const pctText = (p) => (p == null || Number.isNaN(Number(p)) ? "–" : `$
 export const radii = { frame: 40, panel: 30, card: 24, cardPhone: 22, sheet: 28, banner: 18, field: 18, tile: 12, square: 10, pill: 999 };
 
 export const frame = {
-  side: 72, // sidebar, collapsed (icons only)
-  sideOpen: 240, // sidebar, expanded (icons + labels)
+  side: 68, // sidebar rail, collapsed (icons only)
+  sideOpen: 228, // sidebar rail, expanded (icons + labels)
+  railInset: 16, // the rail floats 16px in from the window edges
+  railRadius: 26,
   sideMs: 200, // sidebar width animation
   gap: 16, // space around side sheets
   tabBar: 72,

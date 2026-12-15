@@ -8,7 +8,7 @@
 //   < 600   white page, dark pill tab bar at the bottom (hidden on task screens).
 // Sign out lives in the avatar menu (PageHeader), never in the sidebar.
 // One DOM tree for every width so crossing a breakpoint (rotation, split screen) never remounts the page.
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Link, Outlet, useLocation } from "react-router-dom";
 import Box from "@mui/material/Box";
 import ButtonBase from "@mui/material/ButtonBase";
@@ -19,7 +19,9 @@ import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import markK from "../assets/mark-k.png";
 import InstallSheet from "./InstallSheet";
 import { Icon } from "./bits";
-import { activeItem, hrefFor, railFor, tabsFor } from "../nav";
+import { activeItem, hrefFor, menuFor, railFor, tabsFor } from "../nav";
+import Sheet from "./Sheet";
+import { touchArea } from "../theme";
 import { api } from "../lib/api";
 
 const FrameContext = createContext({ role: null, unread: 0, refreshUnread: () => {}, scroller: () => window });
@@ -114,26 +116,26 @@ function SideLink({ item, role, active, open, onNavigate }) {
         flex: "none",
         width: "100%",
         height: 44,
-        borderRadius: 999,
+        borderRadius: "14px",
         display: "flex",
         alignItems: "center",
         justifyContent: "flex-start",
         gap: 3,
-        // icon stays centred in the 72px rail: (72 - 2*12 padding - 24 icon) / 2 = 12
+        // icon centred in the collapsed rail: (68 - 2*12 padding - 20 icon) / 2 = 12
         pl: "12px",
         pr: 3,
         overflow: "hidden",
         whiteSpace: "nowrap",
-        color: active ? "ink" : "railIcon",
+        color: active ? "ink" : "onDark",
         bgcolor: active ? "butter" : "transparent",
         fontSize: 14,
-        fontWeight: 600,
+        fontWeight: active ? 600 : 500,
         "&:hover": { color: active ? "ink" : "paper", bgcolor: active ? "butter" : "rgba(255,255,255,.06)" },
         "&:focus-visible": { outline: `2px solid ${t.colors.paper}`, outlineOffset: 2 },
         "@media (prefers-reduced-motion: no-preference)": { transition: `background-color ${t.frame.sideMs}ms ${t.transitions.easing.easeOut}, color ${t.frame.sideMs}ms` },
       })}
     >
-      <Icon as={item.icon} size={22} />
+      <Icon as={item.icon} size={20} />
       <Box
         component="span"
         sx={(t) => ({
@@ -155,14 +157,30 @@ function SideLink({ item, role, active, open, onNavigate }) {
   );
 }
 
+/** Small uppercase group label ("ACADEMY"); a thin rule when the rail is collapsed. */
+function GroupLabel({ children, open }) {
+  return (
+    <Box aria-hidden sx={{ flex: "none", height: 30, display: "flex", alignItems: "flex-end", pb: 1.5, pl: "12px", mt: 1.5 }}>
+      {open ? (
+        <Box component="span" sx={{ fontSize: 11, fontWeight: 500, letterSpacing: ".06em", textTransform: "uppercase", color: "muted", whiteSpace: "nowrap" }}>
+          {children}
+        </Box>
+      ) : (
+        <Box sx={{ width: 20, height: "1px", bgcolor: "rgba(255,255,255,.14)", mb: 1 }} />
+      )}
+    </Box>
+  );
+}
+
+/** Floating dark rail (the mockup): 16px in from the window, 26px corners, brand row, groups, cream active pill. */
 function Sidebar({ role, current, side, reserve, animate }) {
   const { open, desk, toggle, close } = side;
   const items = railFor(role);
   return (
     <>
-      {/* Tablet: the expanded sidebar floats over the page; tap outside to close. */}
+      {/* Tablet: the expanded rail floats over the page; tap outside to close. */}
       {!desk && open && <Box aria-hidden onClick={close} sx={{ display: { xs: "none", sm: "block", lg: "none" }, position: "fixed", inset: 0, bgcolor: "scrim", zIndex: (t) => t.zIndex.drawer - 1 }} />}
-      {/* The column the page flows around: as wide as the sidebar on laptops, 72px on tablets. */}
+      {/* The column the page flows around: inset + rail width on laptops, inset + collapsed rail on tablets. */}
       <Box
         sx={(t) => ({
           display: { xs: "none", sm: "block" },
@@ -172,156 +190,205 @@ function Sidebar({ role, current, side, reserve, animate }) {
           flex: "none",
           height: "100dvh",
           zIndex: t.zIndex.drawer,
-          width: `calc(${reserve}px + env(safe-area-inset-left))`,
+          width: `calc(${reserve + t.frame.railInset}px + env(safe-area-inset-left))`,
           ...sideTransition(t, animate),
         })}
       >
-      <Box
-        component="nav"
-        aria-label="Main"
-        sx={(t) => ({
-          display: "flex",
-          flexDirection: "column",
-          position: "absolute",
-          left: 0,
-          top: 0,
-          bottom: 0,
-          width: `calc(${open ? t.frame.sideOpen : t.frame.side}px + env(safe-area-inset-left))`,
-          bgcolor: "ink2",
-          pl: "calc(12px + env(safe-area-inset-left))",
-          pr: "12px",
-          pt: "max(16px, env(safe-area-inset-top))",
-          pb: "max(16px, env(safe-area-inset-bottom))",
-          overflow: "hidden",
-          ...sideTransition(t, animate),
-        })}
-      >
-        <Box sx={{ display: "flex", alignItems: "center", gap: 2, height: 48, flex: "none" }}>
-          <Box
-            component={Link}
-            to={hrefFor(role, "")}
-            aria-label="Calibo Attendance, home"
-            sx={{ flex: "none", width: 48, height: 48, borderRadius: "14px", bgcolor: "butter", display: "grid", placeItems: "center", "& img": { width: 26 } }}
-          >
-            <Box component="img" src={markK} alt="" />
-          </Box>
-          <Box
-            component="span"
-            aria-hidden
-            sx={(t) => ({
-              color: "paper",
-              fontWeight: 800,
-              fontSize: 16,
-              letterSpacing: "-0.02em",
-              whiteSpace: "nowrap",
-              opacity: open ? 1 : 0,
-              "@media (prefers-reduced-motion: no-preference)": { transition: `opacity ${open ? t.frame.sideMs : 80}ms` },
-            })}
-          >
-            Calibo
-          </Box>
-        </Box>
-        <Tooltip title={open ? "" : "Expand sidebar"} placement="right">
-          <ButtonBase
-            onClick={toggle}
-            aria-label={open ? "Collapse sidebar" : "Expand sidebar"}
-            aria-expanded={open}
-            sx={(t) => ({
-              mt: 3,
-              flex: "none",
-              width: "100%",
-              height: 44,
-              borderRadius: 999,
-              display: "flex",
-              justifyContent: "flex-start",
-              gap: 3,
-              pl: "12px",
-              color: "railIcon",
-              overflow: "hidden",
-              whiteSpace: "nowrap",
-              fontSize: 13,
-              fontWeight: 600,
-              "&:hover": { color: "paper", bgcolor: "rgba(255,255,255,.06)" },
-              "&:focus-visible": { outline: `2px solid ${t.colors.paper}`, outlineOffset: 2 },
-            })}
-          >
-            <Icon as={open ? PanelLeftClose : PanelLeftOpen} size={22} />
-            <Box component="span" sx={{ opacity: open ? 1 : 0 }}>
-              Collapse
-            </Box>
-          </ButtonBase>
-        </Tooltip>
         <Box
-          sx={{
-            mt: 3,
-            pt: 3,
-            borderTop: "1px solid rgba(255,255,255,.08)",
+          component="nav"
+          aria-label="Main"
+          sx={(t) => ({
             display: "flex",
             flexDirection: "column",
-            gap: "clamp(2px, 0.8vh, 8px)",
-            minHeight: 0,
-            overflowY: "auto",
-            overflowX: "hidden",
-            scrollbarWidth: "none",
-          }}
+            position: "absolute",
+            left: `calc(${t.frame.railInset}px + env(safe-area-inset-left))`,
+            top: `max(${t.frame.railInset}px, env(safe-area-inset-top))`,
+            bottom: `max(${t.frame.railInset}px, env(safe-area-inset-bottom))`,
+            width: open ? t.frame.sideOpen : t.frame.side,
+            bgcolor: "ink2",
+            borderRadius: `${t.frame.railRadius}px`,
+            px: "12px",
+            pt: "18px",
+            pb: "16px",
+            overflow: "hidden",
+            ...sideTransition(t, animate),
+          })}
         >
-          {items.map((item) => (
-            <SideLink key={item.path} item={item} role={role} active={current?.path === item.path} open={open} onNavigate={desk ? undefined : close} />
-          ))}
+          {/* Brand row: the cream mark sits on the icons' centre line (12px rail padding + 22px). */}
+          <Box sx={{ display: "flex", alignItems: "center", gap: 2.5, height: 44, flex: "none", flexWrap: open ? "nowrap" : "wrap" }}>
+            <Box
+              component={Link}
+              to={hrefFor(role, "")}
+              aria-label="Calibo Attendance, home"
+              sx={(t) => ({ flex: "none", width: 44, height: 44, borderRadius: "13px", bgcolor: "butter", display: "grid", placeItems: "center", "&:focus-visible": { outline: `2px solid ${t.colors.paper}`, outlineOffset: 2 } })}
+            >
+              <Box component="img" src={markK} alt="" sx={{ width: 24, height: "auto", display: "block" }} />
+            </Box>
+            <Box
+              component="span"
+              aria-hidden
+              sx={(t) => ({
+                flex: 1,
+                color: "paper",
+                fontWeight: 700,
+                fontSize: 17,
+                letterSpacing: "-0.02em",
+                whiteSpace: "nowrap",
+                display: open ? "block" : "none",
+                "@media (prefers-reduced-motion: no-preference)": { transition: `opacity ${t.frame.sideMs}ms` },
+              })}
+            >
+              Calibo
+            </Box>
+            {open && <Collapse open={open} toggle={toggle} />}
+          </Box>
+          {!open && <Box sx={{ mt: 3, flex: "none" }}><Collapse open={open} toggle={toggle} /></Box>}
+          <Box
+            sx={{
+              mt: 4,
+              display: "flex",
+              flexDirection: "column",
+              gap: "2px",
+              minHeight: 0,
+              overflowY: "auto",
+              overflowX: "hidden",
+              scrollbarWidth: "none",
+            }}
+          >
+            {items.map((item) => (
+              <Fragment key={item.path}>
+                {item.group && <GroupLabel open={open}>{item.group}</GroupLabel>}
+                <SideLink item={item} role={role} active={current?.path === item.path} open={open} onNavigate={desk ? undefined : close} />
+              </Fragment>
+            ))}
+          </Box>
         </Box>
-      </Box>
       </Box>
     </>
   );
 }
 
-function TabBar({ role, current }) {
+/** The square collapse / expand button in the brand row. */
+function Collapse({ open, toggle }) {
   return (
-    <Box
-      component="nav"
-      aria-label="Main"
-      sx={(t) => ({
-        display: { xs: "flex", sm: "none" },
-        position: "fixed",
-        left: `calc(${t.frame.tabSide}px + env(safe-area-inset-left))`,
-        right: `calc(${t.frame.tabSide}px + env(safe-area-inset-right))`,
-        bottom: `calc(${t.frame.tabBottom}px + env(safe-area-inset-bottom))`,
-        height: t.frame.tabBar,
-        borderRadius: 999,
-        bgcolor: "ink2",
-        alignItems: "center",
-        justifyContent: "space-around",
-        px: 2.5,
-        zIndex: t.zIndex.appBar,
-        boxShadow: "0 12px 30px -12px rgba(18,18,18,.35)",
-      })}
-    >
-      {tabsFor(role).map((item) => {
-        const active = current?.path === item.path;
-        return (
-          <ButtonBase
-            key={item.path}
-            component={Link}
-            to={hrefFor(role, item.path)}
-            aria-label={item.tabLabel || item.label}
-            aria-current={active ? "page" : undefined}
-            sx={(t) => ({
-              width: 52,
-              height: 52,
-              borderRadius: "50%",
-              display: "grid",
-              placeItems: "center",
-              bgcolor: active ? "butter" : "transparent",
-              color: active ? "ink" : "railIcon",
-              "&:focus-visible": { outline: `2px solid ${t.colors.paper}`, outlineOffset: 2 },
-              "@media (prefers-reduced-motion: no-preference)": { transition: `background-color 160ms ${t.transitions.easing.easeOut}` },
-            })}
-          >
-            <Icon as={item.icon} size={22} />
-          </ButtonBase>
-        );
-      })}
-    </Box>
+    <Tooltip title={open ? "Collapse sidebar" : "Expand sidebar"} placement="right">
+      <ButtonBase
+        onClick={toggle}
+        aria-label={open ? "Collapse sidebar" : "Expand sidebar"}
+        aria-expanded={open}
+        sx={(t) => ({
+          flex: "none",
+          width: open ? 30 : 44,
+          height: open ? 30 : 36,
+          borderRadius: "9px",
+          display: "grid",
+          placeItems: "center",
+          color: "onDark",
+          bgcolor: "rgba(255,255,255,.08)",
+          "&:hover": { color: "paper", bgcolor: "rgba(255,255,255,.14)" },
+          "&:focus-visible": { outline: `2px solid ${t.colors.paper}`, outlineOffset: 2 },
+          ...touchArea,
+        })}
+      >
+        <Icon as={open ? PanelLeftClose : PanelLeftOpen} size={16} />
+      </ButtonBase>
+    </Tooltip>
+  );
+}
+
+/** Phone "More": every page of the role in one sheet (admin's 4th tab). */
+function MoreSheet({ role, open, onClose, current }) {
+  return (
+    <Sheet open={open} onClose={onClose} title="All pages">
+      <Box component="ul" sx={{ listStyle: "none", m: 0, p: 0, display: "flex", flexDirection: "column", gap: 1 }}>
+        {menuFor(role).map((item) => {
+          const active = current?.path === item.path;
+          return (
+            <Box component="li" key={item.path}>
+              <ButtonBase
+                component={Link}
+                to={hrefFor(role, item.path)}
+                onClick={onClose}
+                aria-current={active ? "page" : undefined}
+                sx={(t) => ({
+                  width: "100%",
+                  minHeight: 48,
+                  px: 3.5,
+                  borderRadius: "14px",
+                  justifyContent: "flex-start",
+                  gap: 3.5,
+                  fontSize: 15,
+                  fontWeight: 600,
+                  bgcolor: active ? "butter" : "transparent",
+                  "&:hover": { bgcolor: active ? "butter" : "well" },
+                  "&:focus-visible": { outline: `2px solid ${t.colors.ink}`, outlineOffset: 2 },
+                })}
+              >
+                <Icon as={item.icon} size={20} />
+                {item.label}
+              </ButtonBase>
+            </Box>
+          );
+        })}
+      </Box>
+    </Sheet>
+  );
+}
+
+function TabBar({ role, current }) {
+  const [more, setMore] = useState(false);
+  const tabs = tabsFor(role);
+  const { pathname } = useLocation();
+  useEffect(() => setMore(false), [pathname]);
+  // A page that isn't one of the tabs lights up "More" (admin).
+  const moreActive = tabs.some((i) => i.more) && !tabs.some((i) => !i.more && i.path === current?.path);
+  return (
+    <>
+      <Box
+        component="nav"
+        aria-label="Main"
+        sx={(t) => ({
+          display: { xs: "flex", sm: "none" },
+          position: "fixed",
+          left: `calc(${t.frame.tabSide}px + env(safe-area-inset-left))`,
+          right: `calc(${t.frame.tabSide}px + env(safe-area-inset-right))`,
+          bottom: `calc(${t.frame.tabBottom}px + env(safe-area-inset-bottom))`,
+          height: t.frame.tabBar,
+          borderRadius: 999,
+          bgcolor: "ink2",
+          alignItems: "center",
+          justifyContent: "space-around",
+          px: 2.5,
+          zIndex: t.zIndex.appBar,
+          boxShadow: "0 12px 30px -12px rgba(18,18,18,.35)",
+        })}
+      >
+        {tabs.map((item) => {
+          const active = item.more ? moreActive : current?.path === item.path;
+          const tabSx = (t) => ({
+            width: 52,
+            height: 52,
+            borderRadius: "50%",
+            display: "grid",
+            placeItems: "center",
+            bgcolor: active ? "butter" : "transparent",
+            color: active ? "ink" : "railIcon",
+            "&:focus-visible": { outline: `2px solid ${t.colors.paper}`, outlineOffset: 2 },
+            "@media (prefers-reduced-motion: no-preference)": { transition: `background-color 160ms ${t.transitions.easing.easeOut}` },
+          });
+          return item.more ? (
+            <ButtonBase key={item.path} onClick={() => setMore(true)} aria-label="More: all pages" aria-haspopup="dialog" aria-expanded={more} sx={tabSx}>
+              <Icon as={item.icon} size={22} />
+            </ButtonBase>
+          ) : (
+            <ButtonBase key={item.path} component={Link} to={hrefFor(role, item.path)} aria-label={item.tabLabel || item.label} aria-current={active ? "page" : undefined} sx={tabSx}>
+              <Icon as={item.icon} size={22} />
+            </ButtonBase>
+          );
+        })}
+      </Box>
+      {tabs.some((i) => i.more) && <MoreSheet role={role} open={more} onClose={() => setMore(false)} current={current} />}
+    </>
   );
 }
 
@@ -356,7 +423,7 @@ export default function AppFrame({ role }) {
   const [task, setTask] = useState(false);
   const side = useSidebar();
   const t = useTheme();
-  // Width the page gives the sidebar: tablets always reserve the collapsed width (expanded floats over).
+  // Width the page gives the rail: tablets always reserve the collapsed width (expanded floats over).
   const sideW = side.desk && side.open ? t.frame.sideOpen : t.frame.side;
   const scroller = useCallback(() => window, []);
   // Animate only the person's own toggle, not a jump across a breakpoint.
@@ -372,8 +439,8 @@ export default function AppFrame({ role }) {
 
   // Portalled bars (SubmitBar) and side sheets read this to stay clear of the sidebar.
   useEffect(() => {
-    document.documentElement.style.setProperty("--side-w", `${sideW}px`);
-  }, [sideW]);
+    document.documentElement.style.setProperty("--side-w", `${sideW + t.frame.railInset}px`);
+  }, [sideW, t.frame.railInset]);
 
   const ctx = useMemo(() => ({ role, unread, refreshUnread, scroller }), [role, unread, refreshUnread, scroller]);
 
@@ -399,7 +466,7 @@ export default function AppFrame({ role }) {
             pt: "max(20px, env(safe-area-inset-top))",
             pb: task ? 8 : t.frame.clearTabs,
             [t.breakpoints.up("sm")]: {
-              px: "clamp(24px, 3.3vw, 48px)",
+              px: "clamp(24px, 3.3vw, 44px)",
               pr: "max(clamp(24px, 3.3vw, 48px), env(safe-area-inset-right))",
               pt: "max(clamp(24px, 4vh, 40px), env(safe-area-inset-top))",
               pb: 10,
