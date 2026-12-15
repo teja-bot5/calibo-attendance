@@ -15,7 +15,7 @@ const PLA = [
 
 /**
  * An outlined pill with 3 slots. Selected: P = ink with white text, L = butter, A = stone.
- * `words` shows Here/Late/Absent instead of P/L/A (desktop rows). Slots are 44px tall on touch screens.
+ * `words` shows Present/Late/Absent instead of P/L/A (desktop rows). Slots are 44px tall on touch screens.
  */
 export function Segmented({ value, onChange, disabled, name, words, absentWord = "Absent" }) {
   return (

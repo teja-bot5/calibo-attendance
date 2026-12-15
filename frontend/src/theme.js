@@ -62,6 +62,20 @@ export const colors = {
 /** Pastel fill per meaning. */
 export const fills = { present: colors.mint, late: colors.butter, leave: colors.lavender, absent: colors.stone, waiting: colors.butter, none: colors.paper };
 
+// Status words: the same four for every role (no "Here", no "Away"). Import these instead of
+// writing the words by hand, so every screen says the same thing.
+export const STATUS_LABEL = { PRESENT: "Present", LATE: "Late", ABSENT: "Absent", ON_LEAVE: "On leave" };
+/** API status → its word ("Present" / "Late" / "Absent" / "On leave"); anything else → "Not marked". */
+export const statusLabel = (status) => STATUS_LABEL[status] ?? "Not marked";
+/** API status → StatusText tone. */
+export const statusTone = (status) => ({ PRESENT: "here", LATE: "late", ABSENT: "away", ON_LEAVE: "ink" })[status] ?? "away";
+/** API status → pastel fill token (calendar days, cards). */
+export const statusFill = (status) => ({ PRESENT: "mint", LATE: "butter", ABSENT: "stone", ON_LEAVE: "lavender" })[status] ?? "paper";
+/** The one line shown under status marks (StatusLegend). */
+export const LEAVE_NOTE = "On leave = approved leave, doesn't count against you";
+/** Attendance % as a whole number everywhere ("89%"), or an en dash when there's nothing to count. */
+export const pctText = (p) => (p == null || Number.isNaN(Number(p)) ? "–" : `${Math.round(Number(p))}%`);
+
 export const radii = { frame: 40, panel: 30, card: 24, cardPhone: 22, sheet: 28, banner: 18, field: 18, tile: 12, square: 10, pill: 999 };
 
 export const frame = {

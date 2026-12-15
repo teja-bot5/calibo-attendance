@@ -71,7 +71,7 @@ export default function Sheet({ open, onClose, title, sub, lead, children, actio
             role: "dialog",
             sx: full
               ? { height: "100dvh", borderRadius: 0 }
-              : (t) => ({ maxHeight: "92dvh", borderRadius: `${t.radii.sheet}px ${t.radii.sheet}px 0 0`, boxShadow: "0 -10px 40px rgba(0,0,0,.15)" }),
+              : (t) => ({ maxHeight: "90dvh", borderRadius: `${t.radii.sheet}px ${t.radii.sheet}px 0 0`, boxShadow: "0 -10px 40px rgba(0,0,0,.15)" }),
           },
         }}
       >
