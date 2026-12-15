@@ -1,6 +1,6 @@
 // Shared bits of the learner screens: a day's status in the same four words every role sees
 // (Present / Late / Absent / On leave, from theme.js `statusLabel`), leave dates as a short range
-// (`dayRange`), the "Need a day off?" card (Overview and Leave only), and who a leave request goes to.
+// (`dayRange`), the "Request leave" card (Overview and Leave only), and who a leave request goes to.
 import Typography from "@mui/material/Typography";
 import { DarkActionCard } from "../../ui/Cards";
 import { StatusText } from "../../ui/bits";
@@ -52,13 +52,12 @@ export function approversPhrase(mode, trainers = []) {
   return { who: `${tr} and the academy admin`, one: false };
 }
 
-/** "Need a day off? Apply in a few taps." with the apply action. Shown on Overview and Leave only. */
-export function DayOffCard({ mode, trainers, sx, minHeight, compact }) {
-  const { who, one } = approversPhrase(mode, trainers);
-  const sentence = `${who.charAt(0).toUpperCase()}${who.slice(1)} ${one ? "sees" : "see"} your request right away.`;
+/** "Request leave" + who reviews it, with the apply action. Shown on Overview and Leave only. */
+export function DayOffCard({ mode, sx, minHeight, compact }) {
+  const sentence = mode === "admin" ? "The academy admin reviews it." : mode === "trainer" ? "Your trainer reviews it." : "Your trainer and the academy admin review it.";
   return (
     <DarkActionCard
-      headline={["Need a", "day", "off?\nApply in a few taps."]}
+      headline={["Request", "leave", ""]}
       body={sentence}
       action={{ label: "Apply for leave", to: "/learner/leaves?apply=1" }}
       minHeight={minHeight}

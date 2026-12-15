@@ -9,7 +9,7 @@ import Menu from "@mui/material/Menu";
 import MenuItem from "@mui/material/MenuItem";
 import Tooltip from "@mui/material/Tooltip";
 import Typography from "@mui/material/Typography";
-import { Check, ChevronDown, EllipsisVertical } from "lucide-react";
+import { ArrowUpRight, Check, ChevronDown } from "lucide-react";
 import { touchArea } from "../theme";
 
 /** A lucide icon at the design's stroke (1.8, round caps). */
@@ -279,16 +279,16 @@ export function SectionHead({ title, count, children, sx, id, as = "h2" }) {
   );
 }
 
-/** The ⋮ on a card. Only rendered when it does something (opens the related screen). */
+/** The ↗ on a card: a link to the related screen, drawn as an arrow (it never opens a menu). */
 export function Kebab({ to, label, sx }) {
   return (
     <IconButton
       component={RouterLink}
       to={to}
       aria-label={label}
-      sx={[{ ...touchArea, position: "absolute", right: 6, top: 8, width: 32, height: 32, color: "awayText" }, ...(Array.isArray(sx) ? sx : [sx])]}
+      sx={[{ ...touchArea, position: "absolute", right: 6, top: 8, width: 32, height: 32, color: "muted2", borderRadius: "50%", "&:hover": { bgcolor: "rgba(18,18,18,.06)", color: "ink" } }, ...(Array.isArray(sx) ? sx : [sx])]}
     >
-      <Icon as={EllipsisVertical} size={18} />
+      <Icon as={ArrowUpRight} size={18} />
     </IconButton>
   );
 }

@@ -1,5 +1,5 @@
 // HeroCard (DESIGN.md §4.2): the pale-blue card with a label, the big number, one line of explanation,
-// and a chart: an area line with a dark tooltip pill ("Nov · 93%"), or bars with % on top.
+// and the one hero chart: a smooth line with a soft fill, an end dot and a dark value bubble. Never bars.
 // Every % arrives from the API (attendance_calc). Same ink for every value: no colour by threshold,
 // no target line.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -11,6 +11,7 @@ import { useTheme } from "@mui/material/styles";
 import { Kebab } from "./bits";
 import { pctText as pct } from "../theme";
 import { todayIso } from "../lib/dates";
+import { useNavigate } from "react-router-dom";
 
 function useWidth() {
   const ref = useRef(null);
@@ -54,109 +55,189 @@ export function useCountUp(value, key) {
   return shown;
 }
 
-/** points: [{label, tip, value}] (value 0–100 or null). */
-function AreaChart({ points, height }) {
+/** Monotone cubic path through the points (no overshoot above 100% or below the lowest value). */
+function smoothPath(pts) {
+  if (pts.length < 2) return "";
+  const n = pts.length;
+  const dx = [], dy = [], m = [];
+  for (let i = 0; i < n - 1; i += 1) {
+    dx.push(pts[i + 1][0] - pts[i][0]);
+    dy.push(pts[i + 1][1] - pts[i][1]);
+    m.push(dx[i] ? dy[i] / dx[i] : 0);
+  }
+  const t = [m[0]];
+  for (let i = 1; i < n - 1; i += 1) t.push(m[i - 1] * m[i] <= 0 ? 0 : (3 * (dx[i - 1] + dx[i])) / ((2 * dx[i] + dx[i - 1]) / m[i - 1] + (dx[i] + 2 * dx[i - 1]) / m[i]));
+  t.push(m[n - 2]);
+  let d = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+  for (let i = 0; i < n - 1; i += 1) {
+    const h = dx[i] / 3;
+    d += ` C${(pts[i][0] + h).toFixed(1)},${(pts[i][1] + h * t[i]).toFixed(1)} ${(pts[i + 1][0] - h).toFixed(1)},${(pts[i + 1][1] - h * t[i + 1]).toFixed(1)} ${pts[i + 1][0].toFixed(1)},${pts[i + 1][1].toFixed(1)}`;
+  }
+  return d;
+}
+
+/** "30 present · 2 late · 4 absent · 1 on leave" from an attendance_calc summary (only the parts that exist). */
+export const countsLine = (c) => {
+  if (!c) return "";
+  const parts = [
+    c.present != null && `${c.present} present`,
+    c.late ? `${c.late} late` : null,
+    c.absent != null && `${c.absent} absent`,
+    c.on_leave ? `${c.on_leave} on leave` : null,
+  ].filter(Boolean);
+  if (parts.length) return parts.join(" · ");
+  return c.countable_days != null ? `${c.attended} of ${c.countable_days} present or late` : "";
+};
+
+/**
+ * The one hero chart (every role): a smooth line with a soft fill, an end dot, and a dark value bubble.
+ * points: [{key, label, tip, value (0–100 | null), counts?, href?}].
+ * Hover / tap / arrow keys pick a point (bubble shows date, %, and the P/L/A/leave counts);
+ * click, a second tap or Enter opens point.href. The bubble is measured and stays inside the card.
+ */
+function LineChart({ points, height, topRoom = 34 }) {
   const c = useTheme().colors;
+  const navigate = useNavigate();
+  const reduce = useReducedMotion();
   const [ref, w] = useWidth();
+  const tipRef = useRef(null);
+  const [tip, setTip] = useState({ w: 0, h: 0 });
   const real = points.map((p, i) => ({ ...p, i })).filter((p) => p.value != null);
+  const sig = points.map((p) => `${p.key || p.label}:${p.value}`).join("|");
   const [sel, setSel] = useState(null);
+  useEffect(() => setSel(null), [sig]);
   const active = sel ?? real[real.length - 1]?.i ?? null;
-  if (!real.length) return <Box ref={ref} sx={{ height }} />;
+  const a = active != null ? points[active] : null;
+  const detail = sel != null;
+  const bubbleText = a ? `${a.tip || a.label} · ${pct(a.value)}` : "";
+  const bubbleSub = detail && a ? countsLine(a.counts) : "";
+  useLayoutEffect(() => {
+    const el = tipRef.current;
+    if (el) setTip({ w: el.offsetWidth, h: el.offsetHeight });
+  }, [bubbleText, bubbleSub, w]);
+  if (!real.length) {
+    return (
+      <Box ref={ref} sx={{ height, display: "flex", alignItems: "flex-end" }}>
+        <Typography sx={{ fontSize: 12, color: "muted2" }}>No marked class days in this range yet</Typography>
+      </Box>
+    );
+  }
   const vals = real.map((p) => p.value);
   const lo = Math.max(0, Math.min(...vals) - 20);
   const hi = 100;
   const n = points.length;
-  const x = (i) => (n <= 1 ? w / 2 : (i / (n - 1)) * w);
+  const padX = 6;
+  const x = (i) => (n <= 1 ? w / 2 : padX + (i / (n - 1)) * (w - 2 * padX));
   const y = (v) => 6 + (1 - (v - lo) / (hi - lo || 1)) * (height - 12);
-  const line = real.map((p) => `${x(p.i).toFixed(1)},${y(p.value).toFixed(1)}`).join(" ");
-  const area = `${x(real[0].i).toFixed(1)},${height} ${line} ${x(real[real.length - 1].i).toFixed(1)},${height}`;
-  const a = points[active];
+  const xy = real.map((p) => [x(p.i), y(p.value)]);
+  const line = smoothPath(xy);
+  const area = line ? `${line} L${xy[xy.length - 1][0].toFixed(1)},${height} L${xy[0][0].toFixed(1)},${height} Z` : "";
+  const last = real[real.length - 1];
   const ax = active != null ? x(active) : 0;
   const ay = a?.value != null ? y(a.value) : 0;
-  const tipW = 96;
-  const tipLeft = Math.min(Math.max(ax - tipW / 2, 0), Math.max(w - tipW, 0));
+  // Bubble: centred on the point, clamped inside the chart; above the point unless that leaves the card.
+  const tipLeft = Math.min(Math.max(ax - tip.w / 2, 0), Math.max(w - tip.w, 0));
+  const above = ay - tip.h - 12 >= -topRoom;
+  const tipTop = above ? ay - tip.h - 12 : Math.min(ay + 14, height - tip.h);
 
-  const pick = (clientX) => {
+  const indexAt = (clientX) => {
     const box = ref.current.getBoundingClientRect();
-    const i = Math.round(((clientX - box.left) / Math.max(box.width, 1)) * (n - 1));
-    const near = real.reduce((best, p) => (Math.abs(p.i - i) < Math.abs(best.i - i) ? p : best), real[0]);
-    setSel(near.i);
+    const i = Math.round(((clientX - box.left - padX) / Math.max(box.width - 2 * padX, 1)) * (n - 1));
+    return real.reduce((best, p) => (Math.abs(p.i - i) < Math.abs(best.i - i) ? p : best), real[0]).i;
   };
+  const open = (i) => {
+    const p = points[i];
+    if (p?.href) navigate(p.href);
+  };
+  const desc = a ? `${a.tip || a.label}: ${pct(a.value)}${a.counts ? `, ${countsLine(a.counts)}` : ""}` : "";
+  const anyHref = points.some((p) => p.href);
 
   return (
     <Box
       ref={ref}
       tabIndex={0}
-      role="img"
-      aria-label={`${points.length} points. ${a ? `${a.tip || a.label}: ${pct(a.value)}` : ""}`}
-      onPointerMove={(e) => w && pick(e.clientX)}
-      onPointerDown={(e) => w && pick(e.clientX)}
+      role="group"
+      aria-roledescription="line chart"
+      aria-label={`Attendance, ${real.length} ${real.length === 1 ? "point" : "points"}. Use the arrow keys to move${anyHref ? ", Enter to open" : ""}.`}
+      onPointerMove={(e) => e.pointerType === "mouse" && w && setSel(indexAt(e.clientX))}
+      onPointerLeave={(e) => e.pointerType === "mouse" && setSel(null)}
+      onPointerUp={(e) => {
+        if (!w) return;
+        const i = indexAt(e.clientX);
+        // Mouse: click opens. Touch/pen: first tap shows the value, a second tap on it opens.
+        if (e.pointerType === "mouse" || sel === i) open(i);
+        else setSel(i);
+      }}
+      onBlur={() => setSel(null)}
       onKeyDown={(e) => {
         const at = real.findIndex((p) => p.i === active);
-        if (e.key === "ArrowLeft" && at > 0) setSel(real[at - 1].i);
-        if (e.key === "ArrowRight" && at < real.length - 1) setSel(real[at + 1].i);
+        if (e.key === "ArrowLeft" && at > 0) { e.preventDefault(); setSel(real[at - 1].i); }
+        if (e.key === "ArrowRight" && at < real.length - 1) { e.preventDefault(); setSel(real[at + 1].i); }
+        if (e.key === "Home") { e.preventDefault(); setSel(real[0].i); }
+        if (e.key === "End") { e.preventDefault(); setSel(last.i); }
+        if (e.key === "Enter" && active != null) open(active);
       }}
-      sx={{ position: "relative", height, touchAction: "pan-y", outline: "none", "&:focus-visible": { outline: `2px solid ${c.ink}`, outlineOffset: 4, borderRadius: 2 } }}
+      sx={{ position: "relative", height, touchAction: "pan-y", outline: "none", cursor: anyHref ? "pointer" : "default", "&:focus-visible": { outline: `2px solid ${c.ink}`, outlineOffset: 4, borderRadius: 2 } }}
     >
+      <Box component="span" aria-live="polite" sx={{ position: "absolute", width: "1px", height: "1px", overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" }}>
+        {detail ? desc : ""}
+      </Box>
       {w > 0 && (
-        <svg width={w} height={height} style={{ display: "block", overflow: "visible" }} aria-hidden>
+        <Box
+          component="svg"
+          key={sig}
+          width={w}
+          height={height}
+          aria-hidden
+          sx={{
+            display: "block",
+            overflow: "visible",
+            "@keyframes heroIn": { from: { opacity: 0, transform: "translateY(4px)" }, to: { opacity: 1, transform: "none" } },
+            animation: reduce ? "none" : "heroIn 240ms cubic-bezier(0.23,1,0.32,1)",
+          }}
+        >
           <defs>
             <linearGradient id="heroFill" x1="0" y1="0" x2="0" y2="1">
               <stop offset="0" stopColor={c.chartFill} />
               <stop offset="1" stopColor={c.blue} stopOpacity="0" />
             </linearGradient>
           </defs>
-          {real.length > 1 && <polygon points={area} fill="url(#heroFill)" />}
-          {real.length > 1 && <polyline points={line} fill="none" stroke={c.chartLine} strokeWidth="2" strokeLinejoin="round" />}
-          {a?.value != null && (
-            <>
-              <line x1={ax} y1={ay} x2={ax} y2={height} stroke={c.chartLine} strokeDasharray="3 3" />
-              <circle cx={ax} cy={ay} r="5.5" fill={c.chartLine} stroke={c.paper} strokeWidth="2.5" />
-            </>
-          )}
-        </svg>
+          {area && <path d={area} fill="url(#heroFill)" />}
+          {line && <path d={line} fill="none" stroke={c.chartLine} strokeWidth="2.25" strokeLinecap="round" />}
+          {a?.value != null && <line x1={ax} y1={ay} x2={ax} y2={height} stroke={c.chartLine} strokeDasharray="3 3" />}
+          {detail && real.map((p) => <circle key={p.i} cx={x(p.i)} cy={y(p.value)} r="2.5" fill={c.chartLine} />)}
+          <circle cx={x(last.i)} cy={y(last.value)} r="5.5" fill={c.chartLine} stroke={c.paper} strokeWidth="2.5" />
+          {a?.value != null && active !== last.i && <circle cx={ax} cy={ay} r="5.5" fill={c.paper} stroke={c.chartLine} strokeWidth="2.5" />}
+        </Box>
       )}
       {a?.value != null && w > 0 && (
         <Box
+          ref={tipRef}
           aria-hidden
-          sx={{ position: "absolute", left: tipLeft, top: ay - 40, width: tipW, height: 28, borderRadius: 999, bgcolor: "ink", color: "paper", fontSize: 12, fontWeight: 600, display: "grid", placeItems: "center", whiteSpace: "nowrap", pointerEvents: "none" }}
+          sx={{
+            position: "absolute",
+            left: tipLeft,
+            top: tipTop,
+            visibility: tip.w ? "visible" : "hidden",
+            width: "max-content",
+            maxWidth: w,
+            px: 3,
+            py: bubbleSub ? 1.25 : 0,
+            minHeight: 28,
+            borderRadius: bubbleSub ? "12px" : 999,
+            bgcolor: "ink",
+            color: "paper",
+            display: "flex",
+            flexDirection: "column",
+            justifyContent: "center",
+            pointerEvents: "none",
+            zIndex: 1,
+          }}
         >
-          {a.tip || a.label} · {pct(a.value)}
+          <Box component="span" sx={{ fontSize: 12, fontWeight: 600, whiteSpace: "nowrap" }}>{bubbleText}</Box>
+          {bubbleSub && <Box component="span" sx={{ fontSize: 11, color: "onDark", whiteSpace: "normal", lineHeight: 1.35 }}>{bubbleSub}</Box>}
         </Box>
       )}
-    </Box>
-  );
-}
-
-/** bars: [{label, value, future, highlight}] → bars with % on top (hidden on phone). */
-function BarChart({ points, height, showValues }) {
-  const max = 100;
-  return (
-    <Box role="list" aria-label="Attendance by class day" sx={{ display: "grid", gridAutoFlow: "column", gridAutoColumns: "minmax(0,1fr)", gap: { xs: 1.5, sm: 2, lg: 2.5 }, alignItems: "end", height }}>
-      {points.map((p, i) => {
-        const h = p.value == null ? 10 : Math.max(8, (p.value / max) * (height - (showValues ? 44 : 22)));
-        return (
-          <Box key={i} role="listitem" aria-label={`${p.tip || p.label}: ${p.future ? "still to come" : pct(p.value)}`} sx={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 1, minWidth: 0, justifyContent: "flex-end", height: "100%" }}>
-            {showValues && (
-              <Typography component="span" sx={{ fontSize: 11, fontWeight: 700, color: p.future ? "futureLabel" : "ink", whiteSpace: "nowrap" }}>
-                {p.future ? "–" : pct(p.value)}
-              </Typography>
-            )}
-            <Box
-              sx={(t) => ({
-                width: "100%",
-                height: h,
-                borderRadius: "8px",
-                bgcolor: p.future || p.value == null ? "transparent" : p.highlight ? "chartLine" : "chartFill",
-                border: p.future || p.value == null ? `1.5px dashed ${t.colors.chartFill}` : 0,
-              })}
-            />
-            <Typography component="span" sx={{ fontSize: 11, color: p.future ? "futureLabel" : "muted2", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>
-              {p.label}
-            </Typography>
-          </Box>
-        );
-      })}
     </Box>
   );
 }
@@ -168,7 +249,7 @@ function BarChart({ points, height, showValues }) {
  */
 export default function HeroCard({ value, display, sub, chart, ranges, range, onRange, to, toLabel, countKey, height, label, sx }) {
   const shown = useCountUp(value, countKey);
-  const chartH = chart?.type === "bars" ? { xs: 72, sm: 84, lg: 128 } : { xs: 62, lg: 96 };
+  const chartH = { xs: 62, lg: 96 };
   return (
     <Box
       component="section"
@@ -182,7 +263,7 @@ export default function HeroCard({ value, display, sub, chart, ranges, range, on
           overflow: "hidden",
           display: "flex",
           flexDirection: "column",
-          height: height || { xs: chart?.type === "bars" ? 170 : 186, lg: 236 },
+          height: height || { xs: 186, lg: 236 },
           minWidth: 0,
         }),
         ...(Array.isArray(sx) ? sx : [sx]),
@@ -198,7 +279,7 @@ export default function HeroCard({ value, display, sub, chart, ranges, range, on
         </Typography>
       )}
       {chart && (
-        <Box sx={{ mt: "auto", pt: chart.type === "bars" ? 2 : 4 }}>
+        <Box sx={{ mt: "auto", pt: 4 }}>
           <Box sx={{ height: chartH, display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
             <ChartFor chart={chart} />
           </Box>
@@ -246,7 +327,7 @@ function ChartFor({ chart }) {
   }, [w, ref]);
   return (
     <Box ref={ref} sx={{ height: "100%" }}>
-      {h > 0 && (chart.type === "bars" ? <BarChart points={chart.points} height={h} showValues={w > 420} /> : <AreaChart points={chart.points} height={h} />)}
+      {h > 0 && <LineChart points={chart.points} height={h} />}
     </Box>
   );
 }
