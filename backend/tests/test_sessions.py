@@ -32,6 +32,24 @@ def test_batches_have_default_college_and_filter(client, as_admin, names):
     assert r.json() == []
 
 
+def test_learners_filter_by_college(client, as_admin, names):
+    """?college= keeps learners whose current batch is in that college (case-insensitive)."""
+    everyone = client.get("/api/learners", headers=as_admin).json()
+    r = client.get("/api/learners", headers=as_admin, params={"college": DEFAULT_COLLEGE.upper()})
+    assert r.status_code == 200
+    with_batch = [x for x in everyone if x["batch_id"]]
+    assert 0 < len(r.json()) == len(with_batch)
+    ai = names["AI Academy Batch-1"]
+    client.patch(f"/api/batches/{ai['id']}", headers=as_admin, json={"college": OTHER_COLLEGE})
+    try:
+        other = client.get("/api/learners", headers=as_admin, params={"college": OTHER_COLLEGE}).json()
+        ai_learners = client.get("/api/learners", headers=as_admin, params={"batch_id": ai["id"]}).json()
+        assert {x["learner_id"] for x in other} == {x["learner_id"] for x in ai_learners} and other
+    finally:
+        client.patch(f"/api/batches/{ai['id']}", headers=as_admin, json={"college": DEFAULT_COLLEGE})
+    assert client.get("/api/learners", headers=as_admin, params={"college": "Nowhere"}).json() == []
+
+
 def test_admin_posts_to_several_batches_one_row_each(client, as_admin, names):
     ids = [names["DIET Path-1 Batch-1"]["id"], names["AI Academy Batch-1"]["id"]]
     r = post(client, as_admin, batch_ids=ids, topics=[" Inner join ", "", "Left join"], title="SQL joins")

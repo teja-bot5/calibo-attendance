@@ -3,7 +3,7 @@
 // download rejected rows), and the transfer card (history stays with the old batch). A row opens the
 // learner's sheet (details, move batch, reset password, deactivate). "This month" is each learner's %
 // from /api/reports/monthly (attendance_calc).
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
@@ -362,6 +362,7 @@ export default function AdminLearners() {
   const [params, setParams] = useSearchParams();
   const status = params.get("status") || "ACTIVE";
   const batch = params.get("batch") || "";
+  const college = params.get("college") || "";
   const [q, setQ] = useState("");
   const [picked, setPicked] = useState(new Set());
   const [open, setOpen] = useState(null);
@@ -375,9 +376,12 @@ export default function AdminLearners() {
   const { busy, run } = useAction();
 
   // Every learner for the status and search; the batch tabs split them on the page, so each tab shows its count.
-  const list = useApi("/api/learners", { active: status === "ALL" ? undefined : status === "ACTIVE", q: q.trim() || undefined });
+  const list = useApi("/api/learners", { active: status === "ALL" ? undefined : status === "ACTIVE", q: q.trim() || undefined, college: college || undefined });
   const batches = useApi("/api/batches");
-  const active = useMemo(() => (batches.data || []).filter((b) => b.status === "ACTIVE" && (!batch || String(b.id) === batch)), [batches.data, batch]);
+  // The College pill only shows when batches span more than one college.
+  const colleges = useMemo(() => [...new Set((batches.data || []).map((b) => b.college).filter(Boolean))].sort(), [batches.data]);
+  const inCollege = useCallback((b) => !college || (b.college || "").toLowerCase() === college.toLowerCase(), [college]);
+  const active = useMemo(() => (batches.data || []).filter((b) => b.status === "ACTIVE" && inCollege(b) && (!batch || String(b.id) === batch)), [batches.data, batch, inCollege]);
   const [month, setMonth] = useState({});
   useEffect(() => {
     let live = true;
@@ -397,13 +401,13 @@ export default function AdminLearners() {
   const tabs = useMemo(() => {
     const n = {};
     everyone.forEach((l) => (n[l.batch_id || "none"] = (n[l.batch_id || "none"] || 0) + 1));
-    const named = (batches.data || []).filter((b) => b.status !== "INACTIVE" && (n[b.id] || String(b.id) === batch));
+    const named = (batches.data || []).filter((b) => b.status !== "INACTIVE" && inCollege(b) && (n[b.id] || String(b.id) === batch));
     return [
       { value: "", label: `All · ${everyone.length}` },
       ...named.map((b) => ({ value: String(b.id), label: `${mode === "phone" ? b.name.replace(/^DIET\s+/i, "") : b.name} · ${n[b.id] || 0}` })),
       ...(n.none || batch === "none" ? [{ value: "none", label: `No batch · ${n.none || 0}` }] : []),
     ];
-  }, [everyone, batches.data, batch, mode]);
+  }, [everyone, batches.data, batch, mode, inCollege]);
   const chosen = rows.filter((r) => picked.has(r.learner_id));
   const selectable = status !== "INACTIVE";
   const setParam = (k, v, fallback) => {
@@ -447,6 +451,22 @@ export default function AdminLearners() {
   const table = (
     <Box component="section" aria-labelledby="lr-h" sx={{ minWidth: 0 }}>
       <Box sx={{ display: "flex", alignItems: "center", justifyContent: "flex-end", gap: 2, flexWrap: "wrap", mb: 4 }}>
+        {colleges.length > 1 && (
+          <DropdownPill
+            label="College"
+            value={college}
+            onChange={(v) => {
+              const next = new URLSearchParams(params);
+              if (v) next.set("college", v);
+              else next.delete("college");
+              next.delete("batch"); // a batch tab from another college would show nothing
+              setParams(next, { replace: true });
+              setPicked(new Set());
+            }}
+            options={[{ value: "", label: "All colleges" }, ...colleges.map((c) => ({ value: c, label: c }))]}
+            sx={{ maxWidth: 260 }}
+          />
+        )}
         <DropdownPill
           label="Status"
           value={status}
