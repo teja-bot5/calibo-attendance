@@ -1,5 +1,7 @@
 # Calibo AI Academy · Attendance & Leave Tracking
 
+[![CI](https://github.com/teja-bot5/calibo-attendance/actions/workflows/ci.yml/badge.svg)](https://github.com/teja-bot5/calibo-attendance/actions/workflows/ci.yml)
+
 A web app (installable on phones) that replaces paper registers and leave messages at Calibo AI Academy. Admins run the academy, trainers take roll call, and learners see their attendance and ask for leave.
 
 **Live:** _add the Vercel link here_ · **API docs:** _add the Render link here_ `/docs`
@@ -22,13 +24,13 @@ Built by **Tejavardhan Lanke**, B.Tech IT, Dhanekula Institute of Engineering an
 
 ## What each role can do
 
-**Admin:** today's view (unmarked batches, waiting leave, requests) · batches with multiple trainers and per-batch class weekdays · trainers and learners (CSV import, transfer with history, deactivate) · holidays and extra class days · correct any attendance with a reason (audit-logged) · approve, reject or revoke leave · handle requests · daily, monthly, individual and batch-wise reports with Excel/CSV export · rules.
+**Admin:** today's view (unmarked batches, waiting leave, requests) · batches with multiple trainers, per-batch class weekdays and a college · sessions (post classes, revisions, MasterClasses and office days to one batch, several, or every batch of a college) · trainers and learners (CSV import, transfer with history, deactivate) · holidays and extra class days · correct any attendance with a reason (audit-logged) · approve, reject or revoke leave · handle requests · daily, monthly, individual and batch-wise reports with Excel/CSV export · rules.
 
-**Trainer:** today's roll calls · roll call (Present / Late / Absent; approved leave is locked as On leave) · edit inside the edit window, then ask the admin · history by month · their batches · leave decisions (if allowed) · reports for their batches.
+**Trainer:** today's roll calls · roll call (Present / Late / Absent; approved leave is locked as On leave) · sessions for their batches (college-wide posts are read-only) · edit inside the edit window, then ask the admin · history by month · their batches · leave decisions (if allowed) · reports for their batches.
 
-**Learner:** today's class and whether they're marked · overall % and this month's days · calendar · apply for full- or half-day leave (shows how many class days it covers) · cancel a waiting request · notifications · profile.
+**Learner:** next session and what's coming up (topics, MasterClasses, office days) · today's class and whether they're marked · overall % and this month's days · calendar · apply for full- or half-day leave (shows how many class days it covers) · cancel a waiting request · notifications · profile.
 
-**Everyone:** sign in, forgot password by email link (single use, 30 minutes) or admin reset, change password, notifications. Each person only sees their own scope.
+**Everyone:** the same status words everywhere (Present, Late, Absent, On leave) with a legend wherever marks show · every % is a whole number · sign in, forgot password by email link (single use, 30 minutes) or admin reset, change password, notifications. The app fills the window with a collapsible sidebar (phones get a tab bar); sign out lives in the avatar menu. Each person only sees their own scope.
 
 **Automatic:** at 11:00 IST on class days, trainers and the admin are notified once about batches still not marked.
 
@@ -57,7 +59,8 @@ cd backend
 python -m venv .venv
 .venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
 pip install -r requirements.txt
-python seed.py --reset          # demo data: 4 batches, 3 trainers, 36 learners, ~2 months
+alembic upgrade head            # create the tables
+python seed.py --reset          # demo data: 4 batches, 3 trainers, 36 learners, ~2 months, next week's sessions
 uvicorn app.main:app --reload   # http://localhost:8000/docs
 
 # 2. Frontend (new terminal)
@@ -78,7 +81,7 @@ npm run dev                     # http://localhost:5173
 
 ```powershell
 cd backend
-pytest -q        # every rule: % formula (BRD 90% example), half-day leave, leave lock, edit window, scope, reports, cron...
+pytest -q        # 106 tests. Every rule: % formula (BRD 90% example), half-day leave, leave lock, edit window, scope, sessions, reports, cron...
 ```
 
 CI (`.github/workflows/ci.yml`) runs `alembic upgrade head` on an empty database, `pytest -q` and `npm run build` on every push to `main` and every pull request.
@@ -99,14 +102,14 @@ backend/
   create_admin.py
 frontend/
   src/
-    pages/      admin/ trainer/ learner/ shared/ auth/
+    pages/      admin/ trainer/ learner/ shared/ auth/ (admin/Sessions.jsx is shared with trainers)
     ui/         shared UI pieces (frame, tables, cards, sheets)
     lib/        API client, auth, dates, toasts
   public/       icons, manifest, service worker (installable, no offline mode)
 docs/
   diagrams/     use case, data flow, ER diagram
   postman/      API collection (71 requests)
-  screenshots/  every screen at 390, 768 and 1440 wide
+  screenshots/  every screen at 390×844 and 1440×900
 ```
 
 ## Documents
