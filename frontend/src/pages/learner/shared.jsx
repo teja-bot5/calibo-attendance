@@ -1,25 +1,33 @@
-// Shared bits of the learner screens: the learner's words for a day's status (DESIGN.md §2: learners
-// see "Away", never "Absent"), the "Need a day off?" card, and who a leave request goes to.
+// Shared bits of the learner screens: a day's status in the same four words every role sees
+// (Present / Late / Absent / On leave, from theme.js `statusLabel`), leave dates as a short range
+// (`dayRange`), the "Need a day off?" card (Overview and Leave only), and who a leave request goes to.
 import Typography from "@mui/material/Typography";
 import { DarkActionCard } from "../../ui/Cards";
 import { StatusText } from "../../ui/bits";
 import { shortName } from "../../ui/PageHeader";
+import { STATUS_LABEL, statusLabel, statusTone } from "../../theme";
+import { nice } from "../../lib/dates";
 
-/** API status → the learner's word and its tone. */
-export const LEARNER_WORD = {
-  PRESENT: { word: "Here", tone: "here" },
-  LATE: { word: "Late", tone: "late" },
-  ABSENT: { word: "Away", tone: "away" },
-  ON_LEAVE: { word: "On leave", tone: "ink" },
-};
+/** API status → { word, tone }, built from theme.js so nothing says "Here" or "Away". */
+export const LEARNER_WORD = Object.fromEntries(Object.keys(STATUS_LABEL).map((s) => [s, { word: statusLabel(s), tone: statusTone(s) }]));
 
-/** One class day's status as coloured text ("Here", "Late", "Away", "On leave", "Not marked"). */
+/**
+ * Leave dates as a short range: one day "Thu 3 Dec", same month "2–3 Dec",
+ * across months "30 Nov – 2 Dec". `half` adds " · ½ day" ("Fri 18 Dec · ½ day").
+ */
+export function dayRange(from, to = from, half = false) {
+  if (!to || to === from) return `${nice(from)}${half ? " · ½ day" : ""}`;
+  const dm = (s) => nice(s, { day: "numeric", month: "short" });
+  if (from.slice(0, 7) === to.slice(0, 7)) return `${Number(from.slice(8))}–${dm(to)}`;
+  return `${dm(from)} – ${dm(to)}`;
+}
+
+/** One class day's status as coloured text ("Present", "Late", "Absent", "On leave", "Not marked"). */
 export function DayStatus({ day }) {
-  const w = LEARNER_WORD[day.status];
-  if (w) {
+  if (STATUS_LABEL[day.status]) {
     return (
-      <StatusText tone={w.tone}>
-        {w.word}
+      <StatusText tone={statusTone(day.status)}>
+        {statusLabel(day.status)}
         {day.half_day_leave && day.status !== "ON_LEAVE" ? " · ½-day leave" : ""}
       </StatusText>
     );
@@ -44,7 +52,7 @@ export function approversPhrase(mode, trainers = []) {
   return { who: `${tr} and the academy admin`, one: false };
 }
 
-/** "Need a day off? Apply in a few taps." with the apply action. */
+/** "Need a day off? Apply in a few taps." with the apply action. Shown on Overview and Leave only. */
 export function DayOffCard({ mode, trainers, sx, minHeight, compact }) {
   const { who, one } = approversPhrase(mode, trainers);
   const sentence = `${who.charAt(0).toUpperCase()}${who.slice(1)} ${one ? "sees" : "see"} your request right away.`;

@@ -19,7 +19,7 @@ export function PastelCard({ fill = "mint", value, word, sub, mark, note, to, to
         (t) => ({
           bgcolor: fill,
           borderRadius: { xs: `${t.radii.card}px` },
-          p: 4.5,
+          p: { xs: "16px", sm: 4.5 },
           position: "relative",
           display: "flex",
           flexDirection: "column",
@@ -31,7 +31,7 @@ export function PastelCard({ fill = "mint", value, word, sub, mark, note, to, to
       ]}
     >
       {to && <Kebab to={to} label={toLabel || `Open ${word}`} />}
-      <Typography variant="h5" component="p" sx={{ pr: to ? 6 : 0, overflowWrap: "anywhere", fontSize: { xs: 20, lg: 22 } }}>
+      <Typography variant="h5" component="p" sx={{ pr: to ? 6 : 0, overflowWrap: "anywhere", fontSize: { xs: "clamp(18px, 5.2vw, 20px)", lg: 22 } }}>
         {value}{" "}
         <Box component="span" sx={{ fontWeight: 600 }}>
           {word}
@@ -57,7 +57,7 @@ export function PastelCard({ fill = "mint", value, word, sub, mark, note, to, to
 }
 
 /**
- * A row of pastel cards. Phone: horizontal scroll, 148px cards (136 under 360px), bleeding to the edge.
+ * A row of pastel cards. Phone: horizontal scroll, ~2.25 cards in view (136–168px) so the next one peeks.
  * Hybrid: up to 200px cards in a row. Desk: equal 1fr columns at the given height.
  */
 export function PastelRow({ children, height = { xs: 150, lg: 236 }, label, sx }) {
