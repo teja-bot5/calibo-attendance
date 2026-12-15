@@ -62,7 +62,7 @@ export default function AdminProfile() {
 
   return (
     <>
-      <PageHeader title="Profile" hideBell />
+      <PageHeader title="Profile" />
       {dash.error ? (
         <ErrorState error={dash.error} onRetry={dash.reload} />
       ) : !d ? (

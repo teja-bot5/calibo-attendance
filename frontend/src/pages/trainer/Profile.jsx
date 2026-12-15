@@ -63,7 +63,7 @@ export default function TrainerProfile() {
   const error = batches.error || dash.error;
   return (
     <>
-      <PageHeader title="Profile" hideBell />
+      <PageHeader title="Profile" />
       {error ? (
         <ErrorState error={error} onRetry={() => { batches.reload(); dash.reload(); }} />
       ) : !batches.data || !dash.data ? (

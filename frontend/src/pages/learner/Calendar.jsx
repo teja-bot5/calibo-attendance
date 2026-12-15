@@ -238,14 +238,12 @@ export default function LearnerCalendar() {
     <>
       <PageHeader
         title="Calendar"
-        pills={phone ? undefined : (
+        pills={phone ? nav : (
           <>
             <DropdownPill label="Month" value={month} options={months} onChange={go} />
             {nav}
           </>
         )}
-        action={phone ? nav : undefined}
-        hideBell={phone}
       />
       {state.error ? (
         <ErrorState error={state.error} onRetry={state.reload} />
