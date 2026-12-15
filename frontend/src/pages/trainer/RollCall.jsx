@@ -68,7 +68,7 @@ function PickBatch() {
       {header}
       {today.length ? (
         <>
-          <SectionHead title="Which batch is in class?" />
+          <SectionHead title="Today's batches" />
           <DataTable
             label="Today's batches"
             rows={today}
@@ -363,7 +363,7 @@ function Register({ batchId, date }) {
           </Box>
           {list}
           {closed ? (
-            <SubmitBar title="Need a change?" sub="Send a correction request" actionLabel="Ask admin" onAction={askAdmin} />
+            <SubmitBar title="Day closed" sub="Send a correction request to the admin" actionLabel="Request correction" onAction={askAdmin} />
           ) : rc.submitted ? (
             <SubmitBar
               title={rc.changed ? `${rc.changed} ${rc.changed === 1 ? "change" : "changes"}` : "No changes yet"}

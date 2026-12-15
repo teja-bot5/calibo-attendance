@@ -16,11 +16,11 @@ import { dayIst, nice, parseIso, whenIst } from "../../lib/dates";
 export const LEAVE_WORD = {
   PENDING: { word: "Waiting", tone: "late" },
   APPROVED: { word: "Approved", tone: "here" },
-  REJECTED: { word: "Declined", tone: "away" },
+  REJECTED: { word: "Rejected", tone: "away" },
   CANCELLED: { word: "Cancelled", tone: "away" },
   REVOKED: { word: "Revoked", tone: "warn" },
 };
-const ACTION_WORD = { SUBMITTED: "Applied", APPROVED: "Approved", REJECTED: "Declined", CANCELLED: "Cancelled", REVOKED: "Revoked" };
+const ACTION_WORD = { SUBMITTED: "Applied", APPROVED: "Approved", REJECTED: "Rejected", CANCELLED: "Cancelled", REVOKED: "Revoked" };
 const short = (d) => nice(d, { weekday: "short", day: "numeric", month: "short" });
 const days = (l) => Math.round((parseIso(l.to_date) - parseIso(l.from_date)) / 86400000) + 1;
 export const leaveLength = (l) => (l.leave_type === "HALF_DAY" ? "½ day" : `${days(l)} ${days(l) === 1 ? "day" : "days"}`);
@@ -33,7 +33,7 @@ export function useDecide(onDone) {
   const decide = async (leave, approve, remarks = null) => {
     const res = await run(
       () => api(`/api/leaves/${leave.id}/decision`, { method: "POST", body: { approve, remarks: remarks?.trim() || null } }),
-      approve ? `Leave approved for ${leave.learner_name?.split(" ")[0] || "the learner"}` : "Leave declined",
+      approve ? `Leave approved for ${leave.learner_name?.split(" ")[0] || "the learner"}` : "Leave rejected",
     );
     if (res.ok) onDone?.();
     return res.ok;
@@ -124,7 +124,7 @@ export default function LeaveRequest({ leave, onClose, onDone, canDecide, isAdmi
           Approve
         </Button>
         <Button variant="outlined" disabled={busy} onClick={() => decide(leave, false, note)}>
-          {startDeclining ? "Decline" : "Reject"}
+          Reject
         </Button>
       </>
     ) : revocable ? (

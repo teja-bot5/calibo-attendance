@@ -183,7 +183,7 @@ export default function AdminHolidays() {
                       {(e || draft) && !phone && (
                         <Box sx={{ mt: "auto", minWidth: 0, width: "100%" }}>
                           <Typography noWrap title={e ? e.name : undefined} sx={{ fontSize: 11, fontWeight: 600, color: off || draft ? "warnText" : "ink" }}>
-                            {draft ? (kind === "OFF" ? "Holiday?" : "Class?") : extra && !off ? `Extra class · ${extra.batch_name || "all"}` : e.name}
+                            {draft ? (kind === "OFF" ? "New holiday" : "New class day") : extra && !off ? `Extra class · ${extra.batch_name || "all"}` : e.name}
                           </Typography>
                           <Typography noWrap sx={{ fontSize: 10, color: off || draft ? "warnText" : "muted2", opacity: 0.85 }}>
                             {draft ? (batch ? batchName(batch) : "All batches") : off ? (off.batch_name ? `${off.batch_name} only` : "All batches") : extra.name}
