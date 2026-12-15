@@ -189,13 +189,16 @@ def main(reset: bool) -> None:
     db.close()
 
 
-TOPICS = {
-    "Full Stack Development": [["React state and props", "Forms"], ["REST APIs with FastAPI", "Pydantic models"],
-                               ["SQL joins", "Indexes"]],
-    "Data Engineering & Analytics": [["Pandas groupby", "Merging data"], ["Airflow DAGs", "Scheduling"],
-                                     ["Power BI visuals", "DAX basics"]],
-    "Applied AI & GenAI": [["Prompt patterns", "Few-shot examples"], ["Embeddings", "Vector search"],
-                           ["RAG pipeline", "Evaluating answers"]],
+TOPICS = {  # course → three classes: (title, topics)
+    "Full Stack Development": [("Building forms in React", ["State and props", "Controlled inputs"]),
+                               ("Your first REST API", ["FastAPI routes", "Pydantic models"]),
+                               ("Joining tables in SQL", ["Inner and left joins", "Indexes"])],
+    "Data Engineering & Analytics": [("Cleaning data with Pandas", ["groupby", "Merging data"]),
+                                     ("Scheduling pipelines", ["Airflow DAGs", "Retries"]),
+                                     ("Dashboards in Power BI", ["Visuals", "DAX basics"])],
+    "Applied AI & GenAI": [("Prompting that works", ["Prompt patterns", "Few-shot examples"]),
+                           ("Search by meaning", ["Embeddings", "Vector search"]),
+                           ("Answering from your documents", ["RAG pipeline", "Evaluating answers"])],
 }
 
 
@@ -212,12 +215,12 @@ def seed_sessions(db, today, batches, trainer_user_for, admin) -> None:
         trainer = trainer_user_for[b.id]
         classes = [d for d in week if d.weekday() in (0, 2, 4) and d in days]
         for n, d in enumerate(classes):
-            topics = TOPICS[b.course_name][n % 3]
+            title, topics = TOPICS[b.course_name][n % 3]
             post(trainer, batch_ids=[b.id], type=SessionType.CLASS, date=d, start_time=b.class_start_time,
-                 end_time="12:30", title=topics[0], topics=topics)
+                 end_time="12:30", title=title, topics=topics)
         for d in (d for d in week if d.weekday() == 5 and d in days):
             post(trainer, batch_ids=[b.id], type=SessionType.REVISION, date=d, start_time="10:00", end_time="12:00",
-                 title="Revision: this week's topics", topics=[t for pair in TOPICS[b.course_name] for t in pair][:4])
+                 title="Revision: this week's classes", topics=[t for t, _ in TOPICS[b.course_name]])
     college = batches[0].college
     saturday = next(d for d in week if d.weekday() == 5)
     post(admin, all_batches=True, college=college, type=SessionType.MASTERCLASS, date=saturday,
