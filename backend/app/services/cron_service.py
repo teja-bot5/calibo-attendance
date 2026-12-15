@@ -56,6 +56,7 @@ def nudge_batch(db: Session, batch: Batch, now: datetime | None = None) -> dict:
 
     Only for an active batch with a class today and learners still not marked. Each trainer is nudged
     at most once a day per batch (dedupe key), so tapping twice never sends twice.
+    A batch with no active trainer: {"notified": 0, "reason": "no_trainer"} (200, nothing sent).
     """
     from app.services.errors import Conflict  # local: keeps the cron module's imports unchanged
 
@@ -72,6 +73,8 @@ def nudge_batch(db: Session, batch: Batch, now: datetime | None = None) -> dict:
         .join(TrainerBatch, TrainerBatch.trainer_id == Trainer.id)
         .where(TrainerBatch.batch_id == batch.id, User.is_active.is_(True))
     ))
+    if not trainers:  # nobody to nudge: say so instead of silently "sending" to no one
+        return {"batch_id": batch.id, "date": today, "trainers": 0, "notified": 0, "reason": "no_trainer", **counts}
     body = f"{counts['not_marked']} of {counts['expected']} learners not marked yet for {today:%d %b}."
     sent = sum(
         notify(db, uid, f"Roll call for {batch.name}", body, f"/trainer/roll-call?batch={batch.id}&date={today}",
@@ -79,4 +82,5 @@ def nudge_batch(db: Session, batch: Batch, now: datetime | None = None) -> dict:
         for uid in trainers
     )
     db.commit()
-    return {"batch_id": batch.id, "date": today, "trainers": len(trainers), "notified": sent, **counts}
+    return {"batch_id": batch.id, "date": today, "trainers": len(trainers), "notified": sent, "reason": None,
+            **counts}

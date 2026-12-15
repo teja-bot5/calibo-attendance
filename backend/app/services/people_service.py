@@ -66,8 +66,12 @@ def _new_user(db: Session, data, role: Role, password: str) -> User:
     return u
 
 
+# Fields an explicit null clears. For the others a null means "leave as it is".
+CLEARABLE = frozenset({"mobile"})
+
+
 def update_user(db: Session, user: User, data) -> User:
-    changes = data.model_dump(exclude_unset=True, exclude_none=True)
+    changes = {k: v for k, v in data.model_dump(exclude_unset=True).items() if v is not None or k in CLEARABLE}
     if "email" in changes:
         changes["email"] = str(changes["email"]).strip().lower()
         if _email_taken(db, changes["email"], user.id):

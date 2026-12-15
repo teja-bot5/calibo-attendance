@@ -1,7 +1,7 @@
 """Password reset (email link + admin), the admin Requests queue, leave preview and history."""
 import itertools
 import re
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 
 import pytest
 
@@ -108,7 +108,9 @@ def test_leave_preview_counts_class_days_and_explains_problems(client, as_priya)
     start = academy_today() + timedelta(days=50)
     r = client.post("/api/leaves/preview", headers=as_priya, json={
         "leave_type": "FULL_DAY", "from_date": start.isoformat(), "to_date": (start + timedelta(days=6)).isoformat()})
-    assert r.json()["ok"] and 5 <= r.json()["class_day_count"] <= 6  # a week minus Sunday (and any holiday)
+    # Priya's batch meets Mon/Wed/Fri + Saturday: 4 class days in any 7 (fewer if a holiday falls inside).
+    assert r.json()["ok"] and 3 <= r.json()["class_day_count"] <= 4
+    assert {date.fromisoformat(d).weekday() for d in r.json()["class_days"]} <= {0, 2, 4, 5}
     bad = client.post("/api/leaves/preview", headers=as_priya, json={
         "leave_type": "HALF_DAY", "from_date": start.isoformat(), "to_date": (start + timedelta(days=1)).isoformat()})
     assert bad.json() == {"ok": False, "problem": "A half-day leave is for a single date",

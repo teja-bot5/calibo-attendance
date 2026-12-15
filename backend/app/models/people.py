@@ -27,6 +27,8 @@ class User(Base):
     must_change_password: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
     last_login_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Set on every password change/reset. Access tokens issued before it are refused (core/deps.py).
+    password_changed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
     learner: Mapped["Learner | None"] = relationship(back_populates="user", uselist=False)
     trainer: Mapped["Trainer | None"] = relationship(back_populates="user", uselist=False)

@@ -6,7 +6,6 @@ Deliberately absent: any eligibility line, target percentage, or "classes you ca
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.core.config import get_settings
 from app.models import (
     AdminRequest,
     Batch,
@@ -17,7 +16,7 @@ from app.models import (
     Role,
     User,
 )
-from app.services import attendance_calc
+from app.services import attendance_calc, settings_service
 from app.services.attendance_service import batch_period
 from app.services.attendance_views import day_counts, last_class_days
 from app.services.batch_service import batch_trainers
@@ -84,7 +83,7 @@ def trainer(db: Session, user: User, batch_ids: set[int]) -> dict:
     batches = list(db.scalars(select(Batch).where(Batch.id.in_(batch_ids)).order_by(Batch.name)))
     active = [b for b in batches if b.status == BatchStatus.ACTIVE]
     first, last = month_bounds(None)
-    mode = get_settings().leave_approvers
+    mode = settings_service.leave_approvers(db)
     return {
         "date": academy_today(),
         "today": [_batch_today(db, b) for b in active],
@@ -117,8 +116,8 @@ def learner(db: Session, user: User) -> dict:
                   "start_date": batch.start_date, "end_date": batch.end_date,
                   "class_start_time": batch.class_start_time,
                   "trainers": [t["full_name"] for t in batch_trainers(db, batch.id)]},
-        # Who decides a leave request (server config LEAVE_APPROVERS), for "Goes to … and the admin".
-        "leave_approvers": get_settings().leave_approvers,
+        # Who decides a leave request (setting leave_approvers), for "Goes to … and the admin".
+        "leave_approvers": settings_service.leave_approvers(db),
         "today": {"is_class_day": is_class,
                   "status": period.statuses.get(today) if is_class else None,
                   "leave_pending": is_class and today in period.pending_days,

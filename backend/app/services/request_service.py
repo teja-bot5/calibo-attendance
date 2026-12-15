@@ -32,8 +32,12 @@ def request_old_day_mark(db: Session, trainer: User, batch_id: int, d: date, not
 
 
 def request_out(r: AdminRequest, batch_name: str | None) -> dict:
+    """login_tried: for PASSWORD_RESET, the sign-in of the account that asked (a request is only ever
+    created for a matched account, so this is its email); None for other types. Always present."""
+    login_tried = r.target_user.email if r.type == RequestType.PASSWORD_RESET and r.target_user else None
     return {
         "id": r.id, "type": r.type, "status": r.status, "note": r.note, "created_at": r.created_at,
+        "login_tried": login_tried,
         "requested_by_name": r.requester.full_name if r.requester else None,
         "target_user_id": r.target_user_id,
         "target_user_name": r.target_user.full_name if r.target_user else None,
@@ -44,7 +48,8 @@ def request_out(r: AdminRequest, batch_name: str | None) -> dict:
     }
 
 
-def list_requests(db: Session, status: RequestStatus | None, requested_by: int | None = None) -> list[dict]:
+def list_requests(db: Session, status: RequestStatus | None, requested_by: int | None = None,
+                  type: RequestType | None = None) -> list[dict]:
     stmt = (select(AdminRequest, Batch.name).outerjoin(Batch, Batch.id == AdminRequest.batch_id)
             .options(joinedload(AdminRequest.requester), joinedload(AdminRequest.target_user),
                      joinedload(AdminRequest.resolver))
@@ -54,6 +59,8 @@ def list_requests(db: Session, status: RequestStatus | None, requested_by: int |
         stmt = stmt.where(AdminRequest.status == status)
     if requested_by is not None:
         stmt = stmt.where(AdminRequest.requested_by == requested_by)
+    if type is not None:
+        stmt = stmt.where(AdminRequest.type == type)
     return [request_out(r, name) for r, name in db.execute(stmt).unique()]
 
 
