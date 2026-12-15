@@ -1,7 +1,7 @@
 // Learner · Leave (V5LLeave*). "What happened to my leave requests?" plus one action: apply.
-// Summary cards for this term (approved / waiting / declined), the leave days taken (from the
-// attendance summary), the requests table (open one to read it or cancel while waiting), and the
-// "Need a day off?" card. ?apply=1 opens the apply sheet; /learner/leaves/{id} opens that request.
+// Summary cards for this term (approved / waiting / rejected), the leave days taken (from the
+// attendance summary), the full-width requests table (open one to read it or cancel while waiting) and
+// "Apply for leave" in the header. ?apply=1 opens the apply sheet; /learner/leaves/{id} opens that request.
 // Dates show as short ranges ("2–3 Dec"). Undo on the "sent" toast cancels the request and takes it
 // off this page for the rest of the session (the server keeps it as Cancelled).
 import { useEffect, useMemo, useState } from "react";
@@ -22,13 +22,14 @@ import { api } from "../../lib/api";
 import { useAction, useToast } from "../../lib/toast";
 import { dayIst, addDays, monthLabel, nice, parseIso, shiftMonth } from "../../lib/dates";
 import ApplyLeave from "./ApplyLeave";
-import { DayOffCard, approversPhrase, dayRange } from "./shared";
+import Tooltip from "@mui/material/Tooltip";
+import { approversPhrase, dayRange } from "./shared";
 import { LEAVE_NOTE } from "../../theme";
 
 const WORD = {
   PENDING: { word: "Waiting", tone: "late", icon: Clock3 },
   APPROVED: { word: "Approved", tone: "here", icon: Check },
-  REJECTED: { word: "Declined", tone: "away", icon: X },
+  REJECTED: { word: "Rejected", tone: "away", icon: X },
   CANCELLED: { word: "Cancelled", tone: "away", icon: X },
   REVOKED: { word: "Revoked", tone: "warn", icon: RotateCcw },
 };
@@ -36,8 +37,6 @@ const short = (d) => nice(d, { weekday: "short", day: "numeric", month: "short" 
 const days = (l) => Math.round((parseIso(l.to_date) - parseIso(l.from_date)) / 86400000) + 1;
 const length = (l) => (l.leave_type === "HALF_DAY" ? "½ day" : `${days(l)} ${days(l) === 1 ? "day" : "days"}`);
 const when = (l) => dayRange(l.from_date, l.to_date);
-// Requests undone from the toast in this session: cancelled on the server, hidden here.
-const undone = new Set();
 /** The request with the latest start date. */
 const latest = (ls) => ls.reduce((a, b) => (b.from_date > a.from_date ? b : a));
 const halfWord = (l) => (l.half === "FIRST_HALF" ? "first half" : l.half === "SECOND_HALF" ? "second half" : "½ day");
@@ -156,7 +155,9 @@ export default function LearnerLeaves() {
   const dash = useApi("/api/dashboard/learner");
   const [scope, setScope] = useState("term");
   const [only, setOnly] = useState("all");
-  const [, setUndoneCount] = useState(0);
+  // Requests undone from the toast: cancelled on the server, hidden here (component state, so it
+  // never leaks into the next person's session after a sign-out).
+  const [undone, setUndone] = useState(() => new Set());
 
   const d = dash.data;
   const batch = d?.batch;
@@ -196,8 +197,7 @@ export default function LearnerLeaves() {
           } catch {
             return; // api() already showed why (e.g. it was decided meanwhile); the request stays
           }
-          undone.add(lv.id);
-          setUndoneCount(undone.size);
+          setUndone((s) => new Set(s).add(lv.id));
           toast("Request cancelled");
           list.reload();
           dash.reload();
@@ -217,7 +217,16 @@ export default function LearnerLeaves() {
 
   return (
     <>
-      <PageHeader title="Leave" />
+      <PageHeader
+        title="Leave"
+        action={
+          mode !== "phone" && batch ? (
+            <Button onClick={() => setApplying(true)} startIcon={<Icon as={Plus} size={18} />} sx={{ height: 44, px: 5 }}>
+              Apply for leave
+            </Button>
+          ) : undefined
+        }
+      />
       {err ? (
         <ErrorState error={err} onRetry={() => { list.reload(); dash.reload(); }} />
       ) : loading ? (
@@ -252,7 +261,7 @@ export default function LearnerLeaves() {
                 <PastelCard
                   fill="stone"
                   value={declined.length}
-                  word="declined"
+                  word="rejected"
                   sub={declined.length ? when(latest(declined)) : "None"}
                   mark="declined"
                   note="this term"
@@ -263,7 +272,7 @@ export default function LearnerLeaves() {
             <Typography sx={{ fontSize: 12, color: "muted", mt: 3 }}>{LEAVE_NOTE}</Typography>
           </Box>
 
-          <Box sx={{ display: "grid", gap: { xs: 6, lg: 7 }, gridTemplateColumns: "minmax(0, 1fr)", "@container (min-width: 980px)": { gridTemplateColumns: "minmax(0, 1fr) minmax(340px, 0.42fr)" }, alignItems: "start" }}>
+          <Box>
             <Box component="section" aria-labelledby="req-h" sx={{ minWidth: 0 }}>
               <SectionHead title="Your requests" id="req-h">
                 <DropdownPill label="Period" value={scope} onChange={setScope} options={[{ value: "term", label: "This term" }, { value: "all", label: "All time" }]} />
@@ -275,7 +284,7 @@ export default function LearnerLeaves() {
                     { value: "all", label: "All but cancelled" },
                     { value: "PENDING", label: "Waiting" },
                     { value: "APPROVED", label: "Approved" },
-                    { value: "REJECTED", label: "Declined" },
+                    { value: "REJECTED", label: "Rejected" },
                     { value: "CANCELLED", label: "Cancelled" },
                     { value: "REVOKED", label: "Revoked" },
                   ]}
@@ -304,7 +313,18 @@ export default function LearnerLeaves() {
                   trail="status"
                   columns={[
                     { key: "len", label: "How long", width: "0.8fr", render: (l) => (l.leave_type === "HALF_DAY" ? <span title={halfWord(l)}>½ day</span> : length(l)) },
-                    { key: "reason", label: "Reason", width: "1.7fr", render: (l) => <Box component="span" sx={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }} title={l.reason}>{l.reason}</Box> },
+                    {
+                      key: "reason",
+                      label: "Reason",
+                      width: "2.2fr",
+                      render: (l) => (
+                        <Tooltip title={l.reason} placement="top-start" enterDelay={300}>
+                          <Box component="span" sx={{ display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden", overflowWrap: "break-word" }}>
+                            {l.reason}
+                          </Box>
+                        </Tooltip>
+                      ),
+                    },
                     { key: "to", label: "Sent to", width: "1fr", hide: "hybrid", render: sentTo },
                     { key: "status", label: "Status", width: "1.1fr", render: (l) => <StatusText tone={WORD[l.status].tone}>{WORD[l.status].word}</StatusText> },
                   ]}
@@ -313,11 +333,6 @@ export default function LearnerLeaves() {
               )}
               {mode === "phone" && batch && applyBtn}
             </Box>
-            {mode !== "phone" && batch && (
-              <Box sx={{ maxWidth: 560, "@container (min-width: 980px)": { maxWidth: "none" } }}>
-                <DayOffCard mode={d.leave_approvers} trainers={batch.trainers} minHeight={{ xs: 196, lg: 290 }} />
-              </Box>
-            )}
           </Box>
         </Box>
       )}
