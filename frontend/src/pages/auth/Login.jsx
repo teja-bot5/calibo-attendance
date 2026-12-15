@@ -4,7 +4,20 @@ import { useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
 import Box from "@mui/material/Box";
 import { AuthError, AuthField, AuthFrame, AuthLink, AuthLinks, AuthPassword, GoButton } from "../../ui/Auth";
-import { homeFor, useAuth } from "../../lib/auth";
+import { ROLE_PATH, homeFor, useAuth } from "../../lib/auth";
+
+/**
+ * Where to go after signing in. `from` (the page that sent us here) only counts when it is one of this
+ * user's own screens and either nobody was signed in before (a link opened cold) or the same person's
+ * session ran out (`expired`). After a sign-out the next person always starts on their role's home.
+ */
+function landingFor(u, state, expired) {
+  if (u.must_change_password) return "/account/password";
+  const from = state?.from;
+  const own = Boolean(from) && new RegExp(`^/${ROLE_PATH[u.role]}(/|\\?|$)`).test(from);
+  const sameSession = state?.uid == null || (expired && state.uid === u.id);
+  return own && sameSession ? from : homeFor(u);
+}
 
 export default function Login() {
   const { user, login, notice } = useAuth();
@@ -16,7 +29,7 @@ export default function Login() {
   const [fieldErrors, setFieldErrors] = useState({});
   const [busy, setBusy] = useState(false);
 
-  if (user) return <Navigate to={user.must_change_password ? "/account/password" : state?.from || homeFor(user)} replace />;
+  if (user) return <Navigate to={landingFor(user, state, Boolean(notice))} replace />;
 
   const submit = async (e) => {
     e.preventDefault();
@@ -27,9 +40,10 @@ export default function Login() {
     setError(null);
     if (Object.keys(fe).length) return;
     setBusy(true);
+    const expired = Boolean(notice);
     try {
       const u = await login(loginId.trim(), password);
-      navigate(u.must_change_password ? "/account/password" : state?.from || homeFor(u), { replace: true });
+      navigate(landingFor(u, state, expired), { replace: true });
     } catch (err) {
       setError(err.status === 401 ? "That email/username and password don't match. Check both and try again." : err.message);
       setBusy(false);
@@ -38,8 +52,7 @@ export default function Login() {
 
   return (
     <AuthFrame
-      tall
-      phoneSub={Boolean(notice)}
+      phoneTitle
       headline={"Every class day.\nIn one place."}
       title="Welcome back"
       docTitle="Sign in"
@@ -59,7 +72,7 @@ export default function Login() {
         />
         <AuthPassword value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" error={fieldErrors.password} />
         <AuthError>{error}</AuthError>
-        <GoButton busy={busy} sx={{ mt: 0.5 }}>
+        <GoButton busy={busy}>
           {busy ? "Signing in…" : "Sign in"}
         </GoButton>
       </Box>

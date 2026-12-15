@@ -36,12 +36,17 @@ function DevRoleParam() {
   return null;
 }
 
+// Who was signed in last in this tab. Sign-in only sends someone back to `from` when it was their own
+// page (session ran out) or a link opened while nobody was signed in, never the previous person's page.
+let lastUserId = null;
+
 /** Signed-in only, and only the user's own role's screens. Temporary password → set it first. */
 function RequireAuth({ role, children }) {
   const { user, ready } = useAuth();
   const { pathname, search } = useLocation();
+  if (user) lastUserId = user.id;
   if (!ready || (import.meta.env.DEV && roleFromQuery(search))) return null;
-  if (!user) return <Navigate to="/login" replace state={{ from: pathname + search }} />;
+  if (!user) return <Navigate to="/login" replace state={{ from: pathname + search, uid: lastUserId }} />;
   if (user.must_change_password && pathname !== "/account/password") return <Navigate to="/account/password" replace />;
   if (role && ROLE_PATH[user.role] !== role) return <Navigate to={homeFor(user)} replace />;
   return children;
