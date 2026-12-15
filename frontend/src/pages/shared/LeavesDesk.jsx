@@ -1,5 +1,6 @@
 // Trainer · Approvals and Admin · Leaves (V5TApprovals*, V5ALeaves). Tabs Waiting · N / Approved /
-// Declined, a batch filter and a name search. Desktop: a table with Approve / Reject pills.
+// Rejected / All, a batch filter, a date range (leave that overlaps it) and a name search.
+// ?learner=ID shows one learner's leave history (opened from Learners and Reports). Desktop: a table with Approve / Reject pills.
 // Phone and tablet: one card per request with the two buttons. Opening a request shows the details,
 // past leave, what happened and a note to the learner. Approving marks those days On leave.
 import { useMemo, useState } from "react";
@@ -10,14 +11,14 @@ import Typography from "@mui/material/Typography";
 import PageHeader from "../../ui/PageHeader";
 import DataTable from "../../ui/DataTable";
 import { SegTabs } from "../../ui/Controls";
-import { DropdownPill, Initials, Pill, StatusText, Tag, Truncate } from "../../ui/bits";
+import { DatePill, DropdownPill, Initials, Pill, StatusText, Tag, Truncate } from "../../ui/bits";
 import { EmptyState, ErrorState, TableSkeleton } from "../../ui/States";
 import { useMode } from "../../ui/useMode";
 import { useApi } from "../../lib/useApi";
 import { dayIst, nice, todayIso } from "../../lib/dates";
 import LeaveRequest, { LEAVE_WORD, leaveDates, leaveLength, useDecide } from "./LeaveRequest";
 
-const VIEWS = { waiting: ["PENDING"], approved: ["APPROVED"], declined: ["REJECTED", "CANCELLED", "REVOKED"] };
+const VIEWS = { waiting: ["PENDING"], approved: ["APPROVED"], declined: ["REJECTED", "CANCELLED", "REVOKED"], all: ["PENDING", "APPROVED", "REJECTED", "CANCELLED", "REVOKED"] };
 const sent = (l) => {
   const d = dayIst(l.submitted_at);
   return d === todayIso() ? "sent today" : `sent ${nice(d, { day: "numeric", month: "short" })}`;
@@ -69,8 +70,11 @@ export default function LeavesDesk({ role }) {
   const isAdmin = role === "admin";
   const mode = useMode();
   const [params, setParams] = useSearchParams();
-  const view = VIEWS[params.get("view")] ? params.get("view") : "waiting";
+  const learner = params.get("learner") || "";
+  const view = VIEWS[params.get("view")] ? params.get("view") : learner ? "all" : "waiting";
   const batch = params.get("batch") || "";
+  const from = params.get("from") || "";
+  const to = params.get("to") || "";
   // /trainer/leaves/{id} (a notification link) opens that request.
   const routeId = Number(useParams()["*"]) || null;
   const navigate = useNavigate();
@@ -85,8 +89,15 @@ export default function LeavesDesk({ role }) {
   const batches = useApi(isAdmin ? "/api/batches" : "/api/attendance/my-batches");
   const trainerDash = useApi(isAdmin ? null : "/api/dashboard/trainer");
   const canDecide = isAdmin || Boolean(trainerDash.data?.can_decide_leave);
-  const list = useApi("/api/leaves", { batch_id: batch || undefined });
-  const { busy, decide } = useDecide(() => list.reload());
+  const list = useApi("/api/leaves", { batch_id: batch || undefined, learner_id: learner || undefined, start: from || undefined, end: to || undefined });
+  // The Waiting count ignores the learner and date filters; the name comes from their leave or their record.
+  const waiting = useApi("/api/leaves", { status: "PENDING", batch_id: batch || undefined });
+  const who = useApi(learner && list.data && !list.data.length ? `/api/learners/${learner}` : null);
+  const learnerName = learner ? list.data?.[0]?.learner_name || who.data?.full_name : null;
+  const { busy, decide } = useDecide(() => {
+    list.reload();
+    waiting.reload();
+  });
 
   const set = (k, v) =>
     setParams(
@@ -100,7 +111,7 @@ export default function LeavesDesk({ role }) {
     );
 
   const all = list.data || [];
-  const waitingN = all.filter((l) => l.status === "PENDING").length;
+  const waitingN = waiting.data?.length ?? 0;
   const rows = useMemo(() => {
     const needle = q.trim().toLowerCase();
     return all
@@ -116,11 +127,12 @@ export default function LeavesDesk({ role }) {
       label="Show"
       chips={mode === "phone"}
       value={view}
-      onChange={(v) => set("view", v === "waiting" ? "" : v)}
+      onChange={(v) => set("view", v === (learner ? "all" : "waiting") ? "" : v)}
       options={[
-        { value: "waiting", label: `Waiting${list.data ? ` · ${waitingN}` : ""}` },
+        { value: "waiting", label: `Waiting${waiting.data ? ` · ${waitingN}` : ""}` },
         { value: "approved", label: "Approved" },
         { value: "declined", label: "Rejected" },
+        { value: "all", label: "All" },
       ]}
     />
   );
@@ -133,6 +145,32 @@ export default function LeavesDesk({ role }) {
     />
   ) : null;
 
+  const short = (d) => nice(d, { day: "numeric", month: "short" });
+  const dates = (
+    <Box role="group" aria-label="Leave dates" sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap" }}>
+      <DatePill label="From" value={from} max={to || undefined} display={from ? `From ${short(from)}` : "From any date"} onChange={(v) => set("from", v)} />
+      <DatePill label="To" value={to} min={from || undefined} display={to ? `To ${short(to)}` : "To any date"} onChange={(v) => set("to", v)} />
+      {(from || to) && (
+        <Pill
+          onClick={() =>
+            setParams(
+              (p) => {
+                const n = new URLSearchParams(p);
+                n.delete("from");
+                n.delete("to");
+                return n;
+              },
+              { replace: true },
+            )
+          }
+          sx={{ bgcolor: "transparent", border: 0, textDecoration: "underline", textUnderlineOffset: 3 }}
+        >
+          Clear dates
+        </Pill>
+      )}
+    </Box>
+  );
+
   const openRow = (l, decline = false) => {
     setDeclining(decline);
     setOpen(l.id);
@@ -143,8 +181,14 @@ export default function LeavesDesk({ role }) {
   else if (!list.data) body = <TableSkeleton rows={3} />;
   else if (!rows.length)
     body = (
-      <EmptyState title={view === "waiting" ? "Nothing waiting" : "Nothing here yet"}>
-        {view === "waiting"
+      <EmptyState title={learner && view === "all" ? "No leave yet" : view === "waiting" ? "Nothing waiting" : "Nothing here yet"}>
+        {learner && view === "all"
+          ? from || to
+            ? "No leave from this learner in these dates."
+            : "This learner hasn't applied for leave."
+          : from || to
+            ? "No leave in these dates. Clear the dates to see more."
+            : view === "waiting"
           ? canDecide
             ? "When a learner applies for leave, it shows up here for you to approve."
             : "Leave requests from your batches show here. The academy admin decides them."
@@ -200,9 +244,18 @@ export default function LeavesDesk({ role }) {
   return (
     <>
       <PageHeader title={isAdmin ? "Leaves" : "Approvals"} pills={mode === "phone" ? undefined : batchPill} search={{ value: q, onChange: setQ, placeholder: "Search learner", label: "Search leave requests" }} />
+      {learner && (
+        <Box sx={(t) => ({ display: "flex", alignItems: "center", gap: 3, flexWrap: "wrap", bgcolor: "stone", borderRadius: `${t.radii.banner}px`, px: 4, py: 2.5, mb: 4 })}>
+          <Typography sx={{ fontSize: 14, fontWeight: 700, flex: "1 1 auto" }}>Leave history · {learnerName || "this learner"}</Typography>
+          <Pill height={32} onClick={() => set("learner", "")} sx={{ fontSize: 12 }}>
+            Show every learner
+          </Pill>
+        </Box>
+      )}
       <Box sx={{ display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap", mb: 4 }}>
         {tabs}
         {mode === "phone" && batchPill}
+        <Box sx={{ ml: { xs: 0, md: "auto" } }}>{dates}</Box>
       </Box>
       {!canDecide && view === "waiting" && rows.length > 0 && (
         <Typography variant="body2" sx={{ mb: 3 }}>
