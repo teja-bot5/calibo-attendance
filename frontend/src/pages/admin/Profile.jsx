@@ -2,9 +2,11 @@
 // academy at a glance (active batches, learners, this month's % from /api/dashboard/admin, which
 // comes from attendance_calc), then links to the screens that live on the desktop rail, change
 // password. Wide screens add "Your details".
+import { useState } from "react";
 import Box from "@mui/material/Box";
+import Sheet from "../../ui/Sheet";
 import Typography from "@mui/material/Typography";
-import { BarChart3, Bell, CircleUserRound, ClipboardCheck, Inbox, KeyRound, Layers, Settings, Users } from "lucide-react";
+import { BarChart3, Bell, CircleUserRound, ClipboardCheck, IdCard, Inbox, KeyRound, Layers, Settings, Users } from "lucide-react";
 import PageHeader from "../../ui/PageHeader";
 import ProfileCard, { ProfileLinks } from "../../ui/ProfileCard";
 import { SectionHead } from "../../ui/bits";
@@ -44,6 +46,7 @@ export default function AdminProfile() {
   const mode = useMode();
   const dash = useApi("/api/dashboard/admin");
   const wide = mode !== "phone";
+  const [details, setDetails] = useState(false);
 
 
   const d = dash.data;
@@ -57,8 +60,9 @@ export default function AdminProfile() {
     { icon: BarChart3, label: "Reports", count: "CSV · Excel", to: "/admin/reports" },
     { icon: Settings, label: "Rules & settings", to: "/admin/rules" },
     { icon: Bell, label: "Notifications", to: "/admin/notifications" },
+    !wide && { icon: IdCard, label: "Your details", onClick: () => setDetails(true) },
     { icon: KeyRound, label: "Change password", to: "/account/password" },
-  ];
+  ].filter(Boolean);
 
   return (
     <>
@@ -102,6 +106,9 @@ export default function AdminProfile() {
           )}
         </Box>
       )}
+      <Sheet open={details} onClose={() => setDetails(false)} title="Your details">
+        <Details user={user} />
+      </Sheet>
     </>
   );
 }
