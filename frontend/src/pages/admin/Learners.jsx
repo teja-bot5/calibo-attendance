@@ -23,7 +23,7 @@ import { useApi } from "../../lib/useApi";
 import { api } from "../../lib/api";
 import { useAction, useToast } from "../../lib/toast";
 import { nice, todayIso } from "../../lib/dates";
-import { pct } from "../../lib/labels";
+import { pct, shortBatchName } from "../../lib/labels";
 import ConfirmSheet from "./_parts/ConfirmSheet";
 import TempPassword from "./_parts/TempPassword";
 import { plural } from "./_parts/bits";
@@ -404,7 +404,7 @@ export default function AdminLearners() {
     const named = (batches.data || []).filter((b) => b.status !== "INACTIVE" && inCollege(b) && (n[b.id] || String(b.id) === batch));
     return [
       { value: "", label: `All · ${everyone.length}` },
-      ...named.map((b) => ({ value: String(b.id), label: `${mode === "phone" ? b.name.replace(/^DIET\s+/i, "") : b.name} · ${n[b.id] || 0}` })),
+      ...named.map((b) => ({ value: String(b.id), label: `${mode === "phone" ? shortBatchName(b.name) : b.name} · ${n[b.id] || 0}` })),
       ...(n.none || batch === "none" ? [{ value: "none", label: `No batch · ${n.none || 0}` }] : []),
     ];
   }, [everyone, batches.data, batch, mode, inCollege]);

@@ -18,6 +18,7 @@ import { useApi } from "../../lib/useApi";
 import { api } from "../../lib/api";
 import { useAction } from "../../lib/toast";
 import { addDays, nice, timeAgo, todayIso } from "../../lib/dates";
+import { shortBatchName } from "../../lib/labels";
 
 const WORD = { PRESENT: "Present", LATE: "Late", ABSENT: "Absent", ON_LEAVE: "On leave" };
 const STATE = {
@@ -63,7 +64,7 @@ function AskForm({ batches, initial, onSent }) {
   return (
     <Box component="form" onSubmit={(e) => (e.preventDefault(), send())} sx={(t) => ({ border: `1px solid ${t.colors.line}`, borderRadius: `${t.radii.card}px`, p: { xs: 4, sm: 5 }, display: "grid", gap: 3.5 })}>
       <Box sx={{ display: "flex", gap: 1.5, "& > *": { flex: 1, minWidth: 0 } }}>
-        {batches.length > 1 && <DropdownPill label="Batch" value={batch} onChange={setBatch} stretch options={batches.map((b) => ({ value: String(b.id), label: b.name.replace(/^DIET\s+/i, "") }))} />}
+        {batches.length > 1 && <DropdownPill label="Batch" value={batch} onChange={setBatch} stretch options={batches.map((b) => ({ value: String(b.id), label: shortBatchName(b.name) }))} />}
         <DatePill label="Class day" value={date} onChange={setDate} max={todayIso()} stretch display={nice(date)} />
       </Box>
       {roster.data?.is_working_day && rows.length > 0 && (

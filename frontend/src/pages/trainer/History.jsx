@@ -14,6 +14,7 @@ import { EmptyState, ErrorState, TableSkeleton } from "../../ui/States";
 import { useMode } from "../../ui/useMode";
 import { useApi } from "../../lib/useApi";
 import { monthLabel, nice, parseIso, serverTime, shiftMonth, thisMonth, timeIst } from "../../lib/dates";
+import { shortBatchName } from "../../lib/labels";
 
 export function useBatchParam(batches) {
   const [params, setParams] = useSearchParams();
@@ -79,7 +80,7 @@ export default function TrainerHistory() {
   const pills =
     list.length > 0 ? (
       <>
-        <DropdownPill label="Batch" value={batch} onChange={setBatch} stretch={mode === "phone"} options={list.map((b) => ({ value: String(b.id), label: mode === "phone" ? b.name.replace(/^DIET\s+/i, "") : b.name }))} />
+        <DropdownPill label="Batch" value={batch} onChange={setBatch} stretch={mode === "phone"} options={list.map((b) => ({ value: String(b.id), label: mode === "phone" ? shortBatchName(b.name) : b.name }))} />
         <DropdownPill label="Month" value={month} onChange={setMonth} stretch={mode === "phone"} options={months} />
       </>
     ) : null;

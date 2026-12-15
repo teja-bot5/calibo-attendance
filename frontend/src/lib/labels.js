@@ -30,3 +30,6 @@ export const countsText = (c) =>
 
 /** "89%": always a whole number (theme.pctText), or an en dash when there's nothing to count yet. */
 export const pct = pctText;
+
+/** A batch name for tight spots (phone pills, chart labels): "DIET Path-1 Batch-1" → "Path-1 Batch-1". */
+export const shortBatchName = (name = "") => name.replace(/^DIET\s+/i, "") || name;

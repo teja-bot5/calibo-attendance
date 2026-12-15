@@ -21,12 +21,12 @@ import { useApi } from "../../lib/useApi";
 import { api, download } from "../../lib/api";
 import { useAction } from "../../lib/toast";
 import { monthLabel, nice, shiftMonth, thisMonth, todayIso } from "../../lib/dates";
-import { countsText, pct } from "../../lib/labels";
+import { countsText, pct, shortBatchName } from "../../lib/labels";
 
 // Phone: Batch and Month share the first row, Day gets the second.
 const half = { minWidth: "calc(50% - 6px) !important" };
 const STATUS_TONE = { PRESENT: "here", LATE: "late", ABSENT: "ink", ON_LEAVE: "away" };
-const shortBatch = (name = "") => name.replace(/^DIET\s+/i, "");
+const shortBatch = shortBatchName;
 const shortMonth = (ym) => new Date(`${ym}-01T00:00:00`).toLocaleDateString("en-IN", { month: "short", year: "numeric" });
 
 /** One report per batch, fetched together. Stale results are never shown for new filters. */
