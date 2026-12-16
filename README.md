@@ -109,7 +109,7 @@ frontend/
 docs/
   diagrams/     use case, data flow, ER diagram
   postman/      API collection (71 requests)
-  screenshots/  every screen at 390×844 and 1440×900
+  screenshots/  every screen at 390×844, 820×1180 and 1440×900
 ```
 
 ## Documents
