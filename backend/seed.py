@@ -5,6 +5,13 @@
 
 Dates are relative to today, so the demo always looks "live": batches started ~2 months ago,
 attendance is filled up to yesterday, today is left unmarked so you can demo marking it.
+--reset gives the same data every time it is run on the same day (fixed random seed).
+
+Classes are Mon/Wed/Fri 09:30-12:30; DIET Path-1 Batch-1 and DIET Path-2 Batch-1 also meet on
+Saturday. Attendance exists only on those scheduled class days, so a Tuesday, Thursday or (for the
+other two batches) Saturday never shows up as Absent. Sessions are posted for the past and next
+3 weeks. Leave exists in every state: pending, approved, rejected, cancelled, revoked.
+Rules: past_leave_days_allowed = 0, leave_approvers = both.
 
 Logins (all passwords: Calibo@123)
     admin    admin@calibo.demo
@@ -42,10 +49,16 @@ from app.models import (
 from app.schemas.sessions import SessionCreate
 from app.services import leave_service, session_service
 from app.services.calendar import academy_today, working_dates
-from app.services.settings_service import get_rules
+from app.services.settings_service import get_rules, save as save_settings
 
 PASSWORD = "Calibo@123"
 rng = random.Random(42)
+
+MWF = "0,2,4"          # Mon, Wed, Fri
+MWF_SAT = "0,2,4,5"    # Mon, Wed, Fri + Saturday
+CLASS_START, CLASS_END = "09:30", "12:30"
+SESSION_WEEKS = 3      # sessions posted for this many weeks back and ahead
+SETTINGS = {"past_leave_days_allowed": "0", "leave_approvers": "both"}
 
 FIRST = ["Priya", "Rahul", "Sneha", "David", "John", "Aarav", "Divya", "Karthik", "Lakshmi", "Manoj", "Navya",
          "Harsha", "Sai", "Pavan", "Keerthi", "Vamsi", "Bhavana", "Teja", "Swathi", "Rohit", "Ananya", "Gowtham",
@@ -74,7 +87,8 @@ def main(reset: bool) -> None:
         db.flush()
         return u
 
-    user("admin@calibo.demo", "Academy Admin", Role.ADMIN, "9000000001")
+    admin = user("admin@calibo.demo", "Academy Admin", Role.ADMIN, "9000000001")
+    save_settings(db, admin.id, SETTINGS)
 
     trainers = {}
     for i, (key, name) in enumerate([("ravi", "Ravi Shankar"), ("anita", "Anita Desai"), ("kiran", "Kiran Kumar")], 1):
@@ -85,25 +99,23 @@ def main(reset: bool) -> None:
         trainers[key] = t
 
     start = today - timedelta(days=63)
-    batch_defs = [
-        ("DIET Path-1 Batch-1", "Full Stack Development", "ravi", 8),
-        ("DIET Path-2 Batch-1", "Data Engineering & Analytics", "ravi", 10),
-        ("DIET Path-2 Batch-2", "Data Engineering & Analytics", "anita", 9),
-        ("AI Academy Batch-1", "Applied AI & GenAI", "kiran", 9),
+    batch_defs = [  # name, course, primary trainer, learners, class weekdays (Mon=0 ... Sat=5)
+        ("DIET Path-1 Batch-1", "Full Stack Development", "ravi", 8, MWF_SAT),
+        ("DIET Path-2 Batch-1", "Data Engineering & Analytics", "ravi", 10, MWF_SAT),
+        ("DIET Path-2 Batch-2", "Data Engineering & Analytics", "anita", 9, MWF),
+        ("AI Academy Batch-1", "Applied AI & GenAI", "kiran", 9, MWF),
     ]
     batches = []
-    for i, (name, course, tkey, _) in enumerate(batch_defs, 1):
+    for i, (name, course, tkey, _, weekdays) in enumerate(batch_defs, 1):
         b = Batch(code=f"BAT-{i:03d}", name=name, course_name=course, start_date=start + timedelta(days=7 * (i // 3)),
-                  end_date=start + timedelta(days=150), status=BatchStatus.ACTIVE)
+                  end_date=start + timedelta(days=150), class_start_time=CLASS_START, status=BatchStatus.ACTIVE)
         db.add(b)
         db.flush()
         db.add(TrainerBatch(trainer_id=trainers[tkey].id, batch_id=b.id, is_primary=True))
-        db.add(BatchSchedule(batch_id=b.id, weekdays="0,1,2,3,4,5", effective_from=b.start_date))
+        db.add(BatchSchedule(batch_id=b.id, weekdays=weekdays, effective_from=b.start_date))
         batches.append(b)
     # Second trainer on one batch (any assigned trainer can mark).
     db.add(TrainerBatch(trainer_id=trainers["kiran"].id, batch_id=batches[2].id, is_primary=False))
-    # AI Academy moved to Mon-Fri four weeks ago (schedule with an effective date).
-    db.add(BatchSchedule(batch_id=batches[3].id, weekdays="0,1,2,3,4", effective_from=today - timedelta(days=28)))
 
     # Holidays: one academy-wide in the past, one upcoming.
     db.add(Holiday(date=today - timedelta(days=20), name="Academy Day Off"))
@@ -120,7 +132,7 @@ def main(reset: bool) -> None:
 
     learner_users: list[tuple[User, Learner, Batch]] = []
     n = 0
-    for b, (_, _, _, count) in zip(batches, batch_defs):
+    for b, (_, _, _, count, _) in zip(batches, batch_defs):
         for _ in range(count):
             full = names[n]
             n += 1
@@ -143,7 +155,7 @@ def main(reset: bool) -> None:
 
     # Attendance up to yesterday. Each learner has a personal "reliability" so % varies nicely.
     rules = get_rules(db)
-    trainer_user_for = {b.id: db.get(User, trainers[t].user_id) for b, (_, _, t, _) in zip(batches, batch_defs)}
+    trainer_user_for = {b.id: db.get(User, trainers[t].user_id) for b, (_, _, t, _, _) in zip(batches, batch_defs)}
     for u, lr, _ in learner_users:
         reliability = rng.uniform(0.72, 0.98)
         for link in db.scalars(select(LearnerBatch).where(LearnerBatch.learner_id == lr.id)):
@@ -159,80 +171,126 @@ def main(reset: bool) -> None:
 
     # Leaves through the real service, so approval writes On Leave into attendance like in production.
     rules_lenient = rules.__class__(**{**rules.__dict__, "past_leave_days_allowed": 365})
-    admin = db.scalar(select(User).where(User.role == Role.ADMIN))
 
-    def leave(idx, offset_from, days, reason, decide=None, remarks=None, kind=LeaveType.FULL_DAY, half=None):
+    def leave(idx, offset_from, days, reason, decide=None, remarks=None, kind=LeaveType.FULL_DAY, half=None,
+              document_url=None):
         u, lr, _ = learner_users[idx]
         db.refresh(u)
         f = today + timedelta(days=offset_from)
         b = db.get(Batch, db.scalar(select(LearnerBatch.batch_id).where(
             LearnerBatch.learner_id == lr.id, LearnerBatch.end_date.is_(None))))
-        while f not in working_dates(db, b, f, f):  # don't start a leave on a Sunday/holiday
+        while f not in working_dates(db, b, f, f):  # start a leave on a class day, never a day off
             f += timedelta(days=1)
         lv = leave_service.apply_leave(db, u, leave_type=kind, from_date=f, to_date=f + timedelta(days=days - 1),
-                                       reason=reason, document_url=None, rules=rules_lenient, half=half)
+                                       reason=reason, document_url=document_url, rules=rules_lenient, half=half)
         if decide is not None:
             batch_trainer = trainer_user_for[lv.batch_id]
             leave_service.decide_leave(db, batch_trainer if idx % 2 else admin, lv.id, approve=decide,
                                        remarks=remarks)
+        return u, lv
 
-    leave(10, -12, 2, "Sister's wedding in Guntur", True, "Congrats! Enjoy.")       # Priya, past, approved
-    leave(10, 4, 1, "Passport appointment at PSK Vijayawada")                       # Priya, upcoming, pending
-    leave(11, -5, 1, "Fever, doctor advised rest", True, "Get well soon")
-    leave(12, 2, 3, "Family function in Hyderabad")                                 # pending
-    leave(13, -8, 1, "Bike servicing", False, "Please plan this on a weekend")       # rejected
-    leave(20, 1, 1, "College exam (semester supply)")                               # pending
+    leave(10, -12, 2, "Sister's wedding in Guntur", True, "Congrats! Enjoy.")       # Priya, past, APPROVED
+    leave(10, 4, 1, "Passport appointment at PSK Vijayawada",                       # Priya, upcoming, PENDING
+          document_url="https://passportindia.gov.in/")
+    leave(11, -5, 1, "Fever, doctor advised rest", True, "Get well soon")            # APPROVED
+    leave(12, 2, 3, "Family function in Hyderabad")                                 # PENDING
+    leave(13, -8, 1, "Bike servicing", False, "Please plan this on a weekend")       # REJECTED
+    u, lv = leave(14, 9, 1, "Cousin's engagement")                                  # CANCELLED by the learner
+    leave_service.cancel_leave(db, u, lv.id)
+    _, lv = leave(15, -10, 1, "Driving licence test at the RTO", True, "OK")        # REVOKED by the admin
+    leave_service.revoke_leave(db, admin, lv.id, "Applied for the wrong date; the trainer will mark that day")
+    leave(20, 1, 1, "College exam (semester supply)")                               # PENDING
     leave(25, -3, 1, "Half day: bank KYC visit", True, None, LeaveType.HALF_DAY, LeaveHalf.FIRST_HALF)
-    leave(30, 6, 2, "Hackathon at VIT-AP")                                          # pending
+    leave(30, 6, 2, "Hackathon at VIT-AP")                                          # PENDING
     seed_sessions(db, today, batches, trainer_user_for, admin)
     print(f"Seeded {len(learner_users)} learners in {len(batches)} batches. Password for everyone: {PASSWORD}")
     db.close()
 
 
-TOPICS = {  # course → three classes: (title, topics)
-    "Full Stack Development": [("Building forms in React", ["State and props", "Controlled inputs"]),
-                               ("Your first REST API", ["FastAPI routes", "Pydantic models"]),
-                               ("Joining tables in SQL", ["Inner and left joins", "Indexes"])],
-    "Data Engineering & Analytics": [("Cleaning data with Pandas", ["groupby", "Merging data"]),
-                                     ("Scheduling pipelines", ["Airflow DAGs", "Retries"]),
-                                     ("Dashboards in Power BI", ["Visuals", "DAX basics"])],
-    "Applied AI & GenAI": [("Prompting that works", ["Prompt patterns", "Few-shot examples"]),
-                           ("Search by meaning", ["Embeddings", "Vector search"]),
-                           ("Answering from your documents", ["RAG pipeline", "Evaluating answers"])],
+TOPICS = {  # course → nine classes: (title, topics). Three weeks of Mon/Wed/Fri, then the cycle repeats.
+    "Full Stack Development": [
+        ("HTML and CSS layouts", ["Flexbox", "Grid"]),
+        ("JavaScript you will use daily", ["Arrays and objects", "async / await"]),
+        ("Your first React components", ["JSX", "Props"]),
+        ("Building forms in React", ["State and props", "Controlled inputs"]),
+        ("Routing in a single-page app", ["React Router", "Protected routes"]),
+        ("Your first REST API", ["FastAPI routes", "Pydantic models"]),
+        ("Talking to a database", ["SQLAlchemy models", "Migrations"]),
+        ("Joining tables in SQL", ["Inner and left joins", "Indexes"]),
+        ("Logging in safely", ["Password hashing", "JWT tokens"]),
+    ],
+    "Data Engineering & Analytics": [
+        ("Python for data work", ["Lists and dicts", "Reading files"]),
+        ("SQL for analysis", ["GROUP BY", "Window functions"]),
+        ("Cleaning data with Pandas", ["groupby", "Merging data"]),
+        ("Data quality checks", ["Nulls and duplicates", "Validation rules"]),
+        ("Designing a warehouse", ["Facts and dimensions", "Star schema"]),
+        ("Batch pipelines", ["Extract, transform, load", "Incremental loads"]),
+        ("Scheduling pipelines", ["Airflow DAGs", "Retries"]),
+        ("Dashboards in Power BI", ["Visuals", "DAX basics"]),
+        ("Telling a story with data", ["Choosing a chart", "Writing the insight"]),
+    ],
+    "Applied AI & GenAI": [
+        ("How language models work", ["Tokens", "Context window"]),
+        ("Prompting that works", ["Prompt patterns", "Few-shot examples"]),
+        ("Structured output", ["JSON answers", "Validating output"]),
+        ("Search by meaning", ["Embeddings", "Vector search"]),
+        ("Answering from your documents", ["RAG pipeline", "Evaluating answers"]),
+        ("Giving a model tools", ["Tool calls", "Error handling"]),
+        ("Building a small agent", ["Plan and act", "Stopping safely"]),
+        ("Measuring quality", ["Test sets", "LLM as judge"]),
+        ("Shipping an AI feature", ["Cost and latency", "Guardrails"]),
+    ],
 }
 
 
 def seed_sessions(db, today, batches, trainer_user_for, admin) -> None:
-    """The coming week's posts: Mon/Wed/Fri classes with topics, Saturday revision per batch and a
-    MasterClass for everyone, one office day for one batch, and one college-wide announcement."""
-    week = [today + timedelta(days=i) for i in range(7)]
+    """Posts for the past and next SESSION_WEEKS weeks: a CLASS on every Mon/Wed/Fri class day with its
+    topics, a REVISION on Saturday for batches that meet then, a MasterClass for every batch every other
+    Saturday, one office day a week (batches take turns) and one college-wide announcement."""
+    first = today - timedelta(days=7 * SESSION_WEEKS)
+    last = today + timedelta(days=7 * SESSION_WEEKS)
+    span = [first + timedelta(days=i) for i in range((last - first).days + 1)]
+    college = batches[0].college
 
     def post(user, **kw):
         session_service.create_sessions(db, user, SessionCreate(**kw))
 
     for b in batches:
-        days = set(working_dates(db, b, week[0], week[-1]))
+        days = working_dates(db, b, first, last)
         trainer = trainer_user_for[b.id]
-        classes = [d for d in week if d.weekday() in (0, 2, 4) and d in days]
+        lessons = TOPICS[b.course_name]
+        classes = [d for d in span if d.weekday() in (0, 2, 4) and d in days]
         for n, d in enumerate(classes):
-            title, topics = TOPICS[b.course_name][n % 3]
+            title, topics = lessons[n % len(lessons)]
+            if n >= len(lessons):
+                title = f"Practice: {title}"
             post(trainer, batch_ids=[b.id], type=SessionType.CLASS, date=d, start_time=b.class_start_time,
-                 end_time="12:30", title=title, topics=topics)
-        for d in (d for d in week if d.weekday() == 5 and d in days):
+                 end_time=CLASS_END, title=title, topics=topics)
+        for d in (d for d in span if d.weekday() == 5 and d in days):
+            week = [c for c in classes if 0 < (d - c).days < 7]
             post(trainer, batch_ids=[b.id], type=SessionType.REVISION, date=d, start_time="10:00", end_time="12:00",
-                 title="Revision: this week's classes", topics=[t for t, _ in TOPICS[b.course_name]])
-    college = batches[0].college
-    saturday = next(d for d in week if d.weekday() == 5)
-    post(admin, all_batches=True, college=college, type=SessionType.MASTERCLASS, date=saturday,
-         start_time="14:00", end_time="16:30", title="MasterClass: Building with AI agents",
-         topics=["Agents vs. chatbots", "Tool use", "Live demo"],
-         details="Guest session for every batch in the main seminar hall. Bring your laptop.")
-    office = next(d for d in week if d.weekday() == 3)
-    post(admin, batch_ids=[batches[1].id], type=SessionType.OFFICE_DAY, date=office, start_time="09:30",
-         end_time="17:30", title="Office day at the Calibo campus",
-         details="Full day at the office: team stand-up, project walkthrough and lunch with the engineers.")
-    post(admin, all_batches=True, college=college, type=SessionType.CLASS, date=week[1], start_time="15:00",
-         end_time="15:45", title="Announcement: placement drive briefing",
+                 title="Revision: this week's classes",
+                 topics=[lessons[classes.index(c) % len(lessons)][0] for c in week] or ["Questions and practice"])
+
+    saturdays = [d for d in span if d.weekday() == 5]
+    masterclasses = [("Building with AI agents", ["Agents vs. chatbots", "Tool use", "Live demo"]),
+                     ("How teams ship software", ["Code review", "CI/CD", "On-call"]),
+                     ("Cracking the technical interview", ["Problem solving aloud", "System design basics"])]
+    for n, d in enumerate(saturdays[::2]):
+        title, topics = masterclasses[n % len(masterclasses)]
+        post(admin, all_batches=True, college=college, type=SessionType.MASTERCLASS, date=d,
+             start_time="14:00", end_time="16:30", title=f"MasterClass: {title}", topics=topics,
+             details="Guest session for every batch in the main seminar hall. Bring your laptop.")
+
+    for n, d in enumerate(d for d in span if d.weekday() == 3):  # Thursdays: one batch at the office
+        b = batches[n % len(batches)]
+        post(admin, batch_ids=[b.id], type=SessionType.OFFICE_DAY, date=d, start_time="09:30",
+             end_time="17:30", title="Office day at the Calibo campus",
+             details="Full day at the office: team stand-up, project walkthrough and lunch with the engineers.")
+
+    post(admin, all_batches=True, college=college, type=SessionType.CLASS, date=today + timedelta(days=1),
+         start_time="15:00", end_time="15:45", title="Announcement: placement drive briefing",
          details="Short briefing for every batch on next month's placement drive: eligibility, dates and what to prepare.")
 
 

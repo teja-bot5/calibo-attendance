@@ -29,7 +29,8 @@ class Settings(BaseSettings):
     # Timezone the academy runs in. "Today" is computed in this zone.
     academy_timezone: str = "Asia/Kolkata"
 
-    # Who may approve/reject leave. Server config only — there is no on-screen toggle.
+    # Who may approve/reject leave: only the DEFAULT. The admin's saved value (app_settings key
+    # leave_approvers, GET/PATCH /api/settings) wins once set.
     leave_approvers: Literal["trainer", "admin", "both"] = "both"
 
     # Shared secret for POST /api/cron/unmarked-check (sent as the X-Cron-Secret header).

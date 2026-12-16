@@ -1,12 +1,13 @@
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
 from app.core.deps import get_current_user
-from app.core.security import create_access_token, hash_password, verify_password
+from app.core import rate_limit
+from app.core.security import create_access_token, verify_password
 from app.db import get_db
 from app.models import User
 from app.schemas.common import (
@@ -23,8 +24,10 @@ from app.services import auth_service
 router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 
-@router.post("/login", response_model=TokenOut)
-def login(body: LoginIn, db: Session = Depends(get_db)):
+@router.post("/login", response_model=TokenOut, responses={429: {"description": "Too many attempts"}})
+def login(body: LoginIn, request: Request, db: Session = Depends(get_db)):
+    """About 10 attempts a minute per IP and email/username, then 429."""
+    rate_limit.check(request, "login", body.login)
     ident = body.login.strip().lower()
     user = db.scalar(select(User).where(or_(func.lower(User.email) == ident, func.lower(User.username) == ident)))
     # Same message for "no such user" and "wrong password" so emails can't be probed.
@@ -42,23 +45,22 @@ def me(user: User = Depends(get_current_user)):
     return user
 
 
-@router.post("/change-password", status_code=204)
+@router.post("/change-password", response_model=TokenOut)
 def change_password(body: ChangePasswordIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    if not verify_password(body.current_password, user.password_hash):
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Current password is wrong")
-    if body.current_password == body.new_password:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "New password must be different")
-    user.password_hash = hash_password(body.new_password)
-    user.must_change_password = False
-    db.commit()
+    """Every session opened before the change is signed out, this one included: the reply carries a
+    fresh access_token for the caller to use from now on."""
+    auth_service.change_password(db, user, body.current_password, body.new_password)
+    return TokenOut(access_token=create_access_token(user.id, user.role.value), user=UserOut.model_validate(user))
 
 
 SAME_REPLY = "If this email is registered, a reset link is on its way. It expires in {m} minutes."
 
 
-@router.post("/forgot-password")
-def forgot_password(body: ForgotPasswordIn, db: Session = Depends(get_db)):
-    """Emails a single-use reset link. Same reply whether or not the email is registered."""
+@router.post("/forgot-password", responses={429: {"description": "Too many attempts"}})
+def forgot_password(body: ForgotPasswordIn, request: Request, db: Session = Depends(get_db)):
+    """Emails a single-use reset link. Same reply whether or not the email is registered.
+    About 10 a minute per IP and email, then 429."""
+    rate_limit.check(request, "forgot-password", str(body.email))
     auth_service.request_reset_link(db, body.email)
     return {"message": SAME_REPLY.format(m=get_settings().reset_token_minutes)}
 
@@ -75,8 +77,10 @@ def reset_password(body: ResetPasswordIn, db: Session = Depends(get_db)):
     auth_service.reset_with_token(db, body.token, body.new_password)
 
 
-@router.post("/request-admin-reset")
-def request_admin_reset(body: AdminResetRequestIn, db: Session = Depends(get_db)):
-    """'No access to my email': the admin gets a request in Requests and issues a temporary password."""
+@router.post("/request-admin-reset", responses={429: {"description": "Too many attempts"}})
+def request_admin_reset(body: AdminResetRequestIn, request: Request, db: Session = Depends(get_db)):
+    """'No access to my email': the admin gets a request in Requests and issues a temporary password.
+    About 10 a minute per IP and email/username, then 429."""
+    rate_limit.check(request, "request-admin-reset", body.login)
     auth_service.request_admin_reset(db, body.login, body.note)
     return {"message": "If this account exists, the academy admin has been asked to reset the password."}

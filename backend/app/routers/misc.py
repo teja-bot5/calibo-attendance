@@ -1,14 +1,13 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Body, Depends, HTTPException
 from pydantic import BaseModel
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
-from app.core.config import get_settings
 from app.core.deps import get_current_user, require_roles
 from app.db import get_db
-from app.models import AppSetting, Notification, Role, User
+from app.models import Notification, Role, User
 from app.schemas.common import ORM
-from app.services.settings_service import DEFAULTS, get_raw, validate
+from app.services.settings_service import get_raw, save
 
 router = APIRouter(prefix="/api", tags=["notifications & settings"])
 
@@ -53,37 +52,36 @@ def read_all(user: User = Depends(get_current_user), db: Session = Depends(get_d
     db.commit()
 
 
-def _settings_out(db: Session) -> dict[str, str]:
-    """The editable rules plus `leave_approvers`, read-only: it is server config (LEAVE_APPROVERS),
-    shown on the Rules screen but never written through PUT /settings."""
-    return get_raw(db) | {"leave_approvers": get_settings().leave_approvers}
-
-
 @router.get("/settings")
 def read_settings(_: User = Depends(get_current_user), db: Session = Depends(get_db)):
-    """Everyone can read the rules (the UI shows e.g. 'you can edit until 7 Dec'); only admin can change."""
-    return _settings_out(db)
+    """Everyone can read the rules (the UI shows e.g. 'you can edit until 7 Dec'); only admin can change.
+    Includes leave_approvers (trainer | admin | both); LEAVE_APPROVERS is only its default."""
+    return get_raw(db)
 
 
 class SettingsIn(BaseModel):
     values: dict[str, str]
 
 
-@router.put("/settings")
-def write_settings(body: SettingsIn, admin: User = Depends(require_roles(Role.ADMIN)), db: Session = Depends(get_db)):
-    unknown = set(body.values) - set(DEFAULTS)
-    if unknown:
-        raise HTTPException(422, f"Unknown settings: {', '.join(sorted(unknown))}")
+def _save(db: Session, admin: User, values: dict) -> dict[str, str]:
     try:
-        validate(body.values)
+        return save(db, admin.id, {k: str(v) for k, v in values.items()})
     except ValueError as e:
         raise HTTPException(422, str(e))
-    for key, value in body.values.items():
-        value = str(int(value))
-        row = db.get(AppSetting, key)
-        if row is None:
-            db.add(AppSetting(key=key, value=value, updated_by=admin.id))
-        else:
-            row.value, row.updated_by = value, admin.id
-    db.commit()
-    return _settings_out(db)
+
+
+@router.put("/settings")
+def write_settings(body: SettingsIn, admin: User = Depends(require_roles(Role.ADMIN)), db: Session = Depends(get_db)):
+    """Body: {"values": {"late_grace_minutes": "10", ...}}. Only the keys sent change."""
+    return _save(db, admin, body.values)
+
+
+@router.patch("/settings")
+def patch_settings(body: dict = Body(examples=[{"leave_approvers": "admin", "late_grace_minutes": 10}]),
+                   admin: User = Depends(require_roles(Role.ADMIN)), db: Session = Depends(get_db)):
+    """Body: the keys to change, e.g. {"leave_approvers": "admin"} (the PUT shape {"values": {...}} works too).
+    Returns every rule."""
+    values = body["values"] if set(body) == {"values"} and isinstance(body["values"], dict) else body
+    if any(not isinstance(v, (str, int)) or isinstance(v, bool) for v in values.values()):
+        raise HTTPException(422, "Each setting must be a string or a whole number")
+    return _save(db, admin, values)

@@ -17,6 +17,16 @@ def seeded():
     seed.main(reset=True)
 
 
+@pytest.fixture(autouse=True)
+def _fresh_rate_limits():
+    """Every test logs in a few times; start each one with empty sign-in rate-limit counters."""
+    from app.core import rate_limit
+
+    rate_limit.reset()
+    yield
+    rate_limit.reset()
+
+
 @pytest.fixture
 def client():
     return TestClient(app)
@@ -69,3 +79,17 @@ def apply_leave(client, headers, days_ahead, length=1, leave_type="FULL_DAY", re
         assert r.status_code == 422 and "non-working" in r.text, r.text
         start += timedelta(days=1)
     raise AssertionError("no class day found to apply leave")
+
+
+@pytest.fixture
+def approvers(client, as_admin):
+    """set_mode("trainer" | "admin" | "both") stores the leave_approvers setting (PATCH /api/settings).
+    The value from before the test is put back afterwards."""
+    before = client.get("/api/settings", headers=as_admin).json()["leave_approvers"]
+
+    def set_mode(mode):
+        r = client.patch("/api/settings", json={"leave_approvers": mode}, headers=as_admin)
+        assert r.status_code == 200 and r.json()["leave_approvers"] == mode, r.text
+
+    yield set_mode
+    client.patch("/api/settings", json={"leave_approvers": before}, headers=as_admin)

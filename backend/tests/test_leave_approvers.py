@@ -1,15 +1,6 @@
-"""LEAVE_APPROVERS (server config) decides who may approve/reject; revoke is admin-only and REVOKED."""
-import pytest
-
-from app.core.config import get_settings
+"""The leave_approvers setting decides who may approve/reject; revoke is admin-only and REVOKED.
+`approvers` (conftest) stores the setting through PATCH /api/settings."""
 from tests.conftest import apply_leave
-
-
-@pytest.fixture
-def approvers(monkeypatch):
-    def set_mode(mode):
-        monkeypatch.setattr(get_settings(), "leave_approvers", mode)
-    return set_mode
 
 
 def test_admin_only_mode_blocks_trainer(client, approvers, as_priya, as_ravi, as_admin):
@@ -53,7 +44,7 @@ def test_revoke_sets_revoked_and_is_admin_only(client, approvers, as_priya, as_r
 
 
 def test_trainer_mode_falls_back_to_admin_when_batch_has_no_trainer(client, approvers, as_admin):
-    """LEAVE_APPROVERS=trainer, but the batch has no active trainer: an admin may decide."""
+    """leave_approvers=trainer, but the batch has no active trainer: an admin may decide."""
     from tests.test_admin_management import make_batch
 
     approvers("trainer")

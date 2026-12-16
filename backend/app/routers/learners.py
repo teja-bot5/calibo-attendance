@@ -14,7 +14,7 @@ from app.schemas.admin import (
     LearnerCreated,
     LearnerDetail,
     LearnerOut,
-    PersonUpdate,
+    LearnerUpdate,
     TransferIn,
 )
 from app.services import people_service as svc
@@ -66,9 +66,13 @@ def get_learner(learner_id: int, user: User = Depends(get_current_user), db: Ses
 
 
 @router.patch("/{learner_id}", response_model=LearnerDetail)
-def update_learner(learner_id: int, body: PersonUpdate, _: User = Depends(admin_only), db: Session = Depends(get_db)):
+def update_learner(learner_id: int, body: LearnerUpdate, admin: User = Depends(admin_only),
+                   db: Session = Depends(get_db)):
+    """Profile fields, plus joining_date (moves the start of the current batch too; audit-logged)."""
     lr = svc.get_learner(db, learner_id)
-    svc.update_user(db, lr.user, body)
+    if body.joining_date is not None:
+        svc.set_joining_date(db, admin, lr, body.joining_date)
+    svc.update_user(db, lr.user, body, exclude=frozenset({"joining_date"}))
     return svc.learner_detail(db, lr)
 
 

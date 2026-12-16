@@ -2,6 +2,7 @@
 
 CSV gets the first sheet only (CSV has no sheets). Excel gets every sheet, a bold frozen header
 and sensible column widths. No percentage thresholds or target lines anywhere.
+Text that a spreadsheet would run as a formula (= + - @ ...) is written with a leading '.
 """
 import csv
 import io
@@ -17,21 +18,33 @@ Sheet = tuple[str, list[str], list[list]]
 XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
+# A text cell starting with one of these is run as a formula by Excel / Sheets / LibreOffice
+# (e.g. a learner named "=HYPERLINK(...)"). Tab and CR are included as OWASP advises.
+FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _safe(v):
+    """Text that would be read as a formula gets a leading ' so it shows as plain text."""
+    if isinstance(v, str) and v.startswith(FORMULA_START):
+        return "'" + v
+    return v
+
+
 def _cell(v):
     if v is None:
         return ""
     if isinstance(v, (date, datetime)):
         return v.isoformat()
     if hasattr(v, "value"):  # enums
-        return v.value
-    return v
+        v = v.value
+    return _safe(v)
 
 
 def to_csv(sheet: Sheet) -> bytes:
     _, header, rows = sheet
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(header)
+    w.writerow([_safe(h) for h in header])
     for row in rows:
         w.writerow([_cell(v) for v in row])
     return ("\ufeff" + buf.getvalue()).encode("utf-8")  # BOM so Excel opens UTF-8 names correctly
@@ -42,7 +55,7 @@ def to_xlsx(sheets: list[Sheet]) -> bytes:
     wb.remove(wb.active)
     for title, header, rows in sheets:
         ws = wb.create_sheet(title[:31])
-        ws.append(header)
+        ws.append([_safe(h) for h in header])
         for c in ws[1]:
             c.font = Font(bold=True)
         ws.freeze_panes = "A2"
