@@ -114,7 +114,8 @@ def check_dates(
         raise Invalid("Those dates are all holidays or non-working days, so no leave is needed")
     clash = _overlapping(db, learner.id, from_date, to_date, [LeaveStatus.PENDING, LeaveStatus.APPROVED])
     if clash:
-        raise Conflict(f"You already have a {clash.status.value.lower()} leave for {_span(clash)}")
+        word = clash.status.value.lower()  # "pending" / "approved"
+        raise Conflict(f"You already have {'an' if word[0] in 'aeiou' else 'a'} {word} leave for {_span(clash)}")
     return batch, days
 
 
