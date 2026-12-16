@@ -42,7 +42,9 @@ export function useRollCall(batchId, date, batchActive = true) {
   }, [batchId, load]);
 
   const roster = state.data;
-  const submitted = Boolean(roster?.already_submitted);
+  // Submitted = every learner to mark has a saved mark. The server's already_submitted is true for any
+  // row, and approving a leave writes an On leave row, which must not hide the Submit button.
+  const submitted = Boolean(roster) && roster.rows.filter((r) => !r.approved_leave_id).every((r) => r.status);
   // Trainers can change a day until its edit deadline (settings: trainer edit window), and only in an
   // active batch: a completed or inactive batch is read-only.
   const canEdit = Boolean(roster) && batchActive && todayIso() <= roster.trainer_edit_deadline;
