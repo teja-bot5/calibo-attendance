@@ -106,6 +106,8 @@ function AuditCard({ a }) {
             </Box>{" "}
             → {WORD[a.new_status] || "Cleared"}
           </>
+        ) : a.source === "JOINING_DATE" ? (
+          "Joining date changed"
         ) : (
           `Marked ${(WORD[a.new_status] || "").toLowerCase()}`
         )}
@@ -394,6 +396,8 @@ function AuditLog({ batch, q }) {
                   </Box>{" "}
                   → {WORD[a.new_status] || "Cleared"}
                 </>
+              ) : a.source === "JOINING_DATE" ? (
+                "Joining date changed"
               ) : (
                 `Marked ${(WORD[a.new_status] || "").toLowerCase()}`
               )}
