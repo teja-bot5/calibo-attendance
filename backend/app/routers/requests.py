@@ -11,7 +11,7 @@ from sqlalchemy.orm import Session
 
 from app.core.deps import ensure_batch_access, require_roles
 from app.db import get_db
-from app.models import RequestStatus, Role, User
+from app.models import RequestStatus, RequestType, Role, User
 from app.services import request_service as svc
 
 router = APIRouter(prefix="/api/requests", tags=["requests"])
@@ -28,10 +28,10 @@ class ResolveIn(BaseModel):
 
 
 @router.get("")
-def list_requests(status: RequestStatus | None = None,
+def list_requests(status: RequestStatus | None = None, type: RequestType | None = None,
                   user: User = Depends(require_roles(Role.ADMIN, Role.TRAINER)), db: Session = Depends(get_db)):
-    """Admin: every request, pending first. Trainer: only the requests they sent."""
-    return svc.list_requests(db, status, requested_by=user.id if user.role == Role.TRAINER else None)
+    """Admin: every request, pending first. Trainer: only the requests they sent. ?type= narrows to one kind."""
+    return svc.list_requests(db, status, requested_by=user.id if user.role == Role.TRAINER else None, type=type)
 
 
 @router.post("/old-day-mark", status_code=201)

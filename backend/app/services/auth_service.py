@@ -5,6 +5,7 @@ Email link rules:
   * the token is random, only its SHA-256 is stored, it works once and expires
     after RESET_TOKEN_MINUTES
   * using it invalidates every other open link for that user
+Any password change or reset also signs out every session opened before it (users.password_changed_at).
 """
 import hashlib
 import logging
@@ -15,10 +16,10 @@ from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app.core.config import get_settings
-from app.core.security import hash_password
+from app.core.security import hash_password, verify_password
 from app.models import AdminRequest, PasswordResetToken, RequestStatus, RequestType, Role, User
 from app.services import mailer
-from app.services.errors import Forbidden, Invalid, NotFound
+from app.services.errors import BadRequest, Forbidden, Invalid, NotFound
 from app.services.notify import notify
 from app.services.people_service import temp_password
 
@@ -74,8 +75,7 @@ def reset_with_token(db: Session, token: str, new_password: str) -> User:
     user = db.get(User, row.user_id)
     if user is None or not user.is_active:
         raise Forbidden("This account is deactivated. Contact the academy admin.")
-    user.password_hash = hash_password(new_password)
-    user.must_change_password = False
+    set_password(user, new_password)
     db.execute(update(PasswordResetToken)
                .where(PasswordResetToken.user_id == user.id, PasswordResetToken.used_at.is_(None))
                .values(used_at=_now()))
@@ -89,10 +89,27 @@ def admin_reset_password(db: Session, user_id: int) -> tuple[User, str]:
     if user is None:
         raise NotFound("User not found")
     password = temp_password()
-    user.password_hash = hash_password(password, temporary=True)
-    user.must_change_password = True
+    set_password(user, password, temporary=True)
     db.commit()
     return user, password
+
+
+def set_password(user: User, raw: str, *, temporary: bool = False) -> None:
+    """Every password change or reset goes through here. Stamping password_changed_at signs out every
+    session that was open before it (core/deps.py refuses tokens issued earlier). Caller commits."""
+    user.password_hash = hash_password(raw, temporary=temporary)
+    user.must_change_password = temporary
+    user.password_changed_at = _now()
+
+
+def change_password(db: Session, user: User, current: str, new: str) -> None:
+    """The signed-in user changes their own password. Raises Invalid (400) on a wrong/same password."""
+    if not verify_password(current, user.password_hash):
+        raise BadRequest("Current password is wrong")
+    if current == new:
+        raise BadRequest("New password must be different")
+    set_password(user, new)
+    db.commit()
 
 
 def request_admin_reset(db: Session, identifier: str, note: str | None) -> None:
@@ -110,5 +127,6 @@ def request_admin_reset(db: Session, identifier: str, note: str | None) -> None:
                         note=(note or "").strip()[:500] or None))
     for admin_id in db.scalars(select(User.id).where(User.role == Role.ADMIN, User.is_active.is_(True))):
         notify(db, admin_id, f"Password reset asked by {user.full_name}",
-               "Issue a temporary password from Requests.", "/admin/requests", kind="PASSWORD_RESET_REQUESTED")
+               "Issue a temporary password from Requests.", "/admin/requests?type=PASSWORD_RESET",
+               kind="PASSWORD_RESET_REQUESTED")
     db.commit()

@@ -1,4 +1,5 @@
 """Request/response shapes for admin management: batches, schedules, holidays, trainers, learners."""
+import re
 from datetime import date
 
 from pydantic import BaseModel, EmailStr, Field, field_validator
@@ -8,7 +9,18 @@ from app.models.batches import DEFAULT_COLLEGE
 from app.schemas.common import ORM
 
 TIME_PATTERN = r"^([01]\d|2[0-3]):[0-5]\d$"
+_TIME_IN = re.compile(r"^([01]?\d|2[0-3]):([0-5]\d)(:[0-5]\d(\.\d+)?)?$")
 MOBILE_PATTERN = r"^\+?\d{10,15}$"
+
+
+def hhmm(v: str | None) -> str | None:
+    """Class start time as "HH:MM". Also takes "9:30" and "09:30:00" (what a browser time input may send)."""
+    if v is None:
+        return None
+    m = _TIME_IN.match(str(v).strip())
+    if not m:
+        raise ValueError("Time must look like 09:30 (24-hour HH:MM)")
+    return f"{int(m.group(1)):02d}:{m.group(2)}"
 
 
 def _weekdays(v: list[int]) -> list[int]:
@@ -24,11 +36,12 @@ class BatchCreate(BaseModel):
     college: str = Field(default=DEFAULT_COLLEGE, min_length=2, max_length=160)
     start_date: date
     end_date: date
-    class_start_time: str = Field(default="09:30", pattern=TIME_PATTERN)
+    class_start_time: str = Field(default="09:30", description='"HH:MM", 24-hour, IST', examples=["09:30"])
     weekdays: list[int] = Field(default=[0, 1, 2, 3, 4, 5], description="Mon=0 ... Sun=6")
     trainer_ids: list[int] = Field(default_factory=list, description="First one is the primary trainer")
 
     _wd = field_validator("weekdays")(_weekdays)
+    _t = field_validator("class_start_time")(hhmm)
 
 
 class BatchUpdate(BaseModel):
@@ -37,7 +50,9 @@ class BatchUpdate(BaseModel):
     college: str | None = Field(default=None, min_length=2, max_length=160)
     start_date: date | None = None
     end_date: date | None = None
-    class_start_time: str | None = Field(default=None, pattern=TIME_PATTERN)
+    class_start_time: str | None = Field(default=None, description='"HH:MM", 24-hour, IST', examples=["09:30"])
+
+    _t = field_validator("class_start_time")(hhmm)
 
 
 class BatchStatusIn(BaseModel):
@@ -130,8 +145,19 @@ class PersonCreate(BaseModel):
 class PersonUpdate(BaseModel):
     full_name: str | None = Field(default=None, min_length=2, max_length=120)
     email: EmailStr | None = None
-    mobile: str | None = Field(default=None, pattern=MOBILE_PATTERN)
+    mobile: str | None = Field(default=None, pattern=MOBILE_PATTERN,
+                               description='Send null (or "") to remove the number')
     username: str | None = Field(default=None, min_length=3, max_length=60, pattern=r"^[a-zA-Z0-9._-]+$")
+
+    @field_validator("mobile", mode="before")
+    @classmethod
+    def _blank_mobile_is_none(cls, v):
+        return None if isinstance(v, str) and not v.strip() else v
+
+
+class LearnerUpdate(PersonUpdate):
+    joining_date: date | None = Field(default=None, description="YYYY-MM-DD. Also moves the start of the "
+                                      "learner's current batch. Not in the future, not after the batch ends.")
 
 
 class LearnerCreate(PersonCreate):
