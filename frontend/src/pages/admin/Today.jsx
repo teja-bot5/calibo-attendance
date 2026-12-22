@@ -96,8 +96,8 @@ export default function AdminToday() {
   const days = d.month_days || [];
   // Today across every active batch (counts only; the % stays the API's).
   const todayCounts = d.today.reduce(
-    (acc, b) => (b.counts ? { present: acc.present + b.counts.present + b.counts.late, absent: acc.absent + b.counts.absent, leave: acc.leave + (b.counts.on_leave || 0) } : acc),
-    { present: 0, absent: 0, leave: 0 },
+    (acc, b) => (b.counts ? { present: acc.present + b.counts.present, late: acc.late + (b.counts.late || 0), absent: acc.absent + b.counts.absent, leave: acc.leave + (b.counts.on_leave || 0) } : acc),
+    { present: 0, late: 0, absent: 0, leave: 0 },
   );
 
   const nudge = async (batches) => {
@@ -157,7 +157,7 @@ export default function AdminToday() {
         <PastelCard
           fill="butter"
           value={unmarked.length}
-          word={phone ? "to mark" : "not marked"}
+          word="to mark"
           sub={<Clamp>{unmarked.length ? unmarked.map((b) => b.name).join(", ") : "Every class today is marked"}</Clamp>}
           mark={unmarked.length ? "waiting" : "present"}
           note={unmarked.length ? (early ? "before 11:00" : "past 11:00") : "all done"}
@@ -167,8 +167,8 @@ export default function AdminToday() {
         <PastelCard
           fill="lavender"
           value={ny.pending_leaves}
-          word={phone ? (ny.pending_leaves === 1 ? "leave" : "leaves") : `${ny.pending_leaves === 1 ? "leave" : "leaves"} waiting`}
-          sub={oldest ? `oldest from ${nice(oldest)}` : "Nothing to decide"}
+          word={ny.pending_leaves === 1 ? "leave" : "leaves"}
+          sub={oldest ? `waiting · oldest from ${nice(oldest, { day: "numeric", month: "short" })}` : "Nothing to decide"}
           mark="leave"
           note={waiting.length ? plural(new Set(waiting.map((l) => l.batch_id)).size, "batch", "batches") : ""}
           to="/admin/leaves"
@@ -206,7 +206,7 @@ export default function AdminToday() {
     />
   ) : null;
 
-  const totalsLine = `Today: ${todayCounts.present} present · ${todayCounts.absent} absent · ${todayCounts.leave} on approved leave · ${plural(ny.pending_leaves, "leave")} waiting`;
+  const totalsLine = `Today: ${todayCounts.present} present · ${todayCounts.late} late · ${todayCounts.absent} absent · ${todayCounts.leave} on approved leave · ${plural(ny.pending_leaves, "leave")} waiting`;
 
   if (phone) {
     return (

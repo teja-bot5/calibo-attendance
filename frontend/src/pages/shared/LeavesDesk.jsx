@@ -18,7 +18,7 @@ import { useApi } from "../../lib/useApi";
 import { dayIst, nice, todayIso } from "../../lib/dates";
 import LeaveRequest, { LEAVE_WORD, leaveDates, leaveLength, useDecide } from "./LeaveRequest";
 
-const VIEWS = { waiting: ["PENDING"], approved: ["APPROVED"], declined: ["REJECTED", "CANCELLED", "REVOKED"], all: ["PENDING", "APPROVED", "REJECTED", "CANCELLED", "REVOKED"] };
+const VIEWS = { waiting: ["PENDING"], approved: ["APPROVED"], declined: ["REJECTED"], closed: ["CANCELLED", "REVOKED"], all: ["PENDING", "APPROVED", "REJECTED", "CANCELLED", "REVOKED"] };
 const sent = (l) => {
   const d = dayIst(l.submitted_at);
   return d === todayIso() ? "sent today" : `sent ${nice(d, { day: "numeric", month: "short" })}`;
@@ -132,6 +132,7 @@ export default function LeavesDesk({ role }) {
         { value: "waiting", label: `Waiting${waiting.data ? ` · ${waitingN}` : ""}` },
         { value: "approved", label: "Approved" },
         { value: "declined", label: "Rejected" },
+        { value: "closed", label: "Cancelled" },
         { value: "all", label: "All" },
       ]}
     />

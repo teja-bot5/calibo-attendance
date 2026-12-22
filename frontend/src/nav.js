@@ -31,15 +31,17 @@ export const NAV = {
     { path: "profile", label: "Profile", icon: UserRound, rail: true, tab: true, group: "Account" },
     { path: "notifications", label: "Notifications", parent: null },
   ],
+  // Trainer phone tabs: Overview, Roll call, Approvals, More (Sessions, Reports, My batches, Profile).
   trainer: [
-    { path: "", label: "Overview", icon: LayoutGrid, rail: true, tab: true },
-    { path: "roll-call", label: "Roll call", icon: Calendar, rail: true, tab: true, group: "Daily work" },
+    { path: "", label: "Overview", icon: LayoutGrid, rail: true, tab: 1 },
+    { path: "roll-call", label: "Roll call", icon: Calendar, rail: true, tab: 2, group: "Daily work" },
     { path: "sessions", label: "Sessions", icon: CalendarClock, rail: true },
-    { path: "leaves", label: "Approvals", icon: Check, rail: true, tab: true },
+    { path: "batches", label: "My batches", icon: Users, rail: true },
+    { path: "leaves", label: "Approvals", icon: Check, rail: true, tab: 3 },
     { path: "reports", label: "Reports", icon: BarChart3, rail: true },
-    { path: "profile", label: "Profile", icon: UserRound, rail: true, tab: true, group: "Account" },
+    { path: "profile", label: "Profile", icon: UserRound, rail: true, group: "Account" },
+    { path: "more", label: "More", icon: Menu, tab: 4, more: true },
     { path: "history", label: "History", parent: "roll-call" },
-    { path: "batches", label: "My batches", parent: "" },
     { path: "requests", label: "Requests to admin", parent: "profile" },
     { path: "notifications", label: "Notifications", parent: null },
   ],
@@ -75,7 +77,8 @@ const firstSegment = (role, pathname) => pathname.replace(new RegExp(`^/${role}/
 
 /** The nav item a pathname belongs to (child screens resolve to their parent). */
 export function activeItem(role, pathname) {
-  const seg = firstSegment(role, pathname);
+  // /account/password belongs to the person's profile.
+  const seg = pathname.startsWith("/account") ? "profile" : firstSegment(role, pathname);
   const item = NAV[role].find((i) => i.path === seg);
   if (!item) return null;
   return item.parent !== undefined ? NAV[role].find((i) => i.path === item.parent) : item;

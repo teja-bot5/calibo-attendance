@@ -93,7 +93,7 @@ export const frame = {
   edgeHybrid: 32,
 };
 // Space to leave under phone content so nothing ends behind the tab bar.
-frame.clearTabs = `calc(${frame.tabBar + frame.tabBottom + 24}px + env(safe-area-inset-bottom))`;
+frame.clearTabs = `calc(${frame.tabBar + frame.tabBottom + 40}px + env(safe-area-inset-bottom))`;
 
 export const motion = { ease: "cubic-bezier(0.23,1,0.32,1)", easeArray: [0.23, 1, 0.32, 1], press: 120, fast: 160, sheet: 240 };
 

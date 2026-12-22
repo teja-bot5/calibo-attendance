@@ -138,11 +138,12 @@ function headlineFor(d) {
 function DayCard({ d, batch, compact }) {
   if (!d) return null;
   const date = nice(d.date, { weekday: "short", day: "numeric", month: "short" });
-  const current = batch && d.batch_id === batch.id;
+  // The day belongs to the learner's current batch (match by id, or by name when the day has no id).
+  const current = Boolean(batch) && (d.batch_id != null ? d.batch_id === batch.id : !d.batch_name || d.batch_name === batch.name);
   const rows = d.is_class_day
     ? [
-        ["Class", current ? batch.course_name || batch.name : d.batch_name],
-        ["Batch", d.batch_name],
+        current && ["Class", batch.course_name || batch.name],
+        ["Batch", d.batch_name || batch?.name],
         current && ["Time", clockLabel(batch.class_start_time)],
         current && batch.trainers?.length && ["Trainer", batch.trainers.map(shortName).join(", ")],
         d.is_extra_class && ["Note", "Extra class day"],

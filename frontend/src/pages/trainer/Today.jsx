@@ -18,7 +18,7 @@ import { clockLabel, monthLabel, nice } from "../../lib/dates";
 import Typography from "@mui/material/Typography";
 import { RANGES, useMonthlyPoints } from "../../lib/useRangeChart";
 import LeaveRequest, { leaveDates, leaveLength, useDecide } from "../shared/LeaveRequest";
-import { pct } from "../../lib/labels";
+import { pct, shortBatchName } from "../../lib/labels";
 
 const startedBy = (b) => {
   const [h, m] = (b.class_start_time || "00:00").split(":").map(Number);
@@ -72,8 +72,8 @@ export default function TrainerToday() {
   const pctOf = Object.fromEntries(d.month.map((x) => [x.batch_id, x.summary]));
   const learners = d.today.reduce((n, b) => n + (b.counts?.expected || 0), 0);
   const todayCounts = d.today.reduce(
-    (acc, b) => (b.counts ? { present: acc.present + b.counts.present + b.counts.late, absent: acc.absent + b.counts.absent, leave: acc.leave + (b.counts.on_leave || 0) } : acc),
-    { present: 0, absent: 0, leave: 0 },
+    (acc, b) => (b.counts ? { present: acc.present + b.counts.present, late: acc.late + (b.counts.late || 0), absent: acc.absent + b.counts.absent, leave: acc.leave + (b.counts.on_leave || 0) } : acc),
+    { present: 0, late: 0, absent: 0, leave: 0 },
   );
   const points =
     shownRange === "1M"
@@ -115,7 +115,7 @@ export default function TrainerToday() {
       )}
       {d.today.length > 0 && (
         <Typography variant="caption" component="p" sx={{ mt: 2.5 }}>
-          Today: {todayCounts.present} present · {todayCounts.absent} absent · {todayCounts.leave} on leave · {d.pending_leaves} {d.pending_leaves === 1 ? "leave" : "leaves"} waiting
+          Today: {todayCounts.present} present · {todayCounts.late} late · {todayCounts.absent} absent · {todayCounts.leave} on leave · {d.pending_leaves} {d.pending_leaves === 1 ? "leave" : "leaves"} waiting
         </Typography>
       )}
     </Box>
@@ -123,7 +123,7 @@ export default function TrainerToday() {
 
   const dark = next ? (
     <DarkActionCard
-      headline={["Roll call for", next.code || next.name, startedBy(next) ? "is due now" : `\nstarts at ${clockLabel(next.class_start_time)}`]}
+      headline={["Roll call for", shortBatchName(next.name) || next.code, startedBy(next) ? "is due now" : `\nstarts at ${clockLabel(next.class_start_time)}`]}
       body={`${next.counts.expected} learners · everyone starts Present`}
       action={{ label: "Take roll call", to: `/trainer/roll-call/${next.batch_id}` }}
       minHeight={{ xs: 196, lg: 290 }}

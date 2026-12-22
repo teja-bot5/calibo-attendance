@@ -35,8 +35,12 @@ const WORD = {
 };
 const short = (d) => nice(d, { weekday: "short", day: "numeric", month: "short" });
 const days = (l) => Math.round((parseIso(l.to_date) - parseIso(l.from_date)) / 86400000) + 1;
-const length = (l) => (l.leave_type === "HALF_DAY" ? "½ day" : `${days(l)} ${days(l) === 1 ? "day" : "days"}`);
-const when = (l) => dayRange(l.from_date, l.to_date);
+const length = (l) => {
+  if (l.leave_type === "HALF_DAY") return "½ day";
+  const n = l.class_day_count ?? days(l);
+  return `${n} ${l.class_day_count != null ? "class day" : "day"}${n === 1 ? "" : "s"}`;
+};
+const when = (l) => (l.from_date === l.to_date ? short(l.from_date) : `${short(l.from_date)} – ${short(l.to_date)}`);
 /** The request with the latest start date. */
 const latest = (ls) => ls.reduce((a, b) => (b.from_date > a.from_date ? b : a));
 const halfWord = (l) => (l.half === "FIRST_HALF" ? "first half" : l.half === "SECOND_HALF" ? "second half" : "½ day");

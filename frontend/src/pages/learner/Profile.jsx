@@ -66,7 +66,7 @@ export default function Profile() {
 
 
   const links = [
-    { icon: Leaf, label: "Leave history", count: leaves.data ? leaves.data.length : undefined, to: "/learner/leaves" },
+    { icon: Leaf, label: "Leave history", count: leaves.data ? leaves.data.filter((l) => l.status !== "CANCELLED").length : undefined, to: "/learner/leaves" },
     !wide && { icon: IdCard, label: "Your details", onClick: () => setDetails(true) },
     { icon: KeyRound, label: "Change password", to: "/account/password" },
   ].filter(Boolean);
@@ -94,11 +94,10 @@ export default function Profile() {
               name={p.full_name}
               handle={[user.username && `@${user.username}`, d.batch?.name].filter(Boolean).join(" · ")}
               role="Learner"
-              bellTo="/learner/notifications"
               stats={[
                 { icon: Calendar, value: pct(s?.percentage ?? null), label: "This term" },
                 { icon: Leaf, value: s?.on_leave ?? 0, label: "Leave days · term" },
-                { icon: BarChart3, value: s?.countable_days ?? 0, label: "Class days · term" },
+                { icon: BarChart3, value: (s?.present ?? 0) + (s?.late ?? 0), label: "Days attended · term" },
               ]}
             />
             <ProfileLinks items={links} />

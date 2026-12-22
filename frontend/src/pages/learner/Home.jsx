@@ -256,15 +256,14 @@ export default function LearnerHome() {
         onRange={setRange}
       />
       {/* BRD 5.2: who I am and the whole term in one compact caption (the hero above is this month). */}
-      <Typography variant="caption" component="p" sx={{ mt: 2.5 }}>
-        {[d.learner_code, batch.course_name].filter(Boolean).join(" · ")}
+      <Box sx={{ mt: 2.5, display: "flex", flexWrap: "wrap", columnGap: 3, rowGap: 0.5, fontSize: 13, lineHeight: 1.6, color: "muted" }}>
+        <Box component="span" sx={{ color: "ink", fontWeight: 600 }}>{[d.learner_code, batch.course_name].filter(Boolean).join(" · ")}</Box>
         {term && (
-          <>
-            <br />
-            This term: {pct(term.percentage)} · {term.working_days} class days · {term.present + term.late} present · {term.absent} absent · {term.on_leave} on approved leave · {d.pending_leaves} {d.pending_leaves === 1 ? "leave" : "leaves"} waiting
-          </>
+          <Box component="span">
+            This term {pct(term.percentage)} · {term.working_days} class days · {term.present} present · {term.late} late · {term.absent} absent · {term.on_leave} on leave · {d.pending_leaves} waiting
+          </Box>
         )}
-      </Typography>
+      </Box>
     </Box>
   );
 

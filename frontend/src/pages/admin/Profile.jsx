@@ -87,7 +87,6 @@ export default function AdminProfile() {
               name={/\badmin$/i.test(user.full_name.trim()) ? shortName(user.full_name) : user.full_name}
               handle={[user.username && `@${user.username}`, "Admin"].filter(Boolean).join(" · ")}
               role="Admin"
-              bellTo="/admin/notifications"
               stats={[
                 { icon: Layers, value: d.people.active_batches, label: d.people.active_batches === 1 ? "Batch" : "Batches" },
                 { icon: Users, value: d.people.active_learners, label: "Learners" },

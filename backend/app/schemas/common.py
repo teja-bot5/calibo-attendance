@@ -177,6 +177,7 @@ class LeaveOut(ORM):
     learner_name: str | None = None
     batch_name: str | None = None
     decided_by_name: str | None = None
+    class_day_count: int | None = None
 
 
 class BatchMini(ORM):
