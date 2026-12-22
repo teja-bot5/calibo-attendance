@@ -88,7 +88,6 @@ export default function TrainerProfile() {
               name={user.full_name}
               handle={[user.username && `@${user.username}`, "Trainer"].filter(Boolean).join(" · ")}
               role="Trainer"
-              bellTo="/trainer/notifications"
               stats={[
                 { icon: LayoutGrid, value: active.length, label: active.length === 1 ? "Batch" : "Batches" },
                 { icon: UserRound, value: active.reduce((n, b) => n + b.learner_count, 0), label: "Learners" },

@@ -23,8 +23,15 @@ export const LEAVE_WORD = {
 const ACTION_WORD = { SUBMITTED: "Applied", APPROVED: "Approved", REJECTED: "Rejected", CANCELLED: "Cancelled", REVOKED: "Revoked" };
 const short = (d) => nice(d, { weekday: "short", day: "numeric", month: "short" });
 const days = (l) => Math.round((parseIso(l.to_date) - parseIso(l.from_date)) / 86400000) + 1;
-export const leaveLength = (l) => (l.leave_type === "HALF_DAY" ? "½ day" : `${days(l)} ${days(l) === 1 ? "day" : "days"}`);
-export const leaveDates = (l) => (l.from_date === l.to_date ? short(l.from_date) : `${nice(l.from_date, { day: "numeric", month: "short" })} – ${short(l.to_date)}`);
+// Length in class days of the learner's batch (the API counts them); calendar days only if it doesn't say.
+export const leaveLength = (l) => {
+  if (l.leave_type === "HALF_DAY") return "½ day";
+  const n = l.class_day_count ?? days(l);
+  const unit = l.class_day_count != null ? "class day" : "day";
+  return `${n} ${unit}${n === 1 ? "" : "s"}`;
+};
+// One format everywhere: "Fri 18 Dec – Sun 20 Dec".
+export const leaveDates = (l) => (l.from_date === l.to_date ? short(l.from_date) : `${short(l.from_date)} – ${short(l.to_date)}`);
 const halfWord = (l) => (l.half === "FIRST_HALF" ? "Half day · first half" : l.half === "SECOND_HALF" ? "Half day · second half" : "Half day");
 
 /** Approve straight from a list (no note). Returns decide(leave, approve). */
