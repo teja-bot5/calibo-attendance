@@ -4,7 +4,9 @@
 
 A web app (installable on phones) that replaces paper registers and leave messages at Calibo AI Academy. Admins run the academy, trainers take roll call, and learners see their attendance and ask for leave.
 
-**Live:** _add the Vercel link here_ · **API docs:** _add the Render link here_ `/docs`
+**Live:** https://calibo-attendance.vercel.app · **API docs (Swagger):** https://calibo-attendance-api.onrender.com/docs
+
+> The free API sleeps when idle, so the first visit can take about a minute to wake it up.
 
 Built by **Tejavardhan Lanke**, B.Tech IT, Dhanekula Institute of Engineering and Technology.
 
@@ -81,7 +83,7 @@ npm run dev                     # http://localhost:5173
 
 ```powershell
 cd backend
-pytest -q        # 106 tests. Every rule: % formula (BRD 90% example), half-day leave, leave lock, edit window, scope, sessions, reports, cron...
+pytest -q        # 161 tests. Every rule: % formula (BRD 90% example), half-day leave, leave lock, edit window, scope, sessions, reports, cron...
 ```
 
 CI (`.github/workflows/ci.yml`) runs `alembic upgrade head` on an empty database, `pytest -q` and `npm run build` on every push to `main` and every pull request.
