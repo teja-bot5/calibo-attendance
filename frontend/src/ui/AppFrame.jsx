@@ -464,7 +464,8 @@ export default function AppFrame({ role, children }) {
             // phone: 20px sides, room for the tab bar (or a pinned submit bar) at the bottom
             px: `max(${t.frame.edgePhone}px, env(safe-area-inset-left), env(safe-area-inset-right))`,
             pt: "max(20px, env(safe-area-inset-top))",
-            pb: task ? 8 : t.frame.clearTabs,
+            // a pinned SubmitBar is ~76px tall 16px off the bottom, with a fade above it
+            pb: task ? "calc(128px + env(safe-area-inset-bottom))" : t.frame.clearTabs,
             [t.breakpoints.up("sm")]: {
               px: "clamp(24px, 3.3vw, 44px)",
               pr: "max(clamp(24px, 3.3vw, 48px), env(safe-area-inset-right))",
