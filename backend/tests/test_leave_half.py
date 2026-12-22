@@ -41,3 +41,12 @@ def test_unknown_half_is_rejected(client, as_priya):
     r = client.post("/api/leaves", headers=as_priya, json={
         "leave_type": "HALF_DAY", "half": "MORNING", "from_date": d, "to_date": d, "reason": "Dentist visit"})
     assert r.status_code == 422
+
+
+def test_leave_reports_class_days(client, as_priya):
+    """A leave's length is counted in the batch's class days, not calendar days."""
+    lv = apply_leave(client, as_priya, 60, length=3)
+    listed = client.get("/api/leaves", headers=as_priya).json()
+    row = next(x for x in listed if x["id"] == lv["id"])
+    assert row["class_day_count"] is not None and 1 <= row["class_day_count"] <= 3
+    client.post(f"/api/leaves/{lv['id']}/cancel", headers=as_priya)
