@@ -31,7 +31,7 @@ export function PastelCard({ fill = "mint", value, word, sub, mark, note, to, to
       ]}
     >
       {to && <Kebab to={to} label={toLabel || `Open ${word}`} />}
-      <Typography variant="h5" component="p" sx={{ pr: to ? 6 : 0, overflowWrap: "anywhere", fontSize: { xs: "clamp(18px, 5.2vw, 20px)", lg: 22 } }}>
+      <Typography variant="h5" component="p" sx={{ pr: to ? 6 : 0, overflowWrap: "anywhere", fontSize: { xs: "clamp(18px, 5.2vw, 20px)", lg: "clamp(17px, 1.3vw, 22px)" } }}>
         {value}{" "}
         <Box component="span" sx={{ fontWeight: 600 }}>
           {word}

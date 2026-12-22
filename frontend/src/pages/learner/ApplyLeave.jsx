@@ -128,26 +128,41 @@ function DayStrip({ from, to, onPick, min }) {
     const d = addDays(start, i);
     if (parseIso(d).getDay() !== 0) days.push(d);
   }
+  // Which of these days are class days for the learner's batch (others look quiet but can still be in a range).
+  const [classDays, setClassDays] = useState(null);
+  const first = min && days[0] < min ? min : days[0];
+  const last = days[days.length - 1];
+  useEffect(() => {
+    let live = true;
+    if (first > last) return undefined;
+    api("/api/leaves/preview", { method: "POST", body: { leave_type: "FULL_DAY", from_date: first, to_date: last }, quiet: true })
+      .then((r) => live && setClassDays(new Set(r.class_days || [])))
+      .catch(() => live && setClassDays(null));
+    return () => {
+      live = false;
+    };
+  }, [first, last]);
   return (
     <Box role="group" aria-label="Pick days" sx={{ display: "grid", gridTemplateColumns: "repeat(7, minmax(0, 1fr))", gap: { xs: 1.5, lg: 1.5 } }}>
       {days.map((d) => {
         const on = d >= from && d <= to;
         const dt = parseIso(d);
         const off = Boolean(min) && d < min;
+        const noClass = !off && classDays != null && !classDays.has(d);
         return (
           <ButtonBase
             key={d}
             onClick={() => onPick(d)}
             disabled={off}
             aria-pressed={on}
-            aria-label={nice(d, { weekday: "long", day: "numeric", month: "long" })}
+            aria-label={`${nice(d, { weekday: "long", day: "numeric", month: "long" })}${noClass ? ", no class" : ""}`}
             sx={(t) => ({
               position: "relative",
               height: 46,
               borderRadius: "10px",
               "@media (pointer: coarse)": { "&::after": { content: '""', position: "absolute", inset: "0 -3px" } },
-              bgcolor: on ? "ink" : "paper",
-              color: on ? "paper" : "ink",
+              bgcolor: on ? "ink" : noClass ? "transparent" : "paper",
+              color: on ? "paper" : noClass ? "muted2" : "ink",
               display: "flex",
               flexDirection: "column",
               alignItems: "center",

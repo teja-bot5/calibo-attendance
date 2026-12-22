@@ -328,7 +328,7 @@ export default function AdminLeaves() {
         chips
         value={tab}
         onChange={(v) => set({ tab: v === "leave" ? "" : v, view: "", batch: "", learner: "", from: "", to: "" })}
-        options={Object.entries(TABS).map(([value, t]) => ({ value, label: `${phone ? t.short : t.label}${count[value] == null ? "" : ` (${count[value]})`}` }))}
+        options={Object.entries(TABS).map(([value, t]) => ({ value, label: `${phone ? t.short : t.label}${count[value] == null ? "" : phone ? ` (${count[value]})` : ` · ${count[value]} waiting`}` }))}
         sx={{ gap: { xs: 1.5, sm: 2 } }}
       />
       <Box sx={{ display: "flex", alignItems: "center", gap: 2, flexWrap: "wrap", mt: 2.5, mb: 4 }}>

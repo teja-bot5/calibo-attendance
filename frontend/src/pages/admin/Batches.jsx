@@ -500,13 +500,13 @@ export default function AdminBatches() {
             sub: b.status === "COMPLETED" ? `closed ${nice(b.end_date, { day: "numeric", month: "short" })}` : mode === "phone" ? `${plural(b.learner_count, "learner")} · ${weekdaysLabel(b.weekdays_today)}` : plural(b.learner_count, "learner"),
           })}
           leadLabel="Batch"
-          leadWidth="1.6fr"
+          leadWidth="2fr"
           trail="month"
           columns={[
             {
               key: "trainers",
               label: "Trainers",
-              width: "0.8fr",
+              width: "0.6fr",
               render: (b) =>
                 b.trainers.length ? (
                   <Box sx={{ display: "flex" }} title={b.trainers.map((t) => t.full_name).join(", ")}>
@@ -518,9 +518,23 @@ export default function AdminBatches() {
                   <StatusText tone="late" sx={{ fontSize: 13 }}>None yet</StatusText>
                 ),
             },
-            { key: "days", label: "Schedule", width: "1.1fr", render: (b) => (b.status === "COMPLETED" ? "–" : `${weekdaysLabel(b.weekdays_today)} · ${clockLabel(b.class_start_time)}`) },
+            {
+              key: "days",
+              label: "Schedule",
+              width: "1.4fr",
+              // Days on one line, the start time under it (never runs into the Status column)
+              render: (b) =>
+                b.status === "COMPLETED" ? (
+                  "–"
+                ) : (
+                  <Box sx={{ minWidth: 0 }}>
+                    <Box sx={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{weekdaysLabel(b.weekdays_today).replace(/,/g, "")}</Box>
+                    <Box sx={{ fontSize: 12, color: "muted2" }}>{clockLabel(b.class_start_time)}</Box>
+                  </Box>
+                ),
+            },
             { key: "status", label: "Status", width: "1fr", hide: "hybrid", render: (b) => <StatusText tone={STATUS[b.status].tone}>{STATUS[b.status].text}</StatusText> },
-            { key: "month", label: "This month", width: "0.6fr", render: (b) => pct(byBatch[b.id]?.percentage ?? null) },
+            { key: "month", label: "Month", width: "0.5fr", render: (b) => pct(byBatch[b.id]?.percentage ?? null) },
           ]}
           empty={
             q.trim() ? (
