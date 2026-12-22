@@ -9,6 +9,7 @@ from app.db import get_db
 from app.models import Batch, Learner, LeaveApplication, LeaveStatus, Role, User
 from app.schemas.common import LeaveDecisionIn, LeaveHistoryRow, LeaveIn, LeaveOut, LeavePreviewIn, LeaveRevokeIn
 from app.services import leave_service
+from app.services.calendar import working_dates
 from app.services.errors import NotFound
 from app.services.settings_service import get_rules
 
@@ -18,7 +19,10 @@ router = APIRouter(prefix="/api/leaves", tags=["leaves"])
 def _out(db: Session, lv: LeaveApplication) -> LeaveOut:
     out = LeaveOut.model_validate(lv)
     out.learner_name = lv.learner.user.full_name
-    out.batch_name = db.get(Batch, lv.batch_id).name
+    batch = db.get(Batch, lv.batch_id)
+    out.batch_name = batch.name
+    # How many of the leave's dates are class days for this batch (Fri–Sun is 1 class day on a Mon/Wed/Fri batch)
+    out.class_day_count = len(working_dates(db, batch, lv.from_date, lv.to_date))
     out.decided_by_name = lv.decider.full_name if lv.decider else None
     return out
 
