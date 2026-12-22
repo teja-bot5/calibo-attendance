@@ -289,7 +289,9 @@ def seed_sessions(db, today, batches, trainer_user_for, admin) -> None:
              end_time="17:30", title="Office day at the Calibo campus",
              details="Full day at the office: team stand-up, project walkthrough and lunch with the engineers.")
 
-    post(admin, all_batches=True, college=college, type=SessionType.CLASS, date=today + timedelta(days=1),
+    # On the next Mon/Wed/Fri, so it never turns a non-class weekday into a "Class" in Coming up.
+    briefing = next(today + timedelta(days=k) for k in range(1, 8) if (today + timedelta(days=k)).weekday() in (0, 2, 4))
+    post(admin, all_batches=True, college=college, type=SessionType.CLASS, date=briefing,
          start_time="15:00", end_time="15:45", title="Announcement: placement drive briefing",
          details="Short briefing for every batch on next month's placement drive: eligibility, dates and what to prepare.")
 
