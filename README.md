@@ -1,74 +1,97 @@
+<div align="center">
+
 # Calibo Attendance
 
+**Attendance and leave for Calibo AI Academy. One place for trainers, learners and the admin.**
+
+[**Open the live app →**](https://calibo-attendance.vercel.app)
+
 [![CI](https://github.com/teja-bot5/calibo-attendance/actions/workflows/ci.yml/badge.svg)](https://github.com/teja-bot5/calibo-attendance/actions/workflows/ci.yml)
+![React](https://img.shields.io/badge/React_19-20232A?logo=react&logoColor=61DAFB)
+![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-4169E1?logo=postgresql&logoColor=white)
 
-Attendance and leave tracking for Calibo AI Academy. It replaces the attendance spreadsheets and "Sir, can I take leave?" chats with one app for three roles.
+<img src="docs/hero.png" alt="Calibo Attendance on a laptop and two phones" width="100%">
 
-**Try it:** https://calibo-attendance.vercel.app (the free server sleeps, so the first load can take a minute)
+</div>
 
-![Learner home and roll call](docs/screenshots/learner-home-390.png)
+## Why
 
-## What it does
+Attendance lived in spreadsheets. Leave requests got lost in chats. The numbers the academy needed sat on someone's laptop.
+Calibo Attendance puts all of it in one app, with a view for each role.
 
-- **Trainer:** takes roll call in a few taps (Present / Late / Absent) and approves leave.
-- **Learner:** sees their attendance, calendar and upcoming sessions, and applies for leave from the phone.
-- **Admin:** sees every batch live, manages trainers, learners and holidays, corrects marks (with a reason), and exports reports.
+| | Trainer | Learner | Admin |
+|---|---|---|---|
+| **Daily** | Roll call in a few taps (Present / Late / Absent) | Today's classes and own attendance | Every batch, live |
+| **Leave** | Approve or reject requests | Apply from the phone, get notified | See and manage all requests |
+| **Records** | Batch history and reports | Calendar of every class day | Corrections with a reason, audit log, CSV reports |
 
 Attendance % = (Present + Late) ÷ (Present + Late + Absent). Approved leave and holidays never count against a learner.
 
-## Built with
+## Try it
 
-React 19 + Vite + Material UI · Python FastAPI + SQLAlchemy · PostgreSQL · JWT login with role-based access.
-Hosted free on Vercel, Render and Neon.
+Open **[calibo-attendance.vercel.app](https://calibo-attendance.vercel.app)** and sign in with a demo account. The password for every account is `Calibo@123`.
 
-## Run it on your laptop
+| Role | Email |
+|---|---|
+| Admin | `admin@calibo.demo` |
+| Trainer | `ravi.trainer@calibo.demo` |
+| Learner | `priya@calibo.demo` |
 
-You need Python 3.12+ and Node 20+.
+> The API runs on a free server. If it has been idle, the first sign-in can take up to a minute.
+
+## Run it locally
+
+Needs Python 3.12+ and Node 20+.
 
 ```bash
 git clone https://github.com/teja-bot5/calibo-attendance.git
 cd calibo-attendance
-
-# Terminal 1: the API (uses SQLite, nothing to set up)
-cd backend
-python -m venv .venv
-.venv\Scripts\activate            # Mac/Linux: source .venv/bin/activate
-pip install -r requirements.txt
-alembic upgrade head
-python seed.py --reset            # fills in demo batches, trainers and learners
-uvicorn app.main:app --reload     # API docs: http://localhost:8000/docs
-
-# Terminal 2: the website
-cd frontend
-npm install
-npm run dev                       # open http://localhost:5173
 ```
 
-### Demo logins
+**API** (uses SQLite locally, nothing to set up)
 
-Password for everyone: `Calibo@123`
+```bash
+cd backend
+python -m venv .venv
+.venv\Scripts\activate          # macOS/Linux: source .venv/bin/activate
+pip install -r requirements.txt
+alembic upgrade head
+python seed.py --reset          # demo batches, trainers and learners
+uvicorn app.main:app --reload   # http://localhost:8000/docs
+```
 
-| Role | Email |
-|---|---|
-| Admin | admin@calibo.demo |
-| Trainer | ravi.trainer@calibo.demo |
-| Learner | priya@calibo.demo |
+**Web app** (in a second terminal)
 
-### Tests
+```bash
+cd frontend
+npm install
+npm run dev                     # http://localhost:5173
+```
+
+**Tests**
 
 ```bash
 cd backend && pytest -q
 ```
 
-## Project docs
+## Built with
 
-- [Use case](docs/diagrams/use-case.md) · [Data flow](docs/diagrams/dfd.md) · [ER diagram](docs/diagrams/er-diagram.md)
+| Layer | Tech |
+|---|---|
+| Frontend | React 19, Vite, Material UI |
+| Backend | Python, FastAPI, SQLAlchemy, Alembic |
+| Database | PostgreSQL (Neon) |
+| Auth | JWT with role-based access |
+| Hosting | Vercel (web), Render (API) |
+
+## Docs
+
+- [Use case diagram](docs/diagrams/use-case.md) · [Data flow](docs/diagrams/dfd.md) · [ER diagram](docs/diagrams/er-diagram.md)
 - [Product brief](PRODUCT.md) · [Design system](DESIGN.md)
-- Postman collection: `docs/postman/`
+- Postman collection in `docs/postman/`
 
 ## Team 5
-
-Dhanekula Institute of Engineering and Technology
 
 | Name | Roll number |
 |---|---|
@@ -77,3 +100,5 @@ Dhanekula Institute of Engineering and Technology
 | Konatham Venkata Subrahmanyeswara Rao | 238T1A1253 |
 | Kundurthi Tejaswini | 238T1A0492 |
 | Lanke Tejavardhan | 238T1A1258 |
+
+<div align="center"><sub>Dhanekula Institute of Engineering and Technology</sub></div>
