@@ -8,7 +8,15 @@ A web app (installable on phones) that replaces paper registers and leave messag
 
 > The free API sleeps when idle, so the first visit can take about a minute to wake it up.
 
-Built by **Tejavardhan Lanke**, B.Tech IT, Dhanekula Institute of Engineering and Technology.
+Built by **Team 5**, Dhanekula Institute of Engineering and Technology:
+
+| S.No. | Student name | Roll number |
+|---|---|---|
+| 1 | Kakollu Vaishnavi | 238T1A0569 |
+| 2 | Kesiboyina Chandrika | 238T1A4250 |
+| 3 | Konatham Venkata Subrahmanyeswara Rao | 238T1A1253 |
+| 4 | Kundurthi Tejaswini | 238T1A0492 |
+| 5 | Lanke Tejavardhan | 238T1A1258 |
 
 ![Learner home and roll call](docs/screenshots/learner-home-390.png)
 
