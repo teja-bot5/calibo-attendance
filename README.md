@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/teja-bot5/calibo-attendance/actions/workflows/ci.yml/badge.svg)](https://github.com/teja-bot5/calibo-attendance/actions/workflows/ci.yml)
 
-A web app (installable on phones) that replaces paper registers and leave messages at Calibo AI Academy. Admins run the academy, trainers take roll call, and learners see their attendance and ask for leave.
+A web app (installable on phones) that replaces attendance spreadsheets (Google Sheets / Excel) and informal leave requests at Calibo AI Academy. Admins run the academy, trainers take roll call, and learners see their attendance and ask for leave.
 
 **Live:** https://calibo-attendance.vercel.app · **API docs (Swagger):** https://calibo-attendance-api.onrender.com/docs
 
