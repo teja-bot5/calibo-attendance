@@ -1,6 +1,7 @@
 import { Suspense, useEffect, useRef } from "react";
 import { Navigate, Route, Routes, useLocation, useNavigate } from "react-router-dom";
 import AppFrame from "./ui/AppFrame";
+import ServerWait from "./ui/ServerWait";
 import NotFound, { PublicNotFound } from "./pages/NotFound";
 import Login from "./pages/auth/Login";
 import ForgotPassword from "./pages/auth/ForgotPassword";
@@ -42,10 +43,12 @@ let lastUserId = null;
 
 /** Signed-in only, and only the user's own role's screens. Temporary password → set it first. */
 function RequireAuth({ role, children }) {
-  const { user, ready } = useAuth();
+  const { user, ready, serverDown } = useAuth();
   const { pathname, search } = useLocation();
   if (user) lastUserId = user.id;
-  if (!ready || (import.meta.env.DEV && roleFromQuery(search))) return null;
+  if (import.meta.env.DEV && roleFromQuery(search)) return null;
+  if (!ready) return <ServerWait />;
+  if (serverDown) return <ServerWait down />;
   if (!user) return <Navigate to="/login" replace state={{ from: pathname + search, uid: lastUserId }} />;
   if (user.must_change_password && pathname !== "/account/password") return <Navigate to="/account/password" replace />;
   if (role && ROLE_PATH[user.role] !== role) return <Navigate to={homeFor(user)} replace />;
@@ -53,9 +56,11 @@ function RequireAuth({ role, children }) {
 }
 
 function Home() {
-  const { user, ready } = useAuth();
+  const { user, ready, serverDown } = useAuth();
   const { search } = useLocation();
-  if (!ready || (import.meta.env.DEV && roleFromQuery(search))) return null;
+  if (import.meta.env.DEV && roleFromQuery(search)) return null;
+  if (!ready) return <ServerWait />;
+  if (serverDown) return <ServerWait down />;
   return <Navigate to={user ? homeFor(user) : "/login"} replace />;
 }
 
@@ -69,7 +74,8 @@ function AccountIndex() {
 function UnknownRoute() {
   const { user, ready } = useAuth();
   const { search } = useLocation();
-  if (!ready || (import.meta.env.DEV && roleFromQuery(search))) return null;
+  if (import.meta.env.DEV && roleFromQuery(search)) return null;
+  if (!ready) return <ServerWait />;
   if (!user) return <PublicNotFound />;
   const role = ROLE_PATH[user.role];
   return (
