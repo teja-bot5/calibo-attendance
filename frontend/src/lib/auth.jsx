@@ -12,6 +12,8 @@ export const homeFor = (user) => (user ? `/${ROLE_PATH[user.role]}` : "/login");
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [ready, setReady] = useState(false);
+  // The API couldn't be reached while restoring the session (free server asleep or down): keep the token.
+  const [serverDown, setServerDown] = useState(false);
   // Why the user landed on the sign-in screen without asking to ("Your session ended…").
   const [notice, setNotice] = useState(null);
 
@@ -28,9 +30,13 @@ export function AuthProvider({ children }) {
       setReady(true);
       return;
     }
-    api("/api/auth/me")
+    api("/api/auth/me", { quiet: true })
       .then(setUser)
-      .catch(() => tokenStore.clear())
+      .catch((e) => {
+        // Only a real "not signed in" answer ends the session; a network or server error keeps it.
+        if (e?.status === 0 || e?.status >= 500) setServerDown(true);
+        else tokenStore.clear();
+      })
       .finally(() => setReady(true));
   }, [logout]);
 
@@ -47,8 +53,8 @@ export function AuthProvider({ children }) {
   );
 
   const value = useMemo(
-    () => ({ user, ready, notice, login, logout, accept, setUser }),
-    [user, ready, notice, login, logout, accept],
+    () => ({ user, ready, serverDown, notice, login, logout, accept, setUser }),
+    [user, ready, serverDown, notice, login, logout, accept],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
