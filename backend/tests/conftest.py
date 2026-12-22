@@ -76,7 +76,8 @@ def apply_leave(client, headers, days_ahead, length=1, leave_type="FULL_DAY", re
             "leave_type": leave_type, "from_date": start.isoformat(), "to_date": end.isoformat(), "reason": reason})
         if r.status_code == 201:
             return r.json()
-        assert r.status_code == 422 and "non-working" in r.text, r.text
+        # Skip non-class days, and days another test already holds a leave on (which day is free depends on today's date)
+        assert (r.status_code == 422 and "non-working" in r.text) or (r.status_code == 409 and "already have" in r.text), r.text
         start += timedelta(days=1)
     raise AssertionError("no class day found to apply leave")
 
