@@ -22,7 +22,7 @@ import { useMode } from "../../ui/useMode";
 import { useApi } from "../../lib/useApi";
 import { api } from "../../lib/api";
 import { useAction, useToast } from "../../lib/toast";
-import { nice, todayIso } from "../../lib/dates";
+import { addDays, nice, todayIso } from "../../lib/dates";
 import { pct } from "../../lib/labels";
 import ConfirmSheet from "./_parts/ConfirmSheet";
 import TempPassword from "./_parts/TempPassword";
@@ -224,13 +224,21 @@ function TransferCard({ t }) {
   );
 }
 
+/** First day a move can start: today, but never on or before the day someone joined (a learner added
+ * today can only move from tomorrow, and the server refuses a same-day move). */
+const firstMoveDay = (learners) =>
+  (learners || []).reduce((d, l) => {
+    const next = l.batch_id && l.joining_date ? addDays(l.joining_date, 1) : d;
+    return next > d ? next : d;
+  }, todayIso());
+
 function TransferSheet({ learners, batches, onClose, onDone }) {
   const [to, setTo] = useState("");
-  const [from, setFrom] = useState(todayIso());
+  const [from, setFrom] = useState(() => firstMoveDay(learners));
   const { busy, run } = useAction();
   useEffect(() => {
     setTo("");
-    setFrom(todayIso());
+    setFrom(firstMoveDay(learners));
   }, [learners]);
   const exclude = learners?.length === 1 ? learners[0].batch_id : undefined;
   const submit = async () => {

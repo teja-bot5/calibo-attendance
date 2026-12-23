@@ -6,7 +6,15 @@ import pytest
 from app.models.batches import DEFAULT_COLLEGE
 from app.services.calendar import academy_today
 
-DAY = (academy_today() + timedelta(days=3)).isoformat()
+def _lesson_day():
+    """A Mon/Wed/Fri at least 3 days ahead that isn't Christmas: a class day for every seeded batch."""
+    d = academy_today() + timedelta(days=3)
+    while d.weekday() not in (0, 2, 4) or (d.month, d.day) == (12, 25):
+        d += timedelta(days=1)
+    return d
+
+
+DAY = _lesson_day().isoformat()
 OTHER_COLLEGE = "Test College of Engineering"
 
 
@@ -151,7 +159,10 @@ def test_trainer_scope(client, as_admin, as_ravi, as_anita, names):
 
 def test_batch_filter_includes_all_batch_posts_and_window(client, as_admin, names):
     bid = names["DIET Path-1 Batch-1"]["id"]
-    far = (academy_today() + timedelta(days=60)).isoformat()
+    far_day = academy_today() + timedelta(days=60)
+    while far_day.weekday() not in (0, 2, 4) or (far_day.month, far_day.day) == (12, 25):
+        far_day += timedelta(days=1)  # still a class day for the batch
+    far = far_day.isoformat()
     a = post(client, as_admin, batch_ids=[bid], title="Near").json()[0]
     b = post(client, as_admin, all_batches=True, college=DEFAULT_COLLEGE, title="Everyone").json()[0]
     c = post(client, as_admin, batch_ids=[bid], date=far, title="Far").json()[0]
@@ -164,3 +175,25 @@ def test_batch_filter_includes_all_batch_posts_and_window(client, as_admin, name
     finally:
         for x in (a, b, c):
             client.delete(f"/api/sessions/{x['id']}", headers=as_admin)
+
+
+def test_class_session_only_on_a_class_day(client):
+    """A Class/Revision on a non-class weekday is refused; an Office day there is fine."""
+    from datetime import date, timedelta
+
+    from tests.conftest import login
+    h = login(client, "ravi.trainer@calibo.demo")
+    batches = client.get("/api/attendance/my-batches", headers=h).json()
+    bid = batches[0]["id"]
+    d = date.today() + timedelta(days=1)
+    while d.weekday() != 3:  # Thursday: not a class weekday for the seeded batches
+        d += timedelta(days=1)
+    body = {"batch_ids": [bid], "type": "CLASS", "date": d.isoformat(), "start_time": "09:30",
+            "end_time": "12:30", "title": "Thursday class"}
+    r = client.post("/api/sessions", json=body, headers=h)
+    assert r.status_code == 422, r.text
+    assert "isn't a class day" in r.text
+    body["type"] = "OFFICE_DAY"
+    r = client.post("/api/sessions", json=body, headers=h)
+    assert r.status_code in (200, 201), r.text
+    client.delete(f"/api/sessions/{r.json()[0]['id']}", headers=h)

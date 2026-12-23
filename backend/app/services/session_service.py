@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.core.deps import trainer_batch_ids
 from app.models import Batch, ClassSession, LearnerBatch, Role, SessionType, User
-from app.services.calendar import academy_today
+from app.services.calendar import academy_today, is_working_day
 from app.services.errors import Forbidden, Invalid, NotFound
 
 DEFAULT_WINDOW_DAYS = 35
@@ -137,6 +137,20 @@ def _join_topics(topics: list[str]) -> str | None:
     return "\n".join(topics) or None
 
 
+# A Class or Revision is a lesson, so it can only sit on one of the batch's class days. Office days and
+# MasterClasses may fall on any day. Without this, "Coming up" could show a Class on a day the calendar,
+# the roll call and the leave form all treat as no class.
+LESSON_TYPES = (SessionType.CLASS, SessionType.REVISION)
+
+
+def _check_lesson_day(db: Session, batch: Batch, type: SessionType, d) -> None:
+    if type in LESSON_TYPES and not is_working_day(db, batch, d):
+        raise Invalid(
+            f"{d:%a %d %b} isn't a class day for {batch.name}. Post it as an Office day or MasterClass, "
+            "or ask the admin to add it as an extra class day first."
+        )
+
+
 def create_sessions(db: Session, user: User, data) -> list[ClassSession]:
     rows: list[ClassSession] = []
     common = dict(type=data.type, date=data.date, start_time=data.start_time, end_time=data.end_time,
@@ -160,6 +174,7 @@ def create_sessions(db: Session, user: User, data) -> list[ClassSession]:
                 raise NotFound("Batch not found")
             if data.college and batch.college.lower() != data.college.strip().lower():
                 raise Invalid(f"{batch.name} belongs to {batch.college}")
+            _check_lesson_day(db, batch, data.type, data.date)
             rows.append(ClassSession(college=batch.college, batch_id=bid, **common))
     db.add_all(rows)
     db.commit()
@@ -176,6 +191,8 @@ def update_session(db: Session, user: User, session_id: int, data) -> ClassSessi
     end = changes.get("end_time", s.end_time)
     if start >= end:
         raise Invalid("The end time must be after the start time")
+    if s.batch_id is not None and ("type" in changes or "date" in changes):
+        _check_lesson_day(db, db.get(Batch, s.batch_id), changes.get("type", s.type), changes.get("date", s.date))
     if "topics" in changes:
         changes["topics"] = _join_topics(changes["topics"] or [])
     if "details" in changes:

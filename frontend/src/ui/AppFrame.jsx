@@ -344,6 +344,22 @@ function TabBar({ role, current }) {
   const moreActive = tabs.some((i) => i.more) && !tabs.some((i) => !i.more && i.path === current?.path);
   return (
     <>
+      {/* Phone: a white fade under the floating bar, so whatever scrolls behind it fades out instead
+          of looking cut off. Content still ends above the bar (main's bottom padding). */}
+      <Box
+        aria-hidden
+        sx={(t) => ({
+          display: { xs: "block", sm: "none" },
+          position: "fixed",
+          left: 0,
+          right: 0,
+          bottom: 0,
+          height: `calc(${t.frame.tabBar + t.frame.tabBottom + 28}px + env(safe-area-inset-bottom))`,
+          background: `linear-gradient(rgba(255,255,255,0), ${t.colors.paper} 62%)`,
+          zIndex: t.zIndex.appBar - 1,
+          pointerEvents: "none",
+        })}
+      />
       <Box
         component="nav"
         aria-label="Main"

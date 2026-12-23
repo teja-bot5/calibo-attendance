@@ -131,8 +131,18 @@ function MonthView({ ids, month, batch, batchWise, needle, onLearner, exportsEl 
   const days = new Set(reps.data.flatMap((r) => r.class_days)).size;
   const overall = all ? batchWise.data.totals.percentage : reps.data[0]?.totals.percentage;
   const line = (r) => `${shortBatch(r.batch.name)} · ${pct(r.summary.percentage)}`;
-  const lines =
-    ranked.length > 1
+  // One batch picked: that batch's own counts, never the academy-wide best/lowest.
+  const t = reps.data[0]?.totals;
+  const lines = !all
+    ? t
+      ? [
+          ["Present", t.present],
+          ["Late", t.late],
+          ["Absent", t.absent],
+          ["On leave", t.on_leave],
+        ]
+      : []
+    : ranked.length > 1
       ? [
           ["Best batch", line(ranked[0])],
           ["Lowest batch", line(ranked[ranked.length - 1])],

@@ -1,7 +1,7 @@
 // One leave request, for whoever decides it (V5TLeaveNote): learner, a blue card with dates, length,
 // reason and document, their past leave this term, what happened so far, a note to the learner, and
 // Approve / Reject (or, for an admin, Revoke an approved leave with a reason for the audit log).
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import Box from "@mui/material/Box";
 import Button from "@mui/material/Button";
 import OutlinedInput from "@mui/material/OutlinedInput";
@@ -96,10 +96,15 @@ export default function LeaveRequest({ leave, onClose, onDone, canDecide, isAdmi
   const { busy, decide } = useDecide(onDone);
   const { busy: revoking, run } = useAction();
   const id = useId();
+  const errorRef = useRef(null);
   useEffect(() => {
     setNote("");
     setError(null);
   }, [leave?.id]);
+  // The note sits at the end of a scrolling sheet: bring a new error fully above the pinned buttons.
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+  }, [error]);
   if (!leave) return <Sheet open={false} onClose={onClose} title="" />;
 
   const pending = leave.status === "PENDING";
@@ -130,7 +135,11 @@ export default function LeaveRequest({ leave, onClose, onDone, canDecide, isAdmi
         <Button disabled={busy} onClick={() => decide(leave, true, note)}>
           Approve
         </Button>
-        <Button variant="outlined" disabled={busy} onClick={() => decide(leave, false, note)}>
+        <Button
+          variant="outlined"
+          disabled={busy}
+          onClick={() => (note.trim() ? decide(leave, false, note) : setError(`Add a short note so ${first} knows why.`))}
+        >
           Reject
         </Button>
       </>
@@ -179,7 +188,7 @@ export default function LeaveRequest({ leave, onClose, onDone, canDecide, isAdmi
         {((pending && canDecide) || revocable) && (
           <Box>
             <Typography component="label" htmlFor={id} sx={{ display: "block", fontSize: 15, fontWeight: 700, mb: 2 }}>
-              {revocable ? "Why revoke it" : `Note to ${first} (optional)`}
+              {revocable ? "Why revoke it" : `Note to ${first}`}
             </Typography>
             <OutlinedInput
               id={id}
@@ -196,8 +205,11 @@ export default function LeaveRequest({ leave, onClose, onDone, canDecide, isAdmi
               inputProps={{ maxLength: 500 }}
               placeholder={revocable ? "The On leave days go back to unmarked" : "Okay, please catch up on the notes"}
             />
+            {!revocable && !error && (
+              <Typography sx={{ fontSize: 13, color: "muted", mt: 1.5 }}>Optional when you approve. Needed when you reject.</Typography>
+            )}
             {error && (
-              <Typography role="alert" sx={{ fontSize: 13, color: "warnText", mt: 1.5 }}>
+              <Typography ref={errorRef} role="alert" sx={{ fontSize: 13, color: "warnText", mt: 1.5, mb: 2, scrollMarginBottom: 24 }}>
                 {error}
               </Typography>
             )}
