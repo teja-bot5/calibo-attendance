@@ -74,11 +74,20 @@ def test_past_leave_window_zero_allows_today_only(client, as_admin):
     batch = make_batch(client, as_admin, weekdays=ALL_WEEK)  # every day is a class day
     _, learner = _learner_in(client, as_admin, batch)
     today = academy_today()
-    with _rule(client, as_admin, past_leave_days_allowed=0):
-        r = _leave(client, learner, today - timedelta(days=1))
-        assert r.status_code == 422
-        assert r.json()["detail"] == "Leave can't start in the past. Pick today or a later date."
-        assert _leave(client, learner, today).status_code == 201
+    # Today must be a class day even when the run lands on an academy holiday (Christmas): a
+    # batch-level extra class day wins over an academy-wide holiday.
+    extra = client.post("/api/holidays", headers=as_admin, json={
+        "date": today.isoformat(), "name": "Test class day", "batch_id": batch["id"],
+        "kind": "EXTRA_CLASS", "confirm": True})
+    assert extra.status_code == 201, extra.text
+    try:
+        with _rule(client, as_admin, past_leave_days_allowed=0):
+            r = _leave(client, learner, today - timedelta(days=1))
+            assert r.status_code == 422
+            assert r.json()["detail"] == "Leave can't start in the past. Pick today or a later date."
+            assert _leave(client, learner, today).status_code == 201
+    finally:
+        client.delete(f"/api/holidays/{extra.json()['id']}", headers=as_admin)
 
 
 def test_past_leave_window_two_days(client, as_admin):
