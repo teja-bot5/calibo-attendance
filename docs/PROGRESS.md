@@ -8,27 +8,27 @@ separate chat. Shared components live in `frontend/src/ui/` (the only component 
 stable; ask before changing them.
 
 ## Done
-1. **Foundation** (cda871f): theme.js (only place for colours), fonts (Plus Jakarta Sans, Host Grotesk),
+1. **Foundation** (aed94bf): theme.js (only place for colours), fonts (Plus Jakarta Sans, Host Grotesk),
    AppFrame with desk frame ≥1024 / hybrid 72px rail 600–1023 / phone tab bar <600, PhaseMark, PastelCard,
    HeroCard (area + bar chart), DataTable (cards on phone, `hide: "hybrid"` columns), DarkActionCard (no tilt),
    Segmented P/L/A, SegTabs, SubmitBar, Banner, LockedTag, Sheet (phone sheet / modal / desk side sheet),
    Toast, loading / empty / error states, ProfileCard. Kit page and /dev/kit removed.
-2. **Sign-in family** (cee1784): login, forgot (email + ask admin), check mail, set password, in-app change password.
-3. **Learner** (346004d): overview, calendar, leave, apply (sheet / modal / side sheet, Full / First half /
+2. **Sign-in family** (f4d18c2): login, forgot (email + ask admin), check mail, set password, in-app change password.
+3. **Learner** (4f4ad5e): overview, calendar, leave, apply (sheet / modal / side sheet, Full / First half /
    Second half → `half`), profile, states. Backend: `leave_applications.half` + migration + tests; learner
    dashboard returns class start time, trainers and the approvers setting.
 4. **Trainer**
-   - 66c9c4a overview, roll call (marking, submitted + countdown, conflict sheet, window closed, ask admin),
+   - e7e14ca overview, roll call (marking, submitted + countdown, conflict sheet, window closed, ask admin),
      approvals + note (shared LeaveRequest sheet). Backend: trainer dashboard `month_all`; roster rows
      `saved_at` / `saved_by_name` (+ test).
-   - 385f1af history. Backend: history days `saved_at`, `saved_by_name`, `edit_days_left` (+ test).
-   - dba8fac batches (list + `/trainer/batches/{id}` detail with each learner's %).
-   - 5ac2370 requests to admin (learner + right mark go into the note; API unchanged).
-   - 2d00ec9 notifications (shared by all roles); `/trainer/leaves/{id}` opens that request;
+   - 70848df history. Backend: history days `saved_at`, `saved_by_name`, `edit_days_left` (+ test).
+   - 8c69a65 batches (list + `/trainer/batches/{id}` detail with each learner's %).
+   - 6bf050e requests to admin (learner + right mark go into the note; API unchanged).
+   - 2d7d79d notifications (shared by all roles); `/trainer/leaves/{id}` opens that request;
      "sent" dates use the IST day.
-   - f785e67 reports (shared with admin): Daily / Monthly / Learner / Batch-wise, CSV + Excel.
-   - 0a9cf27 profile (new page, `trainer/profile` in screens.js).
-6. **PWA** (a55cab4): app icon PNGs (butter square + mark) replace the PenTick SVGs; manifest; install
+   - 6f4537a reports (shared with admin): Daily / Monthly / Learner / Batch-wise, CSV + Excel.
+   - 4274ba6 profile (new page, `trainer/profile` in screens.js).
+6. **PWA** (d71e659): app icon PNGs (butter square + mark) replace the PenTick SVGs; manifest; install
    sheet on phones (Android: browser install, iOS: Safari steps), shown once.
 
 Width matrix (320, 360, 390, 430, 768, 820, 1024, 1280, 1440, 1920, 2560, 844×390) run on login, learner
@@ -41,7 +41,7 @@ compared with design/png. Click-throughs with no console errors: learner apply l
 roll call → submit → conflict sheet; trainer request → Sent; notification → leave sheet; Excel export.
 (The final pass below re-ran these on the finished app.)
 
-5. **Admin** (separate chat, 612a484 … 3f13e7a): today, batches, learners, trainers, holidays, attendance,
+5. **Admin** (separate chat, 12b6a6a … b699efa): today, batches, learners, trainers, holidays, attendance,
    leaves & requests, reports, rules & settings, profile.
 
 ## Final pass
